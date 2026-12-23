@@ -638,3 +638,16 @@ grant execute on function public.emovie_moteur_etat(uuid),
   public.emovie_moteur_suivante(uuid),
   public.emovie_moteur_forcer(uuid)
   to authenticated;
+
+-- Nettoyage v31 : anciennes questions A015 absentes de la génération
+-- actuelle (upsert seul ne les supprimait pas). Ciblé et idempotent.
+delete from public.emovie_moteur_banque
+where code = 'A015'
+  and id in (
+    'A015-041','A015-042','A015-043','A015-044','A015-045','A015-046',
+    'A015-047','A015-048','A015-049','A015-050','A015-051','A015-052',
+    'A015-053','A015-054','A015-055','A015-056','A015-057','A015-058',
+    'A015-059','A015-060','A015-061','A015-062','A015-063','A015-064',
+    'A015-065','A015-066','A015-067','A015-068','A015-069','A015-070',
+    'A015-071','A015-072','A015-073','A015-074'
+  );
