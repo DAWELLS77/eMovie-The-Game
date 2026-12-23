@@ -234,3 +234,17 @@
   .classement-partie li{display:flex;align-items:center;gap:12px;background:var(--velours2);border:1px solid var(--bord);border-radius:14px;padding:14px;font-weight:800}
   .classement-partie li b{margin-left:auto;color:var(--lime)}
   .classement-partie li small{color:var(--lavande)}
+
+  /* Salons & matchmaking PROMPT 006 */
+  .salon-form{display:grid;gap:12px;margin:14px 0}
+  .salon-form label,.salon-local label{display:grid;gap:6px;font-weight:800;color:var(--lavande);font-size:14px}
+  .salon-form input,.salon-form select,.salon-local select{min-height:52px;border-radius:14px;border:1px solid var(--bord);background:var(--velours2);color:var(--ivoire);font-size:16px;padding:0 14px;width:100%}
+  .salon-alerte{background:rgba(251,191,36,.14);border:1px solid var(--cine);border-radius:14px;padding:14px;color:var(--ivoire)!important}
+  .salon-note{color:var(--lavande);font-size:14px;line-height:1.45}
+  .salon-actions{display:grid;gap:10px;margin:12px 0}
+  .salon-local{border-top:1px solid var(--bord);margin-top:18px;padding-top:16px;display:grid;gap:12px}
+  .salon-local h3{font-size:19px}
+  .chat-salon{background:var(--velours2);border:1px solid var(--bord);border-radius:14px;padding:12px;margin:12px 0;max-height:220px;overflow:auto}
+  .chat-salon p{margin:0 0 8px;color:var(--ivoire);font-size:15px}
+  .chat-salon i{color:var(--lavande)}
+  @media(min-width:640px){.salon-actions{grid-template-columns:1fr 1fr}}

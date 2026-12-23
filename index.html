@@ -110,7 +110,7 @@
   <h2 id="t-reglages">Réglages</h2>
   <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
   <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
-  <p>QIDUEL v3 · moteur universel + 3 prototypes locaux jouables. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
+  <p>QIDUEL v4 · salons & matchmaking, local réel, online à brancher. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
 <section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs">
@@ -143,10 +143,13 @@
 </section>
 <section class="ecran-partie" id="ecran-partie" aria-label="Partie en cours"><div id="partie-contenu"></div></section>
 <p class="toast" id="toast" role="status"></p>
+<script src="config.js" defer></script>
 <script src="catalogue.js" defer></script>
+<script src="lobbies.js" defer></script>
 <script src="engine.js" defer></script>
 <script src="prototypes.js" defer></script>
 <script src="app.js" defer></script>
 <script src="play.js" defer></script>
+<script src="salons.js" defer></script>
 </body>
 </html>
