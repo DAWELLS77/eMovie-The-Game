@@ -8,9 +8,9 @@
    soirée est une boucle sociale (rythme, relances, revanche), pas un
    second catalogue. Valeurs en M€/€/force = valeurs de jeu étiquetées,
    jamais valeurs marchandes officielles. Pari = points de jeu seulement.
-   Online : salons Supabase existants + RPC emovie_soiree_* de
-   supabase/soiree.sql (à appliquer par le parent) ; avant preuve, aucun
-   faux salon soirée n'est annoncé. */
+   Online prouvé le 2026-12-23 : 19/20 formats actifs via RPC
+   emovie_soiree_* (4 utilisateurs, 331 assertions), audio-off masqué
+   faute de source audio. Aucun faux salon n'est annoncé. */
 (function (global) {
   function norm(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD')
     .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
@@ -135,6 +135,21 @@
       regle: 'Une catégorie, chacun écrit un nom en secret. Nom valide et unique = points, doublon = zéro.' },
   ];
   var PAR_FORMAT = {}; FORMATS.forEach(function (f) { PAR_FORMAT[f.id] = f; });
+  /* Activation online prouvée par tests-soiree-online.mjs. Restrictions
+     d'univers = celles du serveur, affichées honnêtement dans le lobby. */
+  var ONLINE_UNIVERS = {
+    'xi-aveugle': ['football'], 'plus-titres-risque': ['football'],
+    'valeur-clubs': ['football'], 'mercato': ['football'],
+    'encheres-puissance20': ['anime'],
+    'meilleur-five-dates': ['anime', 'cinema'] };
+  FORMATS.forEach(function (f) {
+    f.online = f.id !== 'audio-off';
+    f.onlineUnivers = ONLINE_UNIVERS[f.id] || f.univers;
+    f.serverId = f.id === 'imposteur-dessin' ? 'imposteur-texte' : f.id;
+  });
+  function onlineDispo(fmt, univers) {
+    return !!(fmt && fmt.online && fmt.onlineUnivers.indexOf(univers) >= 0);
+  }
 
   /* ---------- decks depuis les données vérifiées existantes ---------- */
   function deckFootball(F) {
@@ -569,8 +584,13 @@
       var dispo = fmt.univers.indexOf(ui.univers) >= 0;
       return '<article class="c300-carte' + (dispo ? '' : ' c300-indispo') + '">' +
         '<div class="c300-carte-haut"><span class="c300-code">' + (fmt.priorite === 1 ? '⭐ PRIORITAIRE' : 'SOIRÉE') + '</span>' +
-        '<span class="c300-badge ' + (dispo ? 'c300-ok' : 'c300-masque') + '">' +
-        (dispo ? '📱 Local' : 'Autre univers') + '</span></div>' +
+        '<span class="c300-badges"><span class="c300-badge ' +
+        (dispo ? 'c300-ok' : 'c300-masque') + '">' +
+        (dispo ? '📱 Local' : 'Autre univers') + '</span>' +
+        (dispo && onlineDispo(fmt, ui.univers)
+          ? '<span class="c300-badge c300-online-badge">🌐 En ligne</span>'
+          : dispo ? '<span class="c300-badge c300-masque">Local seulement</span>' : '') +
+        '</span></div>' +
         '<h3>' + fmt.icone + ' ' + esc(fmt.nom) + '</h3><p>' + esc(fmt.regle) + '</p>' +
         '<p class="c300-meta">' + fmt.min + '–' + fmt.max + ' joueurs · ' + fmt.duree +
         '</p>' +
@@ -587,7 +607,13 @@
       '<h2>' + fmt.icone + ' ' + esc(fmt.nom) + '</h2><p>' + esc(fmt.regle) + '</p>' +
       '<label>Mode<select class="rech-input" id="soiree-mode">' +
       '<option value="local">📱 Pass-and-play, un téléphone</option>' +
-      '<option value="online">🌐 Salon en ligne, chacun son téléphone</option></select></label>' +
+      '<option value="online"' + (onlineDispo(fmt, ui.univers) ? '' : ' disabled') +
+      '>🌐 Salon en ligne, chacun son téléphone</option></select></label>' +
+      (onlineDispo(fmt, ui.univers)
+        ? '<p class="c300-meta">🌐 En ligne disponible pour cet univers.</p>'
+        : '<p class="c300-meta">📱 Local seulement ici : ' +
+          (fmt.id === 'audio-off' ? 'aucune source audio pour le salon en ligne.'
+            : 'le salon en ligne de ce format vit dans un autre univers.') + '</p>') +
       '<div id="soiree-joueurs">' + noms.slice(0, Math.min(8, fmt.max)).map(function (n, i) {
         return '<label>Joueur ' + (i + 1) + '<input class="rech-input soiree-nom" maxlength="20" value="' + esc(n) + '"></label>'; }).join('') + '</div>' +
       '<button class="suggestion" type="button" id="soiree-ajouter">＋ Ajouter un joueur</button>' +
@@ -767,48 +793,200 @@
         ? ' — en ligne bientôt, le local marche déjà.' : ''); }
     f.querySelector('#soiree-on-creer').onclick = function () {
       var p = f.querySelector('#soiree-on-pseudo').value.trim(); if (!p) return erreur(new Error('Pseudo requis'));
-      rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree', p_visibility: 'prive',
+      authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+        return rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree', p_visibility: 'prive',
         p_players_min: fmt.min, p_players_max: fmt.max, p_teams_mode: 'individuel',
-        p_variant: ui.format, p_round_seconds: 30, p_difficulty: 2 })
+        p_variant: fmt.serverId, p_round_seconds: 30, p_difficulty: 2 }); })
         .then(function (r) { ui.online = { roomId: r.room_id, code: r.code, manches: manches, hote: true };
           ecranSalonOnline(); }).catch(erreur); };
     f.querySelector('#soiree-on-rejoindre').onclick = function () {
       var p = f.querySelector('#soiree-on-pseudo').value.trim();
       var c = f.querySelector('#soiree-on-code').value.trim().toUpperCase();
-      rpc('qiduel_join_room', { p_code: c, p_pseudo: p })
+      authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+        return rpc('qiduel_join_room', { p_code: c, p_pseudo: p }); })
         .then(function (r) { ui.online = { roomId: r.room_id, code: r.code || c, manches: manches, hote: false };
           ecranSalonOnline(); }).catch(erreur); };
   }
   function ecranSalonOnline() {
-    var o = ui.online;
+    var o = ui.online, fmt = PAR_FORMAT[ui.format];
+    if (ui.timer) clearInterval(ui.timer);
     Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
       rpc('emovie_soiree_etat', { p_room: o.roomId }).catch(function (e) { return { erreur: e.message }; })])
     .then(function (res) {
       var snap = res[0], etat = res[1];
-      var joueurs = (snap.players || snap.joueurs || []).map(function (j) {
-        return '<li>' + esc(j.pseudo) + (j.ready || j.pret ? ' · prêt' : '') + '</li>'; }).join('');
-      var f = montrer('<h2>Salon <span class="c300-code-salon">' + esc(o.code) + '</span></h2>' +
-        '<ul class="liste-joueurs">' + joueurs + '</ul>' +
-        (etat.erreur ? '<p class="salon-alerte">⚠️ ' + esc(etat.erreur) +
-          ' — en ligne bientôt pour ce format.</p>'
-          : '<pre class="soiree-etat">' + esc(JSON.stringify(etat, null, 2)) + '</pre>') +
-        '<button class="btn btn-local" type="button" id="soiree-on-pret">Je suis prêt</button> ' +
-        (o.hote ? '<button class="btn btn-creer" type="button" id="soiree-on-lancer">Lancer</button> ' : '') +
-        '<button class="suggestion" type="button" id="soiree-on-refresh">Actualiser</button> ' +
-        '<button class="fermer" type="button" id="soiree-on-quitter">Quitter</button>');
+      var joueursSnap = snap.players || snap.joueurs || [];
+      var moiSnap = joueursSnap.filter(function (j) {
+        return (j.user_id || j.id) === ui.onlineMe; })[0];
+      if (moiSnap) o.hote = moiSnap.role === 'hote';
+      var joueurs = joueursSnap.map(function (j) {
+        return '<li>' + esc(j.pseudo) + (j.role === 'hote' ? ' · hôte' : '') +
+          (j.ready || j.pret ? ' · prêt' : '') + '</li>'; }).join('');
+      var corps = '<p class="c300-meta">🌐 Salon en ligne · ' + esc(fmt.nom) + '</p>' +
+        '<h2>Code <span class="c300-code-salon">' + esc(o.code) + '</span></h2>' +
+        '<ul class="liste-joueurs">' + joueurs + '</ul>';
+      var prompt = etat.prompt;
+      if (etat.erreur) {
+        corps += '<p class="salon-alerte">⚠️ ' + esc(etat.erreur) + '</p>';
+      } else if (!etat.phase || etat.phase === 'aucune') {
+        corps += '<p>Partage le code, tout le monde se déclare prêt, puis l’hôte lance.</p>' +
+          '<button class="btn btn-local" type="button" id="soiree-on-pret">Je suis prêt</button>' +
+          (o.hote ? '<button class="btn btn-creer" type="button" id="soiree-on-lancer">Lancer la soirée</button>'
+                  : '<p class="c300-meta">En attente de l’hôte…</p>');
+      } else if (etat.phase === 'prompt' && prompt) {
+        var deja = (etat.joueurs || []).filter(function (j) { return j.id === ui.onlineMe; })[0];
+        var monTour = !prompt.joueur_id || prompt.joueur_id === ui.onlineMe;
+        corps += '<p class="c300-meta">Manche ' + etat.manche + '/' + etat.manches +
+          ' · réponses ' + (etat.joueurs || []).filter(function (j) { return j.a_repondu; }).length +
+          '/' + (etat.joueurs || []).length + '</p>' +
+          '<h2>' + esc(prompt.titre) + '</h2><p>' + esc(prompt.corps) + '</p>';
+        if (prompt.secret_pour != null)
+          corps += '<p class="c300-indice">🔒 Ton mot secret : <b>' +
+            esc(prompt.secret_pour) + '</b></p>';
+        if ((prompt.items || []).length)
+          corps += '<div class="choix-partie">' + prompt.items.map(function (x) {
+            return '<button type="button" data-on-item="' + esc(x.id) + '">' +
+              esc(x.label) + (x.tags && x.tags.length
+                ? '<br><small>' + esc(x.tags.join(' · ')) + '</small>' : '') +
+              (x.valeur_jeu != null ? '<br><small>Valeur de jeu : ' + x.valeur_jeu + '</small>' : '') +
+              '</button>'; }).join('') + '</div>';
+        if (!monTour) corps += '<p class="c300-meta">⏳ Au tour d’un autre joueur…</p>';
+        else if (deja && deja.a_repondu && !prompt.joueur_id)
+          corps += '<p class="c300-indice">✅ Réponse envoyée. En attente du groupe…</p>';
+        else if (prompt.kind === 'bid')
+          corps += '<label>Enchère (budget restant ' + prompt.budget + ')' +
+            '<input class="rech-input" id="soiree-on-valeur" type="number" min="0" max="' +
+            prompt.budget + '" value="0"></label>' +
+            '<button class="btn btn-creer" type="button" id="soiree-on-valider">Enchérir en secret</button>';
+        else if (prompt.kind === 'nombre')
+          corps += '<label>Ta réponse<input class="rech-input" id="soiree-on-valeur" type="number"></label>' +
+            '<button class="btn btn-creer" type="button" id="soiree-on-valider">Valider</button>';
+        else if (prompt.kind === 'texte')
+          corps += '<label>Ta réponse<input class="rech-input" id="soiree-on-texte" maxlength="80" autocomplete="off"></label>' +
+            '<button class="btn btn-creer" type="button" id="soiree-on-valider">Valider</button>';
+        else if (prompt.kind === 'choix' || prompt.kind === 'vote') {
+          corps += '<div class="choix-partie">' + (prompt.options || []).map(function (x) {
+            return '<button type="button" data-on-choix="' + esc(x.valeur) + '">' +
+              esc(x.label) + '</button>'; }).join('') + '</div>';
+          if (etat.format === 'plus-titres-risque')
+            corps += '<label>Mise en points (0 à 50)<input class="rech-input" ' +
+              'id="soiree-on-valeur" type="number" min="0" max="50" value="10"></label>' +
+              '<p class="c300-meta">Choisis d’abord ta mise, puis touche ta réponse.</p>';
+        } else if (prompt.kind === 'select' || prompt.kind === 'assign')
+          corps += '<p class="c300-meta" id="soiree-on-selection">Touche les éléments dans ton ordre.</p>' +
+            '<button class="btn btn-creer" type="button" id="soiree-on-valider">Valider ma sélection</button>';
+        if (o.hote) corps += '<button class="suggestion" type="button" id="soiree-on-forcer">' +
+          'Révéler avec les réponses reçues</button>';
+      } else if (etat.phase === 'revelation' || etat.phase === 'termine') {
+        var classement = (etat.joueurs || []).slice().sort(function (a, b) { return b.score - a.score; });
+        corps += '<div class="c300-verdict ok"><h2>' +
+          (etat.phase === 'termine' ? '🏆 Soirée terminée' : '✨ Révélation') + '</h2>' +
+          (etat.revelation && etat.revelation.bonne
+            ? '<p class="c300-reponse">' + esc(etat.revelation.bonne) + '</p>' : '') +
+          (etat.revelation && etat.revelation.valeur != null
+            ? '<p class="c300-points">' + esc(etat.revelation.valeur) + '</p>' : '') +
+          '<ul class="liste-joueurs">' + classement.map(function (j, i) {
+            return '<li>' + (i + 1) + '. ' + esc(j.pseudo) + ' — ' + j.score + ' pts' +
+              (etat.revelation && etat.revelation.points
+                ? ' (' + (etat.revelation.points[j.id] >= 0 ? '+' : '') +
+                  etat.revelation.points[j.id] + ')' : '') + '</li>'; }).join('') +
+          '</ul></div>' +
+          (o.hote ? '<button class="btn btn-creer" type="button" id="soiree-on-forcer">' +
+            (etat.phase === 'termine' ? 'Revanche' : 'Manche suivante') + '</button>'
+                  : '<p class="c300-meta">En attente de l’hôte…</p>');
+      }
+      corps += '<p class="c300-erreur" id="soiree-on-erreur" role="alert"></p>' +
+        '<button class="suggestion" type="button" id="soiree-on-refresh">Actualiser</button>' +
+        '<button class="fermer" type="button" id="soiree-on-quitter">Quitter le salon</button>';
+      var f = montrer(corps);
+      function erreur(e) { var z = f.querySelector('#soiree-on-erreur');
+        if (z) z.textContent = '⚠️ ' + e.message; }
+      function agir(action, rollback) {
+        action.prompt_id = prompt.id; action.type = prompt.kind;
+        rpc('emovie_soiree_agir', { p_room: o.roomId, p_action: action })
+          .then(ecranSalonOnline).catch(function (e) { if (rollback) rollback(); erreur(e); });
+      }
       f.querySelector('#soiree-on-refresh').onclick = ecranSalonOnline;
-      f.querySelector('#soiree-on-pret').onclick = function () {
-        rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: true }).then(ecranSalonOnline); };
+      var pret = f.querySelector('#soiree-on-pret');
+      if (pret) pret.onclick = function () {
+        rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: true })
+          .then(ecranSalonOnline).catch(erreur); };
       var lancer = f.querySelector('#soiree-on-lancer');
-      if (lancer) lancer.onclick = function () {
-        rpc('qiduel_start_game', { p_room: o.roomId })
+      if (lancer) lancer.onclick = function () { ui.onlineSlots = {};
+        rpc('qiduel_start_game', { p_room: o.roomId }).catch(function () { return null; })
           .then(function () { return rpc('emovie_soiree_demarrer', { p_room: o.roomId,
-            p_format: ui.format, p_univers: ui.univers, p_manches: o.manches }); })
-          .then(ecranSalonOnline).catch(function (e) { alert(e.message); }); };
+            p_format: fmt.serverId, p_univers: ui.univers, p_manches: o.manches }); })
+          .then(ecranSalonOnline).catch(erreur); };
+      var forcer = f.querySelector('#soiree-on-forcer');
+      if (forcer) forcer.onclick = function () {
+        if (etat.phase === 'termine') { ui.onlineSlots = {};
+          rpc('emovie_soiree_demarrer', { p_room: o.roomId, p_format: fmt.serverId,
+            p_univers: ui.univers, p_manches: o.manches })
+            .then(ecranSalonOnline).catch(erreur); }
+        else rpc('emovie_soiree_forcer', { p_room: o.roomId })
+          .then(ecranSalonOnline).catch(erreur); };
       f.querySelector('#soiree-on-quitter').onclick = function () {
+        if (ui.timer) clearInterval(ui.timer);
         rpc('qiduel_leave_room', { p_room: o.roomId }).catch(function () {}).then(ouvrir); };
-    }).catch(function (e) { montrer('<h2>🌐 Salon</h2><p role="alert">⚠️ ' + esc(e.message) + '</p>' +
-      '<button class="fermer" type="button" onclick="document.querySelector(\'#feuille-soiree\').classList.remove(\'ouvert\')">Fermer</button>'); });
+      var selection = [];
+      f.querySelectorAll('[data-on-item]').forEach(function (b) {
+        b.onclick = function () {
+          if (!prompt || prompt.joueur_id) {
+            ui.onlineSlots = ui.onlineSlots || {};
+            var cleSlots = o.roomId + ':' + etat.format;
+            var pris = ui.onlineSlots[cleSlots] || (ui.onlineSlots[cleSlots] = []);
+            var slot = (prompt.slots || []).filter(function (x) {
+              return pris.indexOf(x) < 0; })[0];
+            if (slot) { pris.push(slot);
+              agir({ choix: b.dataset.onItem, slot: slot }, function () {
+                var i = pris.indexOf(slot); if (i >= 0) pris.splice(i, 1); }); }
+            return;
+          }
+          var id = b.dataset.onItem, i = selection.indexOf(id);
+          if (i >= 0) selection.splice(i, 1); else selection.push(id);
+          b.classList.toggle('choisi', i < 0);
+          var z = f.querySelector('#soiree-on-selection');
+          if (z) z.textContent = 'Sélection : ' + selection.length + ' élément(s), dans cet ordre.';
+        }; });
+      f.querySelectorAll('[data-on-choix]').forEach(function (b) {
+        b.onclick = function () {
+          var a = { choix: b.dataset.onChoix };
+          var v = f.querySelector('#soiree-on-valeur');
+          if (v) a.valeur = Number(v.value);
+          agir(a);
+        }; });
+      var valider = f.querySelector('#soiree-on-valider');
+      if (valider) valider.onclick = function () {
+        if (prompt.kind === 'bid')
+          return agir({ bid: Number(f.querySelector('#soiree-on-valeur').value) });
+        if (prompt.kind === 'nombre')
+          return agir({ valeur: Number(f.querySelector('#soiree-on-valeur').value) });
+        if (prompt.kind === 'texte')
+          return agir({ texte: f.querySelector('#soiree-on-texte').value });
+        return agir({ selection: selection });
+      };
+      var signature = JSON.stringify([etat.phase, etat.manche,
+        prompt && prompt.id, prompt && prompt.joueur_id,
+        (etat.joueurs || []).map(function (j) { return j.a_repondu; }),
+        joueursSnap.map(function (j) { return [j.pseudo, j.ready || j.pret, j.role]; })]);
+      ui.timer = setInterval(function () {
+        if (!ui.online || !ui.feuille || !ui.feuille.classList.contains('ouvert')) return;
+        Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+          rpc('emovie_soiree_etat', { p_room: o.roomId })]).then(function (r) {
+          var e2 = r[1], p2 = e2.prompt;
+          var sig2 = JSON.stringify([e2.phase, e2.manche, p2 && p2.id,
+            p2 && p2.joueur_id,
+            (e2.joueurs || []).map(function (j) { return j.a_repondu; }),
+            (r[0].players || r[0].joueurs || []).map(function (j) {
+              return [j.pseudo, j.ready || j.pret, j.role]; })]);
+          if (sig2 !== signature) ecranSalonOnline();
+        }).catch(function () {});
+      }, 4000);
+    }).catch(function (e) {
+      montrer('<h2>🌐 Salon</h2><p role="alert">⚠️ ' + esc(e.message) + '</p>' +
+        '<button class="fermer" type="button" id="soiree-on-fermer">Fermer</button>');
+      var b = document.querySelector('#soiree-on-fermer');
+      if (b) b.onclick = fermer;
+    });
   }
 
   var api = { FORMATS: FORMATS, PAR_FORMAT: PAR_FORMAT, SCHEMA_DECK: SCHEMA_DECK,
@@ -816,7 +994,8 @@
     commencerTour: commencerTour, soumettre: soumettre, mancheSuivante: mancheSuivante,
     classement: classement, actionAuto: actionAuto, scoreEncheres: scoreEncheres,
     scoreAssignation: scoreAssignation, scoreRisque: scoreRisque, ressemblance: ressemblance,
-    scoreClassement: scoreClassement, scoreMercato: scoreMercato, ouvrir: ouvrir, fermer: fermer };
+    scoreClassement: scoreClassement, scoreMercato: scoreMercato, ouvrir: ouvrir, fermer: fermer,
+    onlineDispo: onlineDispo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_SOIREE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
