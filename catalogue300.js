@@ -1,10 +1,13 @@
 'use strict';
-/* eMovie : The Game — Catalogue 300 jeux (étape 1).
+/* eMovie : The Game — Catalogue 300 jeux (étape 2 : online M01–M03).
    3 univers × 20 moteurs (M01–M20) × 5 variantes = 300 fiches codées
    F001–F100 (football), A001–A100 (anime), C001–C100 (cinéma).
-   Étape 1 : M01 indices progressifs, M02 QCM éclair, M03 vrai/faux swipe,
-   jouables en LOCAL uniquement sur les données football vérifiées de la
+   M01 indices progressifs, M02 QCM éclair, M03 vrai/faux swipe,
+   jouables en LOCAL sur les données football vérifiées de la
    bibliothèque (1 607 fiches, football.js) et des défis (defis-foot.js).
+   Étape 2 : mêmes fiches F001–F015 en ONLINE par salon à code, serveur
+   Supabase autorité (supabase/moteurs.sql) ; statut online annoncé
+   seulement après preuve multi-téléphones, d'où le badge « en branchement ».
    Aucune base anime/cinéma vérifiée n'existe : ces fiches sont masquées
    avec la raison affichée, aucun contenu n'est fabriqué. M04–M20 sont
    masqués : moteurs pas encore implémentés. Aucun débat ni vote d'opinion :
@@ -86,7 +89,7 @@
      étiquettes de catalogue uniquement : aucun contenu derrière, fiches
      masquées tant qu'aucune base vérifiée n'existe. */
   var SUJETS = {
-    F: ['Joueurs', 'Clubs', 'Entraîneurs', 'Stades', 'Légendes'],
+    F: ['Joueurs', 'Clubs', 'Entraîneurs', 'Stades', 'Sélections'],
     A: ['Personnages', 'Œuvres', 'Pouvoirs', 'Organisations', 'Arcs'],
     C: ['Films', 'Personnages', 'Acteurs', 'Réalisateurs', 'Séries'],
   };
@@ -96,7 +99,7 @@
     F002: ['Club mystère', 'Indices progressifs sur un club : pays, compétition, ville, effectif dans la bibliothèque, puis palmarès ou initiales.'],
     F003: ['Entraîneur mystère', 'Indices progressifs sur un entraîneur : nationalité, formation, statut, résumé, puis initiales.'],
     F004: ['Stade mystère', 'Indices progressifs sur un stade : pays, ville, capacité, inauguration, puis club résident.'],
-    F005: ['Légende mystère', 'Indices progressifs sur une légende : nationalité, poste, période, clubs de carrière, puis palmarès.'],
+    F005: ['Sélection mystère', 'Indices progressifs sur une sélection nationale : confédération, joueurs dans la bibliothèque, exemples, puis fédération.'],
     F006: ['Le club du joueur', 'QCM éclair : dans quel club joue ce joueur au snapshot 2026/27 ?'],
     F007: ['La nationalité du joueur', 'QCM éclair : quelle est la nationalité de ce joueur ?'],
     F008: ['Le poste du joueur', 'QCM éclair : à quel poste joue ce joueur au snapshot 2026/27 ?'],
@@ -142,11 +145,15 @@
     if (!F) return [];
     return F.STADES.filter(function (s) { return s.nom && s.ville && s.pays && s.capacite && s.inauguration && s.clubResident; });
   }
-  function poolLegendes() {
+  /* F005 du catalogue = Sélection mystère (pas Légende) : les 24 sélections
+     vérifiées ont chacune confédération + fédération unique, et les joueurs
+     de la bibliothèque fournissent les indices intermédiaires. */
+  function poolSelections() {
     if (!F) return [];
-    return F.LEGENDES.filter(function (l) {
-      return l.nom && l.nationalite && l.poste && l.epoque && l.clubsHistoriques && l.clubsHistoriques.length && l.palmares;
-    });
+    return F.SELECTIONS.filter(function (x) { return x.nom && x.confederation && x.federation; });
+  }
+  function joueursSelection(sel) {
+    return F.JOUEURS.filter(function (j) { return norm(j.nationalite) === norm(sel.nom); });
   }
   /* Suffisance réelle des données par variante jouable de l'étape 1.
      Seuil : au moins 12 entités complètes (10 manches sans répétition). */
@@ -154,7 +161,7 @@
     if (!F) return { ok: false, pool: 0, raison: 'Bibliothèque football non chargée.' };
     var pools = {
       F001: poolJoueurs('expert'), F002: poolClubs('expert'), F003: poolEntraineurs(),
-      F004: poolStades(), F005: poolLegendes(),
+      F004: poolStades(), F005: poolSelections(),
       F006: poolJoueurs('expert'), F007: poolJoueurs('expert'), F008: poolJoueurs('expert'),
       F009: poolClubs('expert'), F010: poolClubs('expert'),
       F011: poolJoueurs('expert'), F012: poolJoueurs('expert'), F013: poolJoueurs('expert'),
@@ -200,7 +207,9 @@
             interaction: moteur.interaction, variante: v + 1, sujet: sujet,
             description: description, statut: statut, raison: raison,
             statutOnline: 'masquee',
-            raisonOnline: 'Online pas encore branché pour ce moteur : l’étape 1 est locale (un seul téléphone).',
+            raisonOnline: (lettre === 'F' && mi < 3 && statut === 'local')
+              ? 'Online codé (salon par code, chacun son téléphone, serveur autorité) mais pas encore prouvé : SQL moteurs à appliquer puis test multi-joueurs avant de l’annoncer jouable en ligne.'
+              : 'Online pas encore branché pour ce moteur.',
             points: POINTS_TEXTE[moteur.code] || 'Points selon le moteur, annoncés avant la partie.',
           });
         }
@@ -269,7 +278,7 @@
   function nomsPool(code) {
     if (!F) return [];
     var pools = { F001: poolJoueurs('expert'), F002: poolClubs('expert'), F003: poolEntraineurs(),
-      F004: poolStades(), F005: poolLegendes() };
+      F004: poolStades(), F005: poolSelections() };
     return (pools[code] || []).map(function (e) { return e.nom; });
   }
   function suggererNoms(code, saisie, limite) {
@@ -387,11 +396,22 @@
             'Capacité usuelle : environ ' + s.capacite.toLocaleString('fr-FR') + ' spectateurs',
             'Inauguré en ' + s.inauguration, 'Club résident : ' + s.clubResident] };
       case 'F005':
-        l = choix(poolLegendes(), rng); if (!l) return null;
+        l = choix(poolSelections(), rng); if (!l) return null;
+        var jsSel = joueursSelection(l);
+        var clubsSel = {};
+        jsSel.forEach(function (j) { if (j.club) clubsSel[j.club] = 1; });
+        var exemples = melanger(jsSel, rng).slice(0, 3).map(function (j) { return j.nom; });
         return { entiteId: l.id, reponse: l.nom, source: sourceDe(l),
-          question: 'Quelle est cette légende ? Révèle les indices un par un, ou réponds dès que tu sais.',
-          indices: ['Nationalité : ' + l.nationalite, 'Poste : ' + l.poste, 'Période : ' + l.epoque,
-            'Clubs de sa carrière : ' + l.clubsHistoriques.join(', '), 'Palmarès marquant : ' + l.palmares] };
+          question: 'Quelle est cette sélection ? Révèle les indices un par un, ou réponds dès que tu sais.',
+          indices: ['Confédération : ' + l.confederation,
+            jsSel.length
+              ? 'Joueurs de cette sélection dans la bibliothèque : ' + jsSel.length +
+                ' (répartis dans ' + Object.keys(clubsSel).length + ' clubs)'
+              : 'Aucun joueur de cette sélection dans l’échantillon de la bibliothèque',
+            exemples.length ? 'Exemples de joueurs dans la bibliothèque : ' + exemples.join(', ')
+              : 'Aucun exemple de joueur dans l’échantillon de la bibliothèque',
+            'Fédération : ' + l.federation,
+            'Première lettre : ' + l.nom[0].toUpperCase() + ' · ' + l.nom.replace(/[^A-Za-zÀ-ÿ]/g, '').length + ' lettres'] };
       case 'F006':
         j = choix(poolJoueurs(niveau), rng); if (!j) return null;
         return qcm(j, 'Dans quel club joue ' + j.nom + ' au snapshot 2026/27 ?', clubDe(j).nom,
@@ -633,6 +653,7 @@
   }
   function fermer() {
     arreterChrono();
+    if (typeof arreterOnline === 'function') arreterOnline();
     if (ui.feuille) ui.feuille.classList.remove('ouvert');
     var fond = document.querySelector('#fond'); if (fond) fond.classList.remove('ouvert');
     ui.partie = null;
@@ -651,24 +672,28 @@
   }
   function carteFiche(f) {
     return '<article class="c300-carte' + (f.statut === 'local' ? '' : ' c300-indispo') + '">' +
-      '<div class="c300-carte-haut"><span class="c300-code">' + f.code + '</span>' + badgeStatut(f) + '</div>' +
+      '<div class="c300-carte-haut"><span class="c300-code">' + f.code + '</span>' + badgeStatut(f) +
+      (f.statut === 'local' ? ' <span class="c300-badge c300-online">ONLINE EN BRANCHEMENT</span>' : '') + '</div>' +
       '<h3>' + esc(f.icone) + ' ' + esc(f.nom) + '</h3>' +
       '<p class="c300-meta">' + f.moteur + ' · ' + esc(f.moteurNom) + ' · ' + esc(f.universNom) +
       ' · variante ' + f.variante + '/5 · ' + (f.interaction === 'nom' ? 'nom en autocomplétion' : 'au toucher') + '</p>' +
       '<p>' + esc(f.description) + '</p>' +
       '<p class="c300-raison">' + esc(f.raison) + '</p>' +
       (f.statut === 'local'
-        ? '<button class="btn btn-local" type="button" data-c300-jouer="' + f.code + '">Jouer en local</button>'
+        ? '<button class="btn btn-local" type="button" data-c300-jouer="' + f.code + '">Jouer en local</button> ' +
+          '<button class="btn" type="button" data-c300-online="' + f.code + '">🌐 Salon en ligne</button>'
         : '<button class="btn" type="button" disabled title="' + esc(f.raison) + '">Masquée</button>') +
       '</article>';
   }
   function ouvrirCatalogue() {
+    if (typeof arreterOnline === 'function') arreterOnline();
     var jouables = FICHES.filter(function (f) { return f.statut === 'local'; }).length;
     var f = montrer(
       '<h2>🎮 Catalogue 300 jeux</h2>' +
-      '<p>3 univers × 20 moteurs (M01–M20) × 5 variantes. Étape 1 : <b>' + jouables +
-      ' fiches football jouables en local</b> (M01 indices progressifs, M02 QCM éclair, M03 vrai/faux swipe). ' +
-      'Les autres sont masquées avec la raison affichée : aucun contenu fabriqué, aucune base anime/cinéma vérifiée pour l’instant, online pas encore branché pour ces moteurs.</p>' +
+      '<p>3 univers × 20 moteurs (M01–M20) × 5 variantes. <b>' + jouables +
+      ' fiches football jouables en local</b> (M01 indices progressifs, M02 QCM éclair, M03 vrai/faux swipe), ' +
+      'avec salon en ligne par code en cours de branchement (serveur autorité, annoncé jouable seulement après preuve multi-téléphones). ' +
+      'Les autres sont masquées avec la raison affichée : aucun contenu fabriqué, aucune base anime/cinéma vérifiée pour l’instant.</p>' +
       '<label class="sr" for="c300-rech">Rechercher par code ou par nom</label>' +
       '<input class="rech-input" id="c300-rech" type="search" autocomplete="off" placeholder="Code ou nom : F001, F011, stade, swipe…">' +
       '<div class="filtres">' +
@@ -693,7 +718,7 @@
       var res = rechercher(ui.filtres.q, ui.filtres);
       var compte = f.querySelector('#c300-compte');
       compte.textContent = res.length + ' fiche(s)' +
-        (ui.filtres.statut === 'online' ? ' — aucune fiche online à l’étape 1, le local d’abord.' : '') +
+        (ui.filtres.statut === 'online' ? ' — aucune fiche annoncée online avant preuve multi-téléphones (salons en branchement sur F001–F015).' : '') +
         (res.length > ui.affiches ? ' · ' + ui.affiches + ' affichées' : '');
       f.querySelector('#c300-liste').innerHTML = res.length
         ? res.slice(0, ui.affiches).map(carteFiche).join('')
@@ -701,6 +726,9 @@
       f.querySelector('#c300-plus').style.display = res.length > ui.affiches ? '' : 'none';
       f.querySelectorAll('[data-c300-jouer]').forEach(function (b) {
         b.onclick = function () { ouvrirFiche(b.dataset.c300Jouer); };
+      });
+      f.querySelectorAll('[data-c300-online]').forEach(function (b) {
+        b.onclick = function () { ouvrirOnline(b.dataset.c300Online); };
       });
     }
     var timer = null;
@@ -750,11 +778,13 @@
       '<input id="c300-nom-joueur" maxlength="20" autocomplete="off" placeholder="Ajouter un joueur">' +
       '<button type="submit">Ajouter</button></form>' +
       '<p class="c300-erreur" id="c300-erreur" role="alert"></p>' +
-      '<button class="btn btn-local" type="button" id="c300-commencer">Commencer la partie</button> ' +
+      '<button class="btn btn-local" type="button" id="c300-commencer">Commencer la partie locale</button> ' +
+      '<button class="btn" type="button" id="c300-online">🌐 Salon en ligne (chacun son téléphone)</button> ' +
       '<button class="suggestion" type="button" id="c300-retour">Retour au catalogue</button> ' +
       '<button class="fermer" type="button" id="c300-fermer">Fermer</button>');
     f.querySelector('#c300-retour').onclick = ouvrirCatalogue;
     f.querySelector('#c300-fermer').onclick = fermer;
+    f.querySelector('#c300-online').onclick = function () { ouvrirOnline(fiche.code); };
     f.querySelector('#c300-form-joueur').addEventListener('submit', function (e) {
       e.preventDefault();
       var champ = f.querySelector('#c300-nom-joueur');
@@ -980,12 +1010,428 @@
     f.querySelector('#c300-fermer').onclick = fermer;
   }
 
+  /* ---------- online M01–M03 : salon par code, serveur autorité ----------
+     Réutilise les salons Supabase existants (qiduel_create_room/join_room/
+     snapshot/set_ready/start_game/heartbeat/leave_room) et les RPC moteurs
+     de supabase/moteurs.sql. Le client n'envoie que des intentions :
+     question, réponse, chrono et scores viennent du serveur, la réponse
+     n'arrive qu'en phase revelation/fini. Statut « online » annoncé
+     seulement après preuve : badge « en branchement » en attendant. */
+  var online = { roomId: null, codeSalon: null, fiche: null, timer: null,
+    chronoTimer: null, signature: null, session: null, reglages: null,
+    offsetMs: 0, deadlineMs: null, chronoSec: 0 };
+  try {
+    online.session = JSON.parse(global.localStorage.getItem('emovie-online-session') || 'null');
+    var repriseOn = JSON.parse(global.localStorage.getItem('emovie-catalogue300-salon') || 'null');
+    if (repriseOn) { online.roomId = repriseOn.roomId; online.codeSalon = repriseOn.code;
+      online.fiche = repriseOn.fiche; online.reglages = repriseOn.reglages || null; }
+  } catch (e) {}
+  function brancheOnline() {
+    return typeof QIDUEL_ONLINE !== 'undefined' && QIDUEL_ONLINE.supabaseUrl && QIDUEL_ONLINE.publishableKey;
+  }
+  function sauverSalonOnline() {
+    try {
+      if (online.roomId) global.localStorage.setItem('emovie-catalogue300-salon',
+        JSON.stringify({ roomId: online.roomId, code: online.codeSalon,
+          fiche: online.fiche, reglages: online.reglages }));
+      else global.localStorage.removeItem('emovie-catalogue300-salon');
+    } catch (e) {}
+  }
+  function arreterOnline() {
+    if (online.timer) clearInterval(online.timer);
+    if (online.chronoTimer) clearInterval(online.chronoTimer);
+    online.timer = online.chronoTimer = null;
+  }
+  async function authOnline() {
+    if (online.session && online.session.access_token && online.session.expires_at &&
+        online.session.expires_at * 1000 > Date.now() + 60000) return online.session;
+    if (online.session && online.session.refresh_token) {
+      var rr = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
+        method: 'POST',
+        headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refresh_token: online.session.refresh_token }) });
+      if (rr.ok) { online.session = await rr.json();
+        try { global.localStorage.setItem('emovie-online-session', JSON.stringify(online.session)); } catch (e) {}
+        return online.session; }
+    }
+    var r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', {
+      method: 'POST',
+      headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: {} }) });
+    if (!r.ok) throw new Error('Connexion invité refusée par Supabase. Vérifie que les connexions anonymes sont activées.');
+    online.session = await r.json();
+    try { global.localStorage.setItem('emovie-online-session', JSON.stringify(online.session)); } catch (e) {}
+    return online.session;
+  }
+  async function rpcOnline(nom, args) {
+    var s = await authOnline();
+    var r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/rest/v1/rpc/' + nom, {
+      method: 'POST',
+      headers: { apikey: QIDUEL_ONLINE.publishableKey,
+        Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(args || {}) });
+    var data = await r.json().catch(function () { return null; });
+    if (!r.ok) throw new Error((data && (data.message || data.hint)) || 'Erreur serveur');
+    return data;
+  }
+  function reglagesDefaut(fiche) {
+    return { manches: 5, niveau: 'normal',
+      chronoSec: fiche.moteur === 'M01' ? 45 : fiche.moteur === 'M02' ? 10 : 8 };
+  }
+  function ouvrirOnline(code) {
+    var fiche = PAR_CODE[code];
+    if (!fiche || fiche.statut !== 'local') { ouvrirCatalogue(); return; }
+    arreterChrono();
+    if (!brancheOnline()) {
+      var f0 = montrer('<h2>🌐 ' + fiche.code + ' · ' + esc(fiche.nom) + ' en ligne</h2>' +
+        '<p class="salon-alerte">Online pas encore branché : config Supabase vide. Aucun faux salon, le local marche déjà.</p>' +
+        '<button class="suggestion" type="button" id="c300-on-retour">Retour à la fiche</button>');
+      f0.querySelector('#c300-on-retour').onclick = function () { ouvrirFiche(code); };
+      return;
+    }
+    if (online.roomId && online.fiche === code) { online.signature = null; rendreOnline(false); demarrerPollOnline(); return; }
+    var pseudo = joueursLocaux()[0] || '';
+    var autreSalon = online.roomId && online.fiche !== code
+      ? '<p class="salon-alerte">Tu as un salon en cours pour ' + esc(online.fiche || '') +
+        ' (code ' + esc(online.codeSalon || '') + '). ' +
+        '<button class="suggestion" type="button" id="c300-on-reprendre">Le reprendre</button> ' +
+        '<button class="suggestion" type="button" id="c300-on-oublier">L’oublier</button></p>' : '';
+    var f = montrer(
+      '<p class="c300-meta"><span class="c300-code">' + fiche.code + '</span> ' +
+      '<span class="c300-badge c300-online">ONLINE EN BRANCHEMENT</span></p>' +
+      '<h2>🌐 ' + esc(fiche.nom) + ' en ligne</h2>' +
+      '<p>2 à 12 joueurs, chacun son téléphone, même question en simultané. ' +
+      'Le serveur tire la question, tient le chrono et les scores ; la réponse ' +
+      'n’est révélée qu’une fois que tout le monde a répondu (ou chrono fini).</p>' +
+      '<p class="c300-raison">' + esc(fiche.raisonOnline) + '</p>' + autreSalon +
+      '<label>Ton pseudo<input class="rech-input" id="c300-on-pseudo" maxlength="20" autocomplete="off" value="' + esc(pseudo) + '"></label>' +
+      '<button class="btn btn-creer" type="button" id="c300-on-creer">Créer un salon</button>' +
+      '<label>Code du salon d’un ami<input class="rech-input" id="c300-on-code" maxlength="6" autocomplete="off" style="text-transform:uppercase" placeholder="ABC234"></label>' +
+      '<button class="btn btn-rejoindre" type="button" id="c300-on-rejoindre">Rejoindre par code</button>' +
+      '<p class="c300-erreur" id="c300-on-erreur" role="alert"></p>' +
+      '<button class="suggestion" type="button" id="c300-on-retour">Retour à la fiche</button> ' +
+      '<button class="fermer" type="button" id="c300-on-fermer">Fermer</button>');
+    function erreur(e) { f.querySelector('#c300-on-erreur').textContent = '⚠️ ' + e.message; }
+    f.querySelector('#c300-on-retour').onclick = function () { ouvrirFiche(code); };
+    f.querySelector('#c300-on-fermer').onclick = fermer;
+    var bRep = f.querySelector('#c300-on-reprendre');
+    if (bRep) bRep.onclick = function () { ouvrirOnline(online.fiche); };
+    var bOub = f.querySelector('#c300-on-oublier');
+    if (bOub) bOub.onclick = function () {
+      online.roomId = online.codeSalon = online.fiche = null; sauverSalonOnline(); ouvrirOnline(code); };
+    f.querySelector('#c300-on-creer').onclick = async function () {
+      var p = f.querySelector('#c300-on-pseudo').value.trim();
+      if (!p) return erreur(new Error('Choisis un pseudo'));
+      try {
+        var reg = reglagesDefaut(fiche);
+        var r = await rpcOnline('qiduel_create_room', { p_pseudo: p, p_game_id: 'catalogue300',
+          p_visibility: 'prive', p_players_min: 2, p_players_max: 12,
+          p_teams_mode: 'individuel', p_variant: code,
+          p_round_seconds: reg.chronoSec, p_difficulty: 2 });
+        online.roomId = r.room_id; online.codeSalon = r.code; online.fiche = code;
+        online.reglages = reg; online.signature = null; sauverSalonOnline();
+        rendreOnline(false); demarrerPollOnline();
+      } catch (e) { erreur(e); }
+    };
+    f.querySelector('#c300-on-rejoindre').onclick = async function () {
+      var p = f.querySelector('#c300-on-pseudo').value.trim();
+      var c = f.querySelector('#c300-on-code').value.trim().toUpperCase();
+      if (!p) return erreur(new Error('Choisis un pseudo'));
+      if (!c) return erreur(new Error('Entre le code du salon'));
+      try {
+        var r = await rpcOnline('qiduel_join_room', { p_code: c, p_pseudo: p });
+        online.roomId = r.room_id; online.codeSalon = r.code || c; online.fiche = code;
+        online.reglages = reglagesDefaut(fiche); online.signature = null; sauverSalonOnline();
+        rendreOnline(false); demarrerPollOnline();
+      } catch (e) { erreur(e); }
+    };
+  }
+  function demarrerPollOnline() {
+    if (online.timer) clearInterval(online.timer);
+    online.timer = setInterval(function () {
+      if (ui.feuille && ui.feuille.classList.contains('ouvert')) rendreOnline(true);
+    }, 1500);
+  }
+  function normaliserSnapshot(snap) {
+    if (snap && snap.room) {
+      return { code: snap.room.code, statut: snap.room.status, gameId: snap.room.game_id,
+        variante: snap.room.variant,
+        joueurs: (snap.players || []).map(function (j) { return { id: j.user_id, pseudo: j.pseudo,
+          avatar: j.avatar, role: j.role, pret: j.ready, connexion: j.connection,
+          moi: j.user_id === snap.me }; }) };
+    }
+    return { code: snap.code, statut: snap.statut,
+      joueurs: (snap.joueurs || []).map(function (j) { return { id: j.id, pseudo: j.pseudo,
+        avatar: j.avatar, role: j.role, pret: j.pret, connexion: j.connexion, moi: j.moi }; }) };
+  }
+  function joueursOnlineHtml(joueurs, avecRepondu) {
+    return '<ul class="liste-joueurs">' + joueurs.map(function (j) {
+      return '<li><span class="pastille-joueur">' + esc(j.avatar || (j.pseudo || '?')[0]) + '</span><span>' +
+        esc(j.pseudo) + (j.role === 'hote' ? ' 👑 hôte' : '') + (j.moi ? ' (toi)' : '') +
+        (j.pret ? ' · prêt' : '') + (j.connexion !== 'connecte' ? ' · ' + esc(j.connexion) : '') +
+        (avecRepondu ? (j.a_repondu ? ' · ✅ a répondu' : ' · ⏳ réfléchit') : '') +
+        (j.score != null ? ' · <b>' + j.score + ' pts</b>' : '') + '</span></li>';
+    }).join('') + '</ul>';
+  }
+  async function rendreOnline(silencieux) {
+    if (!online.roomId) return;
+    var snap, etat;
+    try {
+      snap = normaliserSnapshot(await rpcOnline('qiduel_room_snapshot', { p_room: online.roomId }));
+      etat = await rpcOnline('emovie_moteur_etat', { p_room: online.roomId });
+      rpcOnline('qiduel_heartbeat', { p_room: online.roomId }).catch(function () {});
+    } catch (e) {
+      if (silencieux) return;
+      arreterOnline();
+      var manquant = /emovie_moteur_|function|schema cache|Could not find/i.test(e.message);
+      var fErr = montrer('<h2>🌐 Salon ' + esc(online.codeSalon || '') + '</h2>' +
+        '<p role="alert">⚠️ ' + esc(e.message) + '</p>' +
+        (manquant ? '<p class="salon-alerte">Le salon existe, mais les moteurs online ne sont pas encore ' +
+          'appliqués côté serveur (fichier <code>supabase/moteurs.sql</code> à appliquer dans Supabase). ' +
+          'Aucune fausse partie en attendant : réessaie après l’application, ou joue en local.</p>' : '') +
+        '<button class="btn btn-local" type="button" id="c300-on-reessayer">Réessayer</button> ' +
+        '<button class="suggestion" type="button" id="c300-on-quitter-err">Quitter le salon</button> ' +
+        '<button class="fermer" type="button" id="c300-on-fermer-err">Fermer (reprendre plus tard)</button>');
+      fErr.querySelector('#c300-on-reessayer').onclick = function () {
+        online.signature = null; rendreOnline(false); demarrerPollOnline(); };
+      fErr.querySelector('#c300-on-quitter-err').onclick = quitterOnline;
+      fErr.querySelector('#c300-on-fermer-err').onclick = fermer;
+      return;
+    }
+    online.codeSalon = snap.code;
+    if (etat.code && PAR_CODE[etat.code]) online.fiche = etat.code;
+    sauverSalonOnline();
+    var fiche = PAR_CODE[online.fiche] || { code: online.fiche, nom: online.fiche, moteur: etat.moteur };
+    online.offsetMs = (etat.serveur_ms || Date.now()) - Date.now();
+    online.deadlineMs = etat.deadline_ms || null;
+    online.chronoSec = etat.chrono_sec || 0;
+    var moiSnap = snap.joueurs.filter(function (j) { return j.moi; })[0];
+    var hote = moiSnap && moiSnap.role === 'hote';
+    var secours = etat.moi && etat.moi.hote_ou_secours;
+    var signature = JSON.stringify([snap.statut, snap.joueurs.map(function (j) {
+        return [j.pseudo, j.pret, j.connexion, j.role]; }),
+      etat.phase, etat.partie_no, etat.manche, etat.indices_reveles,
+      (etat.joueurs || []).map(function (j) { return [j.pseudo, j.a_repondu, j.score, j.connexion]; }),
+      etat.revelation && etat.revelation.reponse]);
+    if (silencieux && signature === online.signature) return;
+    var saisieAvant = '';
+    var champAvant = document.querySelector('#c300-on-reponse');
+    if (champAvant) saisieAvant = champAvant.value;
+    online.signature = signature;
+
+    var corps = '<p class="c300-meta"><span class="c300-code">' + fiche.code + '</span> ' +
+      '<span class="c300-badge c300-online">ONLINE EN BRANCHEMENT</span></p>' +
+      '<h2>🌐 ' + esc(fiche.nom) + '</h2>' +
+      '<p class="partie-note">Salon <b class="c300-code-salon">' + esc(snap.code) + '</b> · ' +
+      snap.joueurs.length + '/12 joueurs · partage le code, chacun son téléphone.</p>';
+    if (etat.phase === 'attente') {
+      var reg = online.reglages || reglagesDefaut(fiche);
+      corps += joueursOnlineHtml(snap.joueurs, false) +
+        '<div class="salon-actions"><button class="btn btn-local" type="button" id="c300-on-pret">' +
+        (moiSnap && moiSnap.pret ? '✅ Prêt' : 'Je suis prêt') + '</button></div>';
+      if (hote || secours) {
+        corps += '<div class="filtres">' +
+          '<label>Manches<select id="c300-on-manches">' +
+          [3, 5, 10].map(function (m) { return '<option' + (reg.manches === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') +
+          '</select></label>' +
+          '<label>Chrono par réponse<select id="c300-on-chrono">' +
+          chronoOptions(fiche.moteur).map(function (o) {
+            return '<option value="' + o[0] + '"' + (reg.chronoSec === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+          '</select></label>' +
+          (fiche.moteur === 'M01'
+            ? '<label>Indices max<select id="c300-on-niveau">' +
+              [['facile', 'Facile (5 indices)'], ['normal', 'Normal (4 indices)'], ['expert', 'Expert (3 indices)']]
+                .map(function (o) { return '<option value="' + o[0] + '"' +
+                  (reg.niveau === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') +
+              '</select></label>' : '') + '</div>' +
+          '<button class="btn btn-creer" type="button" id="c300-on-lancer">▶ Lancer la partie (2 joueurs minimum, tous prêts)</button>';
+      } else corps += '<p>En attente de l’hôte… Mets-toi prêt.</p>';
+    } else if (etat.phase === 'question') {
+      var reponduNb = (etat.joueurs || []).filter(function (j) { return j.a_repondu; }).length;
+      corps += '<p class="partie-etape">Manche ' + etat.manche + '/' + etat.manches +
+        ' · ' + reponduNb + '/' + (etat.joueurs || []).length + ' réponses envoyées</p>' +
+        (etat.chrono_sec ? '<div class="chrono"><div class="chrono-barre" id="c300-on-chrono-barre"></div></div>' +
+          '<p class="partie-note" id="c300-on-chrono-texte"></p>' : '<p class="partie-note">Sans chrono : la révélation arrive quand tout le monde a répondu.</p>');
+      if (etat.moi && !etat.moi.participant) {
+        corps += '<p class="salon-alerte">Partie déjà commencée sans toi : tu pourras jouer à la revanche.</p>' +
+          '<h2>' + esc(etat.question) + '</h2>';
+      } else if (etat.moi && etat.moi.a_repondu) {
+        corps += '<h2>' + esc(etat.question) + '</h2>' +
+          '<p>✅ Réponse envoyée. Le verdict arrive quand tout le monde a répondu' +
+          (etat.chrono_sec ? ' ou à la fin du chrono' : '') + ' — personne ne voit la réponse avant.</p>';
+      } else if (fiche.moteur === 'M01') {
+        corps += '<h2>' + esc(etat.question) + '</h2>' +
+          (etat.indices || []).map(function (i) { return '<p class="c300-indice">💡 ' + esc(i) + '</p>'; }).join('') +
+          '<p class="c300-meta">Répondre maintenant : <b>' + etat.points_si_reponse + ' pts</b>' +
+          (etat.indices_restants ? ' · indice suivant : ' + pointsM01(etat.indices_reveles + 1) + ' pts' : ' · plus d’indice à ce niveau') + '</p>' +
+          '<label class="sr" for="c300-on-reponse">Ta réponse (nom)</label>' +
+          '<input class="rech-input" id="c300-on-reponse" type="text" autocomplete="off" placeholder="Tape le nom, les fautes sont tolérées">' +
+          '<div id="c300-on-suggestions" class="c300-suggestions"></div>' +
+          '<button class="btn btn-local" type="button" id="c300-on-valider">Valider</button> ' +
+          (etat.indices_restants ? '<button class="suggestion" type="button" id="c300-on-indice">Indice suivant</button> ' : '') +
+          '<button class="suggestion" type="button" id="c300-on-passer">Passer</button>';
+      } else if (fiche.moteur === 'M02') {
+        corps += '<h2>' + esc(etat.question) + '</h2><div class="choix-partie">' +
+          (etat.choix || []).map(function (c) {
+            return '<button type="button" data-c300-on-choix="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') +
+          '</div><button class="suggestion" type="button" id="c300-on-passer">Passer</button>';
+      } else {
+        corps += '<div class="c300-swipe" id="c300-on-carte" role="group" aria-label="Affirmation à juger">' +
+          '<p>' + esc(etat.question) + '</p><p class="c300-meta">← balaye à gauche si c’est faux · à droite si c’est vrai →</p></div>' +
+          '<p class="c300-meta">🔥 Ta série : ' + (etat.moi ? etat.moi.serie : 0) +
+          ' · multiplicateur ×' + multiplicateurSerie(etat.moi ? etat.moi.serie : 0).toFixed(2).replace('.', ',') + '</p>' +
+          '<div class="c300-vf"><button class="btn c300-faux" type="button" id="c300-on-faux">✗ FAUX</button>' +
+          '<button class="btn c300-vrai" type="button" id="c300-on-vrai">✓ VRAI</button></div>' +
+          '<button class="suggestion" type="button" id="c300-on-passer">Passer (série perdue)</button>';
+      }
+      corps += joueursOnlineHtml(etat.joueurs || [], true);
+      if (hote || secours)
+        corps += '<button class="suggestion" type="button" id="c300-on-forcer">Un téléphone a disparu : révéler maintenant</button>';
+    } else if (etat.phase === 'revelation' || etat.phase === 'fini') {
+      var rev = etat.revelation || {};
+      corps += '<p class="partie-etape">' + (etat.phase === 'fini' ? 'Partie terminée' :
+        'Révélation · manche ' + etat.manche + '/' + etat.manches) + '</p>' +
+        '<h2>' + esc(etat.question) + '</h2>' +
+        '<p>✅ <b>' + esc(rev.reponse) + '</b></p><p>' + esc(rev.explication) + '</p>' +
+        (rev.source ? '<p class="foot-source">Source : ' + esc(rev.source.nom) +
+          (rev.source.date ? ' · ' + esc(rev.source.date) : '') + '</p>' : '') +
+        '<ol class="classement-partie">' + (rev.resultats || []).map(function (x) {
+          return '<li><span>' + (x.correct ? '✅' : '❌') + ' ' + esc(x.pseudo) + (x.moi ? ' (toi)' : '') +
+            '</span><b>+' + x.points + ' pts</b><small>' +
+            (x.valeur ? '« ' + esc(x.valeur) + ' » · ' : 'pas de réponse · ') + esc(x.detail || '') +
+            ' · total ' + x.score + '</small></li>'; }).join('') + '</ol>';
+      if (etat.phase === 'fini') {
+        var cl = etat.classement || [];
+        var egalite = cl.length > 1 && cl[0].score === cl[1].score;
+        corps += '<h2>' + (egalite ? 'Égalité parfaite !' :
+          '🏆 ' + esc(cl[0] ? cl[0].pseudo : '') + ' gagne !') + '</h2>' +
+          '<ol class="classement-partie">' + cl.map(function (c, i) {
+            return '<li><span>' + (i + 1) + '. ' + esc(c.pseudo) + (c.moi ? ' (toi)' : '') +
+              '</span><b>' + c.score + ' pts</b><small>' + c.bonnes + ' ✓ · ' + c.mauvaises + ' ✗' +
+              (fiche.moteur === 'M03' ? ' · meilleure série ' + c.meilleure_serie : '') + '</small></li>';
+          }).join('') + '</ol>' +
+          ((hote || secours)
+            ? '<button class="btn btn-creer" type="button" id="c300-on-revanche">Revanche (même jeu, nouveau tirage)</button>'
+            : '<p>L’hôte peut lancer la revanche.</p>');
+      } else {
+        corps += '<button class="btn btn-creer" type="button" id="c300-on-suivante">' +
+          (etat.manche >= etat.manches ? 'Voir le classement final' : 'Manche suivante') + '</button>' +
+          '<p class="c300-meta">L’hôte enchaîne ; secours automatique après 30 s ou si l’hôte a disparu.</p>';
+      }
+    }
+    corps += '<p class="c300-erreur" id="c300-on-erreur" role="alert"></p>' +
+      '<button class="btn btn-local" type="button" id="c300-on-quitter">Quitter le salon</button> ' +
+      '<button class="fermer" type="button" id="c300-on-fermer">Fermer (reprendre plus tard)</button>';
+    var f = montrer(corps);
+    function erreur(e) { var z = f.querySelector('#c300-on-erreur'); if (z) z.textContent = '⚠️ ' + e.message; }
+    async function agir(promesse) {
+      try { await promesse; online.signature = null; rendreOnline(false); }
+      catch (e) { erreur(e); }
+    }
+    f.querySelector('#c300-on-fermer').onclick = fermer;
+    f.querySelector('#c300-on-quitter').onclick = quitterOnline;
+    var b;
+    if ((b = f.querySelector('#c300-on-pret'))) b.onclick = function () {
+      agir(rpcOnline('qiduel_set_ready', { p_room: online.roomId, p_ready: !(moiSnap && moiSnap.pret) })); };
+    if ((b = f.querySelector('#c300-on-lancer'))) b.onclick = async function () {
+      try {
+        if (snap.joueurs.length < 2) throw new Error('Il faut au moins 2 joueurs présents, chacun son téléphone.');
+        if (!snap.joueurs.every(function (j) { return j.pret || j.role === 'hote'; }))
+          throw new Error('Tous les joueurs doivent être prêts avant de lancer.');
+        var reg2 = { manches: Number(f.querySelector('#c300-on-manches').value),
+          chronoSec: Number(f.querySelector('#c300-on-chrono').value),
+          niveau: f.querySelector('#c300-on-niveau') ? f.querySelector('#c300-on-niveau').value : 'normal' };
+        online.reglages = reg2; sauverSalonOnline();
+        if (snap.statut === 'lobby') await rpcOnline('qiduel_start_game', { p_room: online.roomId });
+        await rpcOnline('emovie_moteur_demarrer', { p_room: online.roomId, p_code: fiche.code,
+          p_manches: reg2.manches, p_niveau: reg2.niveau, p_chrono_sec: reg2.chronoSec });
+        online.signature = null; rendreOnline(false);
+      } catch (e) { erreur(e); }
+    };
+    if ((b = f.querySelector('#c300-on-revanche'))) b.onclick = function () {
+      var reg3 = online.reglages || reglagesDefaut(fiche);
+      agir(rpcOnline('emovie_moteur_demarrer', { p_room: online.roomId, p_code: fiche.code,
+        p_manches: reg3.manches, p_niveau: reg3.niveau, p_chrono_sec: reg3.chronoSec })); };
+    if ((b = f.querySelector('#c300-on-suivante'))) b.onclick = function () {
+      agir(rpcOnline('emovie_moteur_suivante', { p_room: online.roomId })); };
+    if ((b = f.querySelector('#c300-on-forcer'))) b.onclick = function () {
+      agir(rpcOnline('emovie_moteur_forcer', { p_room: online.roomId })); };
+    if ((b = f.querySelector('#c300-on-indice'))) b.onclick = function () {
+      agir(rpcOnline('emovie_moteur_indice', { p_room: online.roomId })); };
+    var envoye = false;
+    function repondreOnline(valeur) {
+      if (envoye) return; envoye = true;
+      agir(rpcOnline('emovie_moteur_repondre', { p_room: online.roomId, p_valeur: valeur }));
+    }
+    if ((b = f.querySelector('#c300-on-passer'))) b.onclick = function () { repondreOnline(null); };
+    if ((b = f.querySelector('#c300-on-valider'))) {
+      var champ = f.querySelector('#c300-on-reponse');
+      if (saisieAvant) champ.value = saisieAvant;
+      var zoneSug = f.querySelector('#c300-on-suggestions'), timerSug = null;
+      champ.addEventListener('input', function () {
+        clearTimeout(timerSug);
+        timerSug = setTimeout(function () {
+          zoneSug.innerHTML = suggererNoms(fiche.code, champ.value, 8).map(function (n) {
+            return '<button class="suggestion" type="button" data-c300-on-sug="' + esc(n) + '">' + esc(n) + '</button>';
+          }).join('');
+          zoneSug.querySelectorAll('[data-c300-on-sug]').forEach(function (sb) {
+            sb.onclick = function () { champ.value = sb.dataset.c300OnSug; zoneSug.innerHTML = ''; champ.focus(); };
+          });
+        }, 90);
+      });
+      champ.addEventListener('keydown', function (e) { if (e.key === 'Enter') repondreOnline(champ.value); });
+      b.onclick = function () { repondreOnline(champ.value); };
+    }
+    f.querySelectorAll('[data-c300-on-choix]').forEach(function (cb) {
+      cb.onclick = function () { repondreOnline(cb.dataset.c300OnChoix); };
+    });
+    if ((b = f.querySelector('#c300-on-vrai'))) b.onclick = function () { repondreOnline('vrai'); };
+    if ((b = f.querySelector('#c300-on-faux'))) b.onclick = function () { repondreOnline('faux'); };
+    var carte = f.querySelector('#c300-on-carte');
+    if (carte) {
+      var x0 = null;
+      carte.addEventListener('pointerdown', function (e) { x0 = e.clientX; });
+      carte.addEventListener('pointermove', function (e) {
+        if (x0 != null) carte.style.transform = 'translateX(' + Math.max(-90, Math.min(90, e.clientX - x0)) + 'px)';
+      });
+      carte.addEventListener('pointerup', function (e) {
+        if (x0 == null) return;
+        var dx = e.clientX - x0; x0 = null; carte.style.transform = '';
+        if (dx > 60) repondreOnline('vrai'); else if (dx < -60) repondreOnline('faux');
+      });
+      carte.addEventListener('pointercancel', function () { x0 = null; carte.style.transform = ''; });
+    }
+    /* Chrono d'affichage calé sur l'horloge serveur ; l'autorité reste le serveur. */
+    if (online.chronoTimer) clearInterval(online.chronoTimer);
+    if (etat.phase === 'question' && online.deadlineMs && online.chronoSec) {
+      var majChrono = function () {
+        var restant = Math.max(0, online.deadlineMs - (Date.now() + online.offsetMs));
+        var barre = document.querySelector('#c300-on-chrono-barre');
+        var texte = document.querySelector('#c300-on-chrono-texte');
+        if (barre) barre.style.width = (100 * restant / (online.chronoSec * 1000)) + '%';
+        if (texte) texte.textContent = '⏱ ' + Math.ceil(restant / 1000) + ' s (chrono serveur)';
+        if (restant <= 0) { clearInterval(online.chronoTimer); online.chronoTimer = null;
+          online.signature = null; rendreOnline(false); }
+      };
+      majChrono();
+      online.chronoTimer = setInterval(majChrono, 200);
+    }
+  }
+  async function quitterOnline() {
+    arreterOnline();
+    var room = online.roomId;
+    online.roomId = online.codeSalon = online.fiche = null; online.signature = null;
+    sauverSalonOnline();
+    if (room) { try { await rpcOnline('qiduel_leave_room', { p_room: room }); } catch (e) {} }
+    ouvrirCatalogue();
+  }
+
   var api = { MOTEURS: MOTEURS, UNIVERS: UNIVERS, SUJETS: SUJETS, FICHES: FICHES, PAR_CODE: PAR_CODE,
     rechercher: rechercher, validerCatalogue: validerCatalogue, verifierDonnees: verifierDonnees,
     creerPartie: creerPartie, genererManche: genererManche, pointsM01: pointsM01, pointsM02: pointsM02,
     pointsM03: pointsM03, multiplicateurSerie: multiplicateurSerie, bonusRapidite: bonusRapidite,
     correspondNom: correspondNom, suggererNoms: suggererNoms, normaliser: norm,
-    ouvrir: ouvrirCatalogue, ouvrirFiche: ouvrirFiche, fermer: fermer };
+    ouvrir: ouvrirCatalogue, ouvrirFiche: ouvrirFiche, ouvrirOnline: ouvrirOnline, fermer: fermer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_CATALOGUE300 = api;
 })(typeof window !== 'undefined' ? window : globalThis);
