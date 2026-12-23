@@ -78,6 +78,7 @@
     <button class="btn btn-local" type="button" id="btn-jeux-foot">🎮 43 mini-jeux football</button>
     <button class="btn btn-local" type="button" id="btn-competitions">🏆 Tournois &amp; championnats</button>
     <button class="btn btn-local" type="button" id="btn-cartes">🃏 Cartes football &amp; collection</button>
+    <button class="btn btn-local" type="button" id="btn-missions">🎯 Missions &amp; événements football</button>
   </section>
 
   <section aria-labelledby="t-explorer">
@@ -213,6 +214,12 @@ document.getElementById('btn-visuels-foot').addEventListener('click', function (
   var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
   var suite = function () { charger('visuels-data.js', function () { charger('visuels.js', ouvrir); }); };
   if (window.QIDUEL_FOOT) suite(); else charger('football.js', suite);
+});
+document.getElementById('btn-missions').addEventListener('click', function () {
+  var ouvrir = function () { window.EMOVIE_MISSIONS.ouvrir(); };
+  if (window.EMOVIE_MISSIONS) { ouvrir(); return; }
+  var s = document.createElement('script'); s.src = 'missions.js'; s.onload = ouvrir;
+  document.body.appendChild(s);
 });
 </script>
 </body>
