@@ -570,3 +570,5 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .compose-guide li{margin:8px 0;line-height:1.5;color:var(--lavande)}
 .compose-exemple{border-top:1px solid rgba(255,255,255,.1);padding:10px 0}
 .choix-partie button:disabled{opacity:.55}
+
+.compose-prix{border:1px solid rgba(255,90,95,.45);border-radius:18px;padding:16px;background:linear-gradient(145deg,rgba(255,90,95,.16),rgba(255,255,255,.03));font-size:18px;line-height:1.6}

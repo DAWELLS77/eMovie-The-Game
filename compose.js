@@ -94,7 +94,9 @@
       defenseurMin: opts.defenseurMin !== false,
       pasDoublonClub: !!opts.pasDoublonClub,
       theme: THEMES.some(function (t) { return t.id === opts.theme; }) ? opts.theme : 'ligue',
-      budget: taille === 5 ? 400 : 240 };
+      surenchere: opts.surenchere !== false && joueurs.length === 2 &&
+        (mode === 'draft' || mode === 'budget'),
+      budget: mode === 'draft' ? (taille === 5 ? 560 : 340) : (taille === 5 ? 460 : 280) };
   }
   function poolFiltre(pool, cfg) {
     return pool.filter(function (e) {
@@ -120,7 +122,7 @@
       if (Object.keys(clubs).length < cfg.taille)
         throw new Error('Pas assez de clubs différents pour la contrainte sans doublon de club');
     }
-    if (cfg.mode === 'budget') {
+    if (cfg.mode === 'budget' || cfg.surenchere) {
       var moinsChers = pool.slice().sort(function (a, b) { return a.cout - b.cout; })
         .slice(0, cfg.taille).reduce(function (s, e) { return s + e.cout; }, 0);
       if (moinsChers > cfg.budget)
@@ -137,6 +139,7 @@
     var s = { config: cfg, pool: pool, rng: rng,
       compositions: cfg.joueurs.map(function () { return []; }),
       pris: {}, tour: 0, phase: 'jeu', candidats: [], verdict: null, notes: null,
+      depenses: cfg.joueurs.map(function () { return 0; }), prixPayes: {}, contestation: null,
       jokers: cfg.joueurs.map(function () { return null; }) };
     var ordre = [];
     var toursParJoueur = cfg.taille;
@@ -161,9 +164,12 @@
   function composition(s, j) { return s.compositions[j].map(function (id) { return parId(s, id); }).filter(Boolean); }
   function joueurActuel(s) { return s.ordre[s.tour]; }
   function coutComposition(s, j) {
+    if (s.config.surenchere || s.config.mode === 'budget')
+      return s.depenses[j] || 0;
     return composition(s, j).reduce(function (t, e) { return t + e.cout; }, 0);
   }
-  function raisonRefus(s, j, e) {
+  function budgetActif(s) { return s.config.mode === 'budget' || s.config.surenchere; }
+  function raisonRefus(s, j, e, prix) {
     var cfg = s.config, comp = composition(s, j);
     if (!e) return 'Joueur introuvable dans le pool';
     if (s.pris[e.id] != null) return e.label + ' est déjà pris';
@@ -187,8 +193,8 @@
           return 'Défenseur réservé : l’autre composition en a encore besoin pour son socle';
       }
     }
-    if (cfg.mode === 'budget') {
-      var cout = coutComposition(s, j) + e.cout;
+    if (budgetActif(s)) {
+      var cout = coutComposition(s, j) + (prix != null ? prix : e.cout);
       if (cout > cfg.budget) return 'Budget dépassé : ' + cout + ' / ' + cfg.budget + ' points de jeu';
       if (!s.parCout) s.parCout = s.pool.slice().sort(function (a, b) { return a.cout - b.cout; });
       var reserve = 0, trouves = 0;
@@ -222,15 +228,62 @@
       e.age ? 'Âge dans la base : ' + e.age + ' ans' : 'Époque : ' + (e.periode || 'légende'),
       'Championnat : ' + e.ligue];
   }
+  function avancerTour(s) {
+    while (s.tour < s.ordre.length &&
+      s.compositions[s.ordre[s.tour]].length >= s.config.taille) s.tour++;
+    if (s.compositions.every(function (c) { return c.length >= s.config.taille; }) ||
+      s.tour >= s.ordre.length) terminer(s);
+    else { s.phase = 'jeu'; preparerTour(s); }
+  }
+  function attribuer(s, j, id, prix) {
+    s.compositions[j].push(id); s.pris[id] = j;
+    s.depenses[j] += prix; s.prixPayes[id] = prix;
+  }
   function choisir(s, j, id) {
+    if (s.phase === 'surenchere') throw new Error('Surenchère en cours : surenchéris ou passe');
     if (s.phase !== 'jeu') throw new Error('La composition est terminée');
     if (joueurActuel(s) !== j) throw new Error('Ce n’est pas ton tour');
     if (s.config.mode === 'aveugle' && s.candidats.indexOf(id) < 0)
       throw new Error('Choisis un des trois profils cachés proposés');
     var e = parId(s, id), refus = raisonRefus(s, j, e);
     if (refus) throw new Error(refus);
-    s.compositions[j].push(id); s.pris[id] = j; s.tour++;
-    if (s.tour >= s.ordre.length) terminer(s); else preparerTour(s);
+    if (s.config.surenchere) {
+      /* Joueur contesté : l’autre peut surenchérir ou laisser. */
+      s.contestation = { id: id, prix: e.cout, meneur: j, repondant: 1 - j, proposeur: j };
+      s.phase = 'surenchere';
+      return s;
+    }
+    attribuer(s, j, id, e.cout); s.tour++;
+    avancerTour(s);
+    return s;
+  }
+  function raisonSurenchere(s, j, palier) {
+    var c = s.contestation;
+    if (!c) return 'Aucune surenchère en cours';
+    if (c.repondant !== j) return 'Ce n’est pas à toi de répondre';
+    if ([10, 25].indexOf(palier) < 0) return 'Palier invalide : +10 ou +25';
+    return raisonRefus(s, j, parId(s, c.id), c.prix + palier);
+  }
+  function surencherir(s, j, palier) {
+    if (s.phase !== 'surenchere') throw new Error('Aucune surenchère en cours');
+    var refus = raisonSurenchere(s, j, palier);
+    if (refus) throw new Error(refus);
+    s.contestation.prix += palier;
+    s.contestation.meneur = j;
+    s.contestation.repondant = 1 - j;
+    return s;
+  }
+  function passerSurenchere(s, j) {
+    if (s.phase !== 'surenchere') throw new Error('Aucune surenchère en cours');
+    var c = s.contestation;
+    if (c.repondant !== j) throw new Error('Ce n’est pas à toi de répondre');
+    var gagnant = c.meneur;
+    attribuer(s, gagnant, c.id, c.prix);
+    s.contestation = null;
+    /* Si le proposeur gagne, le tour avance. Si le contestataire gagne,
+       le perdant choisit un autre joueur sur le même slot. */
+    if (gagnant === c.proposeur) s.tour++;
+    avancerTour(s);
     return s;
   }
   function noter(comp, cfg) {
@@ -270,7 +323,14 @@
       total: coherence + niveau + troisieme, force: force, cout: cout, prime: prime };
   }
   function terminer(s) {
-    s.notes = s.config.joueurs.map(function (_, j) { return noter(composition(s, j), s.config); });
+    s.notes = s.config.joueurs.map(function (_, j) {
+      var n = noter(composition(s, j), s.config);
+      if (budgetActif(s)) { n.cout = s.depenses[j];
+        if (s.config.mode === 'budget' || s.config.surenchere)
+          n.troisieme = n.cout <= s.config.budget
+            ? clamp(Math.round(6 + 4 * n.cout / s.config.budget), 0, 10) : 0;
+        n.total = n.coherence + n.niveau + n.troisieme; }
+      return n; });
     if (s.config.critere === 'vote' && s.config.joueurs.length === 2) {
       s.phase = 'vote'; return s;
     }
@@ -339,7 +399,8 @@
         taille === 5 ? 'Socle : au moins un défenseur (DG, DC ou DD) par Five si la contrainte est activée. Le dernier slot se verrouille pour lui si besoin.'
           : 'Socle : au moins un profil défensif ou milieu par Trio si la contrainte est activée. Le dernier slot se verrouille pour lui si besoin.',
         'À l’aveugle : trois profils cachés par slot, indices poste, nationalité, âge ou époque, championnat — jamais le nom ni le club avant le choix.',
-        'Budget-Cap : plafond ' + (taille === 5 ? '400' : '240') + ' points de jeu. Coûts et forces sont des valeurs de jeu eMovie, pas des prix ni des notes officielles. Un choix qui empêcherait de finir est refusé.',
+        'Budget-Cap : plafond ' + (taille === 5 ? '460' : '280') + ' points de jeu. Coûts et forces sont des valeurs de jeu eMovie, pas des prix ni des notes officielles. Un choix qui empêcherait de finir est refusé.',
+        'Surenchère (2 joueurs, Duel draft croisé et Budget-Cap, si activée) : chaque joueur choisi est contesté. L’autre surenchérit par paliers de +10 ou +25 points de jeu, ou passe et laisse. Le gagnant paie le prix final et prend le joueur ; le perdant choisit un autre joueur. Budget draft : ' + (taille === 5 ? '560' : '340') + ' points de jeu. Jamais de budget négatif : une surenchère qui empêcherait de finir ta composition est refusée. En solo, pas de surenchère.',
         'Thème-Prime : chaque joueur respectant le thème augmente la troisième note de la grille.',
         'Joker imposé : un joueur différent est imposé à chaque composition et compte dans les ' + taille + ' places.',
         'Fin : compositions complètes, grille 3 critères /10 (cohérence tactique, niveau brut, thème/budget/diversité selon le mode), puis verdict au critère choisi avant la partie. Égalité au critère : note totale, sinon égalité parfaite annoncée.',
@@ -349,11 +410,12 @@
   }
   function actionAuto(s) {
     if (s.phase === 'vote') return { vote: 0 };
+    if (s.phase === 'surenchere') return { passer: true, joueur: s.contestation.repondant };
     var j = joueurActuel(s);
     if (s.config.mode === 'aveugle') return { choix: s.candidats[0] };
     var possibles = choixPossibles(s, '').filter(function (x) { return !x.refus; });
     /* Choix auto prudent : le moins cher valide en budget, sinon le plus fort. */
-    possibles.sort(function (a, b) { return s.config.mode === 'budget'
+    possibles.sort(function (a, b) { return budgetActif(s)
       ? a.entite.cout - b.entite.cout : b.entite.forceJeu - a.entite.forceJeu; });
     return { choix: possibles[0].entite.id, joueur: j };
   }
@@ -361,7 +423,8 @@
   var api = { MODES: MODES, CRITERES: CRITERES, THEMES: THEMES,
     construirePool: construirePool, liguesDisponibles: liguesDisponibles,
     creerPartie: creerPartie, choixPossibles: choixPossibles, choisir: choisir,
-    voter: voter, noter: noter, composition: composition, joueurActuel: joueurActuel,
+    voter: voter, surencherir: surencherir,
+    passerSurenchere: passerSurenchere, raisonSurenchere: raisonSurenchere, noter: noter, composition: composition, joueurActuel: joueurActuel,
     coutComposition: coutComposition, indicesAveugle: indicesAveugle,
     exemples: exemples, guide: guide, actionAuto: actionAuto, parId: parId };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -706,6 +706,8 @@
         '<label class="compose-check"><input type="checkbox" id="compose-defenseur" checked> ' +
         (fmt.compose === 5 ? 'Au moins un défenseur par Five' : 'Au moins un profil défensif ou milieu par Trio') + '</label>' +
         '<label class="compose-check"><input type="checkbox" id="compose-club"> Sans doublon de club dans une composition</label>' +
+        '<label class="compose-check"><input type="checkbox" id="compose-surenchere" checked> 🔥 Surenchère en duel : l’autre peut contester ton joueur (+10 / +25) ou laisser</label>' +
+        '<p class="c300-meta">Surenchère active à 2 joueurs en Duel draft croisé et Budget-Cap. Le gagnant paie le prix final, le perdant choisit un autre joueur.</p>' +
         htmlGuideCompose(fmt.compose, pool) +
         '<p class="c300-erreur" id="compose-erreur" role="alert"></p>' +
         '<button class="btn btn-creer" type="button" id="compose-lancer">▶ Jouer ' + esc(fmt.nom) + '</button>' +
@@ -738,7 +740,8 @@
             epoque: f.querySelector('#compose-epoque').value,
             theme: f.querySelector('#compose-theme').value,
             defenseurMin: f.querySelector('#compose-defenseur').checked,
-            pasDoublonClub: f.querySelector('#compose-club').checked });
+            pasDoublonClub: f.querySelector('#compose-club').checked,
+            surenchere: f.querySelector('#compose-surenchere').checked });
           ui.composeFmt = fmt;
           try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
           ecranCompose();
@@ -754,18 +757,20 @@
         return '<li><b>' + esc(e.label) + '</b>' +
           (s.jokers[j] === e.id ? ' 🃏 joker' : '') +
           '<small>' + esc(e.posteLabel) + ' · ' + esc(e.club) + ' · valeur de jeu ' + e.forceJeu +
-          (cfg.mode === 'budget' ? ' · coût ' + e.cout : '') + '</small></li>';
+          ((cfg.mode === 'budget' || cfg.surenchere)
+            ? ' · payé ' + (s.prixPayes[e.id] != null ? s.prixPayes[e.id] : e.cout) : '') + '</small></li>';
       }).join('');
       for (var i = comp.length; i < cfg.taille; i++) slots += '<li class="compose-vide">○ Slot libre</li>';
       return '<article class="compose-carte"><h3>' + esc(nom) + '</h3><ol>' + slots + '</ol>' +
-        (cfg.mode === 'budget' ? '<p class="c300-meta">Budget : ' + C.coutComposition(s, j) +
+        ((cfg.mode === 'budget' || cfg.surenchere) ? '<p class="c300-meta">Budget : ' + C.coutComposition(s, j) +
           ' / ' + cfg.budget + ' points de jeu</p>' : '') + '</article>';
     }).join('') + '</div>';
   }
   function htmlGrilleCompose(s) {
     var cfg = s.config;
     var troisiemeNom = cfg.mode === 'theme' ? 'Thème-prime'
-      : cfg.mode === 'budget' ? 'Budget tenu' : cfg.mode === 'joker' ? 'Autour du joker' : 'Diversité';
+      : (cfg.mode === 'budget' || cfg.surenchere) ? 'Budget tenu'
+      : cfg.mode === 'joker' ? 'Autour du joker' : 'Diversité';
     return '<div class="compose-grille"><h3>Grille sans complaisance, 3 critères /10</h3>' +
       cfg.joueurs.map(function (nom, j) { var n = s.notes[j];
         return '<article class="compose-carte"><h4>' + esc(nom) + ' — ' + n.total + '/30</h4>' +
@@ -775,6 +780,34 @@
   }
   function ecranCompose() {
     var C = composeApi(), s = ui.compose, fmt = ui.composeFmt, cfg = s.config;
+    if (s.phase === 'surenchere') {
+      var c = s.contestation, e = C.parId(s, c.id);
+      var repondant = cfg.joueurs[c.repondant], meneur = cfg.joueurs[c.meneur];
+      var fs = montrer('<p class="c300-meta">' + esc(fmt.nom) + ' · 🔥 joueur contesté</p>' +
+        '<h2>' + esc(e.label) + '</h2>' +
+        '<p>' + esc(e.posteLabel) + ' · ' + esc(e.club) + ' · ' + esc(e.nationalite) +
+        ' · valeur de jeu ' + e.forceJeu + '</p>' +
+        '<p class="compose-prix">Prix actuel : <b>' + c.prix + '</b> points de jeu<br>' +
+        'Meneur : <b>' + esc(meneur) + '</b> · à <b>' + esc(repondant) + '</b> de répondre<br>' +
+        'Ton budget : ' + C.coutComposition(s, c.repondant) + ' / ' + cfg.budget + ' dépensés</p>' +
+        htmlCompositionsCompose(s) +
+        [10, 25].map(function (palier) {
+          var refus = C.raisonSurenchere(s, c.repondant, palier);
+          return '<button class="btn btn-creer" type="button" data-compose-surenchere="' + palier + '"' +
+            (refus ? ' disabled' : '') + '>🔥 Surenchérir +' + palier + ' → ' + (c.prix + palier) +
+            (refus ? '<br><small>⛔ ' + esc(refus) + '</small>' : '') + '</button>';
+        }).join('') +
+        '<button class="btn btn-local" type="button" id="compose-passer">Passer, je laisse ' +
+        esc(e.label) + ' à ' + esc(meneur) + '</button>' +
+        '<p class="c300-erreur" id="compose-erreur" role="alert"></p>');
+      fs.querySelectorAll('[data-compose-surenchere]').forEach(function (b) {
+        b.onclick = function () { try { C.surencherir(s, c.repondant, Number(b.dataset.composeSurenchere)); ecranCompose(); }
+          catch (err) { fs.querySelector('#compose-erreur').textContent = '⚠️ ' + err.message; } }; });
+      fs.querySelector('#compose-passer').onclick = function () {
+        try { C.passerSurenchere(s, c.repondant); ecranCompose(); }
+        catch (err) { fs.querySelector('#compose-erreur').textContent = '⚠️ ' + err.message; } };
+      return;
+    }
     if (s.phase === 'vote') {
       var fv = montrer('<p class="c300-meta">' + esc(fmt.nom) + ' · vote public</p>' +
         '<h2>🗳️ Le public tranche</h2><p>Débattez 30 secondes, puis touchez la composition gagnante. La grille reste sous les yeux, sans complaisance.</p>' +
@@ -805,7 +838,8 @@
       ff.querySelector('#compose-revanche').onclick = function () {
         ui.compose = C.creerPartie({ taille: cfg.taille, joueurs: cfg.joueurs, pool: ui.composePool,
           mode: cfg.mode, critere: cfg.critere, ligue: cfg.ligue, epoque: cfg.epoque,
-          theme: cfg.theme, defenseurMin: cfg.defenseurMin, pasDoublonClub: cfg.pasDoublonClub });
+          theme: cfg.theme, defenseurMin: cfg.defenseurMin, pasDoublonClub: cfg.pasDoublonClub,
+          surenchere: cfg.surenchere });
         ecranCompose(); };
       ff.querySelector('#compose-reglages').onclick = function () { ecranLobbyCompose(fmt); };
       ff.querySelector('#compose-autre').onclick = ouvrir;
@@ -817,7 +851,7 @@
       esc(C.MODES.filter(function (m) { return m.id === cfg.mode; })[0].nom) + '</p>' +
       '<h2>Au tour de ' + esc(nom) + '</h2>' +
       '<p>Slot ' + slot + '/' + cfg.taille + ' de ta composition.' +
-      (cfg.mode === 'budget' ? ' Budget restant : <b>' + (cfg.budget - C.coutComposition(s, j)) +
+      ((cfg.mode === 'budget' || cfg.surenchere) ? ' Budget restant : <b>' + (cfg.budget - C.coutComposition(s, j)) +
         '</b> points de jeu.' : '') + '</p>' +
       htmlCompositionsCompose(s);
     if (cfg.mode === 'aveugle') {
@@ -855,7 +889,7 @@
             (x.refus ? ' disabled' : '') + '><b>' + esc(e.label) + '</b>' +
             '<br><small>' + esc(e.posteLabel) + ' · ' + esc(e.club) + ' · ' + esc(e.nationalite) +
             ' · valeur de jeu ' + e.forceJeu +
-            (cfg.mode === 'budget' ? ' · coût ' + e.cout : '') +
+            ((cfg.mode === 'budget' || cfg.surenchere) ? ' · prix de départ ' + e.cout : '') +
             (x.refus ? '<br>⛔ ' + esc(x.refus) : '') + '</small></button>';
         }).join('') + '</div>'
           : '<p class="c300-meta">Aucun joueur trouvé dans le pool choisi. Essaie un autre nom.</p>';
