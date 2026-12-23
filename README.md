@@ -2,4 +2,4 @@
 
 Mini-jeux multijoueurs football, anime et cinéma, entre amis. En ligne chacun son téléphone, ou en local sur un seul appareil.
 
-Étape 2 : catalogue de jeux (registre central, recherche tolérante, filtres, exploration, fiches). Aucun jeu jouable avant son étape moteur ; les statuts le disent honnêtement.
+Étape 3 (PROMPT 005) : moteur universel de mini-jeux + 3 prototypes jouables en local — Quiz foot express, Meilleur trio, L'imposteur. Le multijoueur en ligne arrive à l'étape salons ; aucun faux salon en attendant.

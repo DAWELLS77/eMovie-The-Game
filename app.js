@@ -135,12 +135,12 @@ function carteJeu(j) {
     '<div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">' + esc(j.icone) + '</div><div><h3>' + esc(j.nom) + '</h3><p class="desc">' + esc(j.descriptionCourte) + '</p></div></div>' +
     '<div class="badges">' + badgeStatut(j) + '<span class="badge b-univ">' + esc(CAT.UNIVERS[j.univers].nom) + '</span><span class="badge b-univ">' + esc(j.categorie) + '</span></div>' +
     '<p class="meta"><span>👥 ' + j.joueursMin + '–' + j.joueursMax + ' joueurs</span><span>⏱ ' + j.dureeMin + ' min</span><span>' + j.modes.map((m) => LIB_MODES[m]).join(' · ') + '</span><span>Difficulté ' + '●'.repeat(j.difficulte) + '○'.repeat(3 - j.difficulte) + '</span></p>' +
-    '<button class="jouer" type="button" ' + (lancable ? '' : 'disabled') + '>' + (lancable ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle)) + '</button></article>';
+     '<button class="jouer" type="button" data-lancer="' + j.id + '" ' + (lancable ? '' : 'disabled') + '>' + (lancable ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle)) + '</button></article>';
 }
 const TITRES_SECTIONS = { populaires:'🔥 Jeux populaires', recents:'✨ Récemment ajoutés', recommandes:'💡 Recommandés pour débuter', rapides:'⚡ Jeux rapides', competitifs:'🥊 Jeux compétitifs', equipe:'👥 Jeux en équipe', decouvrir:'🧭 À découvrir' };
 function rendreExploration() {
   const sec = CAT.sections();
-  $('#note-catalogue').textContent = CAT.JEUX.length + ' jeux au catalogue · aucun n’est jouable avant son étape moteur, les statuts le disent honnêtement.';
+  $('#note-catalogue').textContent = CAT.JEUX.length + ' jeux au catalogue · 3 prototypes du moteur jouables en local (badge Nouveau), les autres statuts le disent honnêtement.';
   $('#exploration').innerHTML = Object.keys(TITRES_SECTIONS).map((k) =>
     '<h3 class="expl-titre">' + TITRES_SECTIONS[k] + '</h3><div class="jeux">' + sec[k].slice(0, 3).map(carteJeu).join('') + '</div>').join('');
 }
@@ -155,10 +155,12 @@ function ouvrirDetail(id) {
     '<div><b>Modes</b>' + j.modes.map((m) => LIB_MODES[m]).join(', ') + '</div><div><b>Ajouté le</b>' + esc(j.dateAjout) + '</div></div>' +
     '<b>Variantes</b><div class="chips">' + j.variantes.map((v) => '<span class="chip">' + esc(LIB_VAR[v] || v) + '</span>').join('') + '</div>' +
     '<b>Règles</b><p>' + esc(j.regles) + '</p><b>Tutoriel</b><p>' + esc(j.tutoriel) + '</p>' +
-    '<button class="jouer" type="button" style="width:100%" ' + (CAT.estLancable(j) ? '' : 'disabled') + '>' + (CAT.estLancable(j) ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle) + ' — pas encore lançable') + '</button><p></p>';
+     '<button class="jouer" type="button" data-lancer="' + j.id + '" style="width:100%" ' + (CAT.estLancable(j) ? '' : 'disabled') + '>' + (CAT.estLancable(j) ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle) + ' — pas encore lançable') + '</button><p></p>';
   ouvrirFeuille('feuille-jeu');
 }
 document.addEventListener('click', (e) => {
+  const l = e.target.closest('[data-lancer]:not([disabled])');
+  if (l) { e.stopPropagation(); if (window.QIDUEL_LANCER) window.QIDUEL_LANCER(l.dataset.lancer); return; }
   const c = e.target.closest('[data-jeu]'); if (c) ouvrirDetail(c.dataset.jeu);
   const u = e.target.closest('[data-univers]');
   if (u) { $('#f-univers').value = u.dataset.univers; majCategories(); lancerRecherche(); ouvrirFeuille('feuille-recherche'); }

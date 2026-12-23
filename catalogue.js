@@ -1,7 +1,7 @@
 'use strict';
 /* QIDUEL — registre central du catalogue (PROMPT 004).
    Ajouter un jeu = ajouter une fiche dans JEUX. Aucun autre module à toucher.
-   Statuts honnêtes : aucun jeu n'est jouable avant son étape moteur. */
+   Statuts honnêtes : seuls les 3 prototypes du moteur (PROMPT 005) sont jouables, en local. */
 const QIDUEL_CATALOGUE = (() => {
   const UNIVERS = {
     football: { nom: 'Football', icone: '⚽', couleur: '#22C55E', categories: ['Quiz football','Carrière et parcours','Joueurs mystères','Clubs et compétitions','Tactique et composition','Mercato et transferts','Statistiques','Défis et duels','Classements','Jeux de bluff'] },
@@ -19,10 +19,10 @@ const QIDUEL_CATALOGUE = (() => {
   const MODES = ['online','local','equipes','individuel'];
   /* [id, nom, univers, catégorie, icône, min, max, durée min, difficulté 1-3, modes, variantes, statut, popularité 0-100, description courte, mécanique, tags] */
   const BRUT = [
-    ['meilleur-trio','Meilleur trio','football','Classements','⚽',2,8,8,2,['online','local','individuel'],['classique','classement-aveugle','equipes'],'bientot',96,'Compose le trio de légende, tes amis votent le meilleur.','composition-vote','trio vote légendes composition'],
+    ['meilleur-trio','Meilleur trio','football','Classements','⚽',3,8,8,2,['online','local','individuel'],['classique','classement-aveugle','equipes'],'nouveau',96,'Compose le trio de légende, tes amis votent le meilleur.','composition-vote','trio vote légendes composition'],
     ['meilleur-five','Meilleur five','football','Tactique et composition','🏆',3,10,10,3,['online','local','equipes'],['classique','classement-aveugle','difficile'],'bientot',90,'Cinq noms, une équipe de rêve, un seul vainqueur du vote.','composition-vote','five équipe rêve vote'],
     ['joueur-mystere-foot','Joueur mystère','football','Joueurs mystères','🕵️',2,12,6,2,['online','local','equipes','individuel'],['classique','sans-indices','chronometre','survie'],'developpement',88,'Indices progressifs : moins tu en demandes, plus tu marques.','indices-progressifs','devine joueur indices'],
-    ['quiz-foot-express','Quiz foot express','football','Quiz football','⏱️',2,12,5,1,['online','local','individuel'],['chronometre','elimination','expert'],'developpement',82,'Questions foot rapides, le plus rapide rafle les points.','quiz-chrono','quiz rapide questions'],
+    ['quiz-foot-express','Quiz foot express','football','Quiz football','⏱️',2,12,5,1,['online','local','individuel'],['chronometre','elimination','expert'],'nouveau',82,'Questions foot rapides, le plus rapide rafle les points.','quiz-chrono','quiz rapide questions'],
     ['carriere-ou-bluff','Carrière ou bluff ?','football','Jeux de bluff','🎭',3,10,9,2,['online','local','equipes'],['classique','imposteur','inverse'],'bientot',76,'Un parcours de clubs vrai ou inventé : à toi de démasquer.','bluff','carrière clubs bluff parcours'],
     ['mercato-fou','Mercato fou','football','Mercato et transferts','💸',2,8,10,2,['online','local','individuel'],['classique','difficile','equipes'],'developpement',79,'Budget, cibles, surenchères : qui construit le meilleur mercato ?','enchères','transferts budget recrutement'],
     ['stats-duel','Duel de stats','football','Statistiques','📊',2,6,6,3,['online','local','individuel'],['chronometre','expert','elimination'],'bientot',70,'Plus ou moins de buts, de passes, de trophées ? Tranche vite.','plus-ou-moins','statistiques chiffres duel'],
@@ -30,7 +30,7 @@ const QIDUEL_CATALOGUE = (() => {
     ['parcours-legende','Parcours de légende','football','Carrière et parcours','🛤️',2,8,8,2,['online','local','individuel'],['classique','sans-indices','difficile'],'bientot',74,'Retrouve le joueur à travers les clubs de sa carrière.','indices-progressifs','carrière parcours clubs'],
     ['compo-parfaite','Compo parfaite','football','Défis et duels','🧩',2,8,9,2,['online','local','equipes'],['classique','classement-aveugle','equipes'],'developpement',72,'Un poste à la fois, construis le onze que tes amis envieront.','composition-vote','composition onze tactique'],
     ['qui-suis-je-anime','Qui suis-je ?','anime','Personnages mystères','★',2,12,6,1,['online','local','equipes','individuel'],['classique','sans-indices','chronometre'],'bientot',94,'Indices progressifs sur un personnage culte.','indices-progressifs','personnage devine indices'],
-    ['limposteur-anime',"L'imposteur",'anime','Jeux de bluff','🕵️',4,12,10,2,['online','local','equipes'],['imposteur','classique','inverse'],'bientot',91,'Un rôle secret parmi vous. Démasquez-le avant la fin.','bluff','imposteur rôle secret démasquer'],
+    ['limposteur-anime',"L'imposteur",'anime','Jeux de bluff','🕵️',4,12,10,2,['online','local','equipes'],['imposteur','classique','inverse'],'nouveau',91,'Un rôle secret parmi vous. Démasquez-le avant la fin.','bluff','imposteur rôle secret démasquer'],
     ['pouvoir-ou-bluff','Pouvoir ou bluff ?','anime','Pouvoirs et capacités','⚡',3,10,8,2,['online','local','equipes'],['classique','imposteur','difficile'],'developpement',84,'Cette technique existe vraiment ou elle est inventée ?','bluff','pouvoirs techniques capacités'],
     ['combat-imaginaire','Combat imaginaire','anime','Combats imaginaires','🥊',2,8,8,2,['online','local','individuel'],['classique','classement-aveugle','equipes'],'bientot',89,'Deux héros, un vote : qui gagne le combat de rêve ?','composition-vote','combat versus héros vote'],
     ['top-pouvoirs','Top pouvoirs','anime','Classements','🔥',2,10,9,2,['online','local','individuel'],['classement-aveugle','classique','expert'],'developpement',80,'Classe les pouvoirs du plus faible au plus dévastateur.','classement','classement pouvoirs top'],
