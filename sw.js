@@ -1,5 +1,5 @@
-const CACHE = 'qiduel-v8';
-const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'catalogue.js', 'notifications.js', 'lobbies.js', 'engine.js', 'prototypes.js', 'app.js', 'play.js', 'salons.js', 'progression.js', 'social.js', 'competitif.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'qiduel-v9';
+const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'catalogue.js', 'notifications.js', 'lobbies.js', 'engine.js', 'prototypes.js', 'app.js', 'play.js', 'salons.js', 'progression.js', 'social.js', 'competitif.js', 'football.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
