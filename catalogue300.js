@@ -117,13 +117,21 @@
      charger les packs. Démasquage local seulement si >= 20 questions.
      Le pack (questions + images + crédits) arrive à la demande. */
   var SEUIL_QUESTIONS = 20;
-  var DATA_AC = {
-    A001: 40, A002: 40, A006: 40, A009: 25, A010: 30, A012: 36, A015: 74,
-    A016: 31, A017: 38, A021: 39, A023: 40, A046: 21,
-    C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24,
-    C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24,
-    C015: 24
-  };
+  var DATA_AC = { A001: 40, A002: 40, A006: 40, A009: 40, A010: 40, A012: 40, A015: 40, A016: 40, A017: 40, A018: 40, A020: 40, A021: 40, A022: 40, A023: 40, A024: 40, A026: 40, A029: 26, A033: 40, A041: 40, A043: 40, A046: 40, A047: 32, A049: 32, A050: 32, A051: 40, A054: 40, A061: 36, A062: 33, A063: 40, A064: 40, A081: 40, A085: 40, A086: 40, A088: 40, A089: 40, A090: 40, A096: 40, A097: 40, A098: 31, C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24, C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24, C015: 24, C016: 24, C017: 24, C018: 24, C019: 24, C020: 24, C021: 24, C022: 24, C023: 24, C024: 24, C025: 24, C026: 24, C027: 24, C028: 24, C029: 24, C030: 24, C046: 24, C047: 24, C048: 24, C051: 24, C052: 24, C053: 24, C054: 24, C055: 24, C061: 24, C063: 24, C064: 24, C081: 24, C082: 24, C083: 24, C086: 24, C087: 24, C088: 24, C089: 24, C090: 24, C050: 22 };
+  /* Pack football extra (lot 2026-12-23, data-foot-extra.js à la demande) :
+     buts/sélections/transferts/titres datés Wikidata CC0 + stades Commons. */
+  var DATA_F_EXTRA = { F016: 24, F017: 24, F018: 24, F021: 24, F022: 24, F023: 24, F025: 24, F030: 24, F032: 24, F033: 24, F035: 24, F037: 24, F040: 24, F043: 24, F045: 24, F046: 24, F047: 24, F048: 24, F050: 24, F070: 24, F079: 24, F080: 24, F084: 24, F086: 24, F087: 24, F090: 24, F038: 21 };
+  /* Online prouvé avant le lot v31 (banque 2 716 appliquée + tests API).
+     Toute nouvelle fiche locale du lot v31 = « branchement » jusqu'à
+     application SQL par le parent + preuve API, jamais faux online. */
+  var ONLINE_PROUVE = {};
+  ('F001 F002 F003 F004 F005 F006 F007 F008 F009 F010 F011 F012 F013 F014 F015 ' +
+   'F019 F020 F024 F026 F027 F028 F029 F031 F034 F036 F041 F042 F044 F049 F051 ' +
+   'F052 F053 F054 F055 F056 F057 F058 F059 F060 F061 F062 F063 F064 F065 F076 ' +
+   'F077 F081 F082 F083 F085 F088 F089 F091 F092 F093 F094 ' +
+   'A001 A002 A006 A009 A010 A012 A015 A016 A017 A021 A023 A046 ' +
+   'C001 C002 C003 C004 C005 C006 C007 C008 C009 C010 C011 C012 C013 C014 C015')
+    .split(' ').forEach(function (c) { ONLINE_PROUVE[c] = 1; });
   var RAISONS_AC = {
     A003: 'Masquée : aucune source structurée n’expose un rôle de méchant (main/supporting seulement).',
     A004: 'Masquée : aucune entité lieu structurée dans les sources anime vérifiées.',
@@ -444,6 +452,11 @@
       return { ok: false, pool: nq, raison: RAISONS_AC[code] ||
         'Masquée : pas encore ' + SEUIL_QUESTIONS + ' questions vérifiées pour cette variante.' };
     }
+    if (DATA_F_EXTRA[code] >= SEUIL_QUESTIONS)
+      return { ok: true, pool: DATA_F_EXTRA[code], raison: DATA_F_EXTRA[code] +
+        ' questions vérifiées (seuil ' + SEUIL_QUESTIONS + '), jouable en local. ' +
+        'Source : Wikidata (CC0) et listes citées, vérifié le 2026-12-23' +
+        (code === 'F070' ? ' · photos de stades Wikimedia Commons libres vérifiées, attribution dans la fiche.' : '.') };
     if (!F) return { ok: false, pool: 0, raison: 'Bibliothèque football non chargée.' };
     var def = DEFINITIONS_F[code];
     if (def && def[1]) return { ok: false, pool: 0, raison: def[1] };
@@ -505,9 +518,9 @@
             var verif = verifierDonnees(code);
             if (verif.ok) { statut = 'local'; raison = verif.raison; }
             else raison = verif.raison;
-            if (numero <= 15 && statut === 'local') {
+            if (statut === 'local' && ONLINE_PROUVE[code]) {
               statutOnline = 'online';
-              raisonOnline = 'Online prouvé : salon par code, chacun son téléphone, serveur autorité (M01–M03).';
+              raisonOnline = 'Online prouvé : salon par code, chacun son téléphone, serveur autorité (tests API réels).';
             } else if (moteur.code === 'M14') {
               statutOnline = 'masquee';
               raisonOnline = 'Online exclu : droits images non détenus, aucune banque serveur inventée. Local seulement.';
@@ -518,8 +531,8 @@
               statutOnline = 'masquee';
               raisonOnline = 'Pas de salon moteurs : les rôles secrets relèvent du système imposteur séparé. Local seulement ici.';
             } else if (statut === 'local') {
-              statutOnline = 'online';
-              raisonOnline = 'Online prouvé : salon par code, chacun son téléphone, serveur autorité (M04–M19, tests API réels).';
+              statutOnline = 'branchement';
+              raisonOnline = 'En ligne bientôt : banque prête, application serveur et preuve en attente. Local jouable maintenant.';
             } else {
               raisonOnline = 'Online masqué : la variante est masquée en local (' + raison + ')';
             }
@@ -527,10 +540,16 @@
             var verifAC = verifierDonnees(code);
             if (verifAC.ok) { statut = 'local'; raison = verifAC.raison; }
             else raison = verifAC.raison;
-            if (statut === 'local') {
+            if (statut === 'local' && ONLINE_PROUVE[code]) {
               statutOnline = 'online';
               raisonOnline = 'Online prouvé : salon par code, chacun son ' +
                 'téléphone, serveur autorité (banque 2 716, tests API réels).';
+            } else if (statut === 'local' && moteur.code === 'M20') {
+              statutOnline = 'masquee';
+              raisonOnline = 'Pas de salon moteurs : les rôles secrets relèvent du système imposteur séparé. Local seulement ici.';
+            } else if (statut === 'local') {
+              statutOnline = 'branchement';
+              raisonOnline = 'En ligne bientôt : banque prête, application serveur et preuve en attente. Local jouable maintenant.';
             } else raisonOnline = 'En ligne masqué : variante masquée en local.';
           }
           fiches.push({
@@ -601,15 +620,15 @@
         erreurs.push('online annoncé hors fiches locales prouvées ' + f.code);
       if (f.statutOnline === 'branchement' && f.statut !== 'local')
         erreurs.push('branchement sans local jouable ' + f.code);
-      if (f.statutOnline === 'branchement' && f.code[0] === 'F' &&
-          ['M01', 'M02', 'M03', 'M14', 'M15', 'M20'].indexOf(f.moteur) >= 0)
-        erreurs.push('branchement sur moteur exclu ou déjà prouvé ' + f.code);
+      if (f.statutOnline === 'branchement' &&
+          ['M14', 'M15', 'M20'].indexOf(f.moteur) >= 0)
+        erreurs.push('branchement sur moteur exclu ' + f.code);
       if (f.statutOnline === 'branchement' && f.code[0] !== 'F' &&
           (DATA_AC[f.code] || 0) < SEUIL_QUESTIONS)
         erreurs.push('branchement A/C sous le seuil de questions ' + f.code);
       if (['M14', 'M15', 'M20'].indexOf(f.moteur) >= 0 && f.statutOnline !== 'masquee')
         erreurs.push('moteur exclu online annoncé ' + f.code);
-      if (f.statut === 'local' && f.statutOnline === 'masquee' && f.code[0] === 'F' &&
+      if (f.statut === 'local' && f.statutOnline === 'masquee' &&
           ['M14', 'M20'].indexOf(f.moteur) < 0)
         erreurs.push('local jouable sans statut online honnête ' + f.code);
       if (!f.raisonOnline) erreurs.push('raisonOnline manquante ' + f.code);
@@ -627,7 +646,7 @@
 
   /* ---------- nom en autocomplétion, tolérance aux fautes ---------- */
   function nomsPool(code) {
-    if (code && (code[0] === 'A' || code[0] === 'C')) {
+    if (code && (code[0] === 'A' || code[0] === 'C' || DATA_F_EXTRA[code])) {
       var pack = packAC(code[0]);
       if (!pack || !pack.questions[code]) return [];
       var noms = {};
@@ -755,13 +774,19 @@
   }
   /* ---------- packs anime/cinéma, chargés à la demande ---------- */
   function packAC(lettre) {
-    var nom = lettre === 'A' ? 'EMOVIE_DATA_ANIME' : 'EMOVIE_DATA_CINEMA';
+    var nom = lettre === 'A' ? 'EMOVIE_DATA_ANIME'
+      : lettre === 'C' ? 'EMOVIE_DATA_CINEMA' : 'EMOVIE_DATA_FOOT_EXTRA';
     if (global[nom]) return global[nom];
     if (typeof require !== 'undefined') {
-      try { return require(lettre === 'A' ? './data-anime.js' : './data-cinema.js'); }
+      try { return require(lettre === 'A' ? './data-anime.js'
+        : lettre === 'C' ? './data-cinema.js' : './data-foot-extra.js'); }
       catch (e) { return null; }
     }
     return null;
+  }
+  function packPourCode(code) {
+    if (code[0] === 'F' && !DATA_F_EXTRA[code]) return null;
+    return packAC(code[0]);
   }
   function sourceAC(code, q) {
     if (code[0] === 'A') {
@@ -772,7 +797,8 @@
         licence: src.licence || 'FAIR_USE_REVIEW' };
     }
     return { nom: q.provenance || 'Wikidata (CC0)', date: q.verifie_le || '2026-12-23',
-      url: (q.sources && q.sources[0]) || null, licence: 'CC0 (données)' };
+      url: (q.sources && q.sources[0]) || null,
+      licence: code[0] === 'F' ? 'CC0 / CC BY-SA cité / Commons libre' : 'CC0 (données)' };
   }
   function imageAC(code, q) {
     var pack = packAC(code[0]);
@@ -798,7 +824,7 @@
       q.reponse = brut.reponse;
       q.valides = (brut.valides || [brut.reponse]).slice();
       if (!q.explication) q.explication = 'C’était : ' + brut.reponse + '.';
-    } else if (fiche.moteur === 'M02' || fiche.moteur === 'M04') {
+    } else if (['M02', 'M04', 'M06', 'M08', 'M16'].indexOf(fiche.moteur) >= 0) {
       q.format = 'choix';
       q.choix = melanger((brut.choix || []).slice(), rng);
       q.reponse = brut.reponse;
@@ -815,12 +841,64 @@
       if (!q.explication) q.explication = 'Valeur vérifiée : ' + q.valeur + ' ' + q.unite + '.';
     } else if (fiche.moteur === 'M10') {
       q.format = 'liste';
-      q.valides = (Array.isArray(brut.reponse) ? brut.reponse : []).slice();
+      q.valides = (Array.isArray(brut.valides) ? brut.valides
+        : Array.isArray(brut.reponse) ? brut.reponse : []).slice();
       q.cible = q.valides.length;
       q.erreursMax = 3;
       q.reponse = q.valides.join(', ');
       q.question = brut.question + ' Cite-les un par un, trois erreurs maximum.';
       if (!q.explication) q.explication = 'Liste vérifiée : ' + q.reponse + '.';
+    } else if (['M09', 'M11', 'M13'].indexOf(fiche.moteur) >= 0) {
+      q.format = 'nom';
+      q.valides = (Array.isArray(brut.valides) ? brut.valides
+        : Array.isArray(brut.reponse) ? brut.reponse : [brut.reponse]).slice();
+      q.reponse = q.valides[0];
+      q.rafale = fiche.moteur !== 'M09' && q.valides.length >= 4;
+      if (!q.explication) q.explication = 'Réponses valides : ' + q.valides.join(', ') + '.';
+    } else if (fiche.moteur === 'M07' || fiche.moteur === 'M18') {
+      var ordrePack = (Array.isArray(brut.ordre) ? brut.ordre
+        : Array.isArray(brut.reponse) ? brut.reponse : []).slice();
+      var elementsPack = (brut.elements || []).map(function (e) {
+        return typeof e === 'string' ? e : e.label; });
+      if (!ordrePack.length || elementsPack.length !== ordrePack.length) return null;
+      q.format = fiche.moteur === 'M18' ? 'blind' : 'ordre';
+      q.elements = melanger(elementsPack, rng);
+      q.ordre = ordrePack;
+      q.reponse = ordrePack.join(fiche.moteur === 'M18' ? ' > ' : ' → ');
+      if (!q.explication) q.explication = 'Ordre vérifié : ' + q.reponse + '.';
+    } else if (fiche.moteur === 'M17') {
+      var pairesPack = (brut.paires || brut.reponse || []).map(function (pr) {
+        return Array.isArray(pr) ? pr : [pr.gauche, pr.droite]; });
+      if (!Array.isArray(pairesPack) || pairesPack.length < 2) return null;
+      var cartesPack = [];
+      pairesPack.forEach(function (pr) {
+        cartesPack.push({ texte: pr[0], cote: 'gauche' });
+        cartesPack.push({ texte: pr[1], cote: 'droite' });
+      });
+      q.format = 'paires';
+      q.paires = pairesPack;
+      q.elements = melanger(cartesPack, rng);
+      q.reponse = pairesPack.map(function (pr) { return pr.join(' ↔ '); }).join(' · ');
+      if (!q.explication) q.explication = 'Paires vérifiées : ' + q.reponse + '.';
+    } else if (fiche.moteur === 'M14') {
+      if (!q.imageAC) return null;
+      q.format = 'image';
+      q.image = { categorie: 'stade', ressourceId: brut.image,
+        entiteNom: brut.reponse };
+      q.choix = melanger((brut.choix || []).slice(), rng);
+      q.reponse = brut.reponse;
+      q.indices = ['Photo très floue', 'Photo floue', 'Photo voilée',
+        'Photo presque nette', 'Photo nette'];
+      if (!q.explication) q.explication = 'C’était : ' + brut.reponse + '.';
+    } else if (fiche.moteur === 'M20') {
+      q.format = 'roles';
+      q.motSecret = Array.isArray(brut.reponse) ? brut.reponse[0] : brut.reponse;
+      q.motLeurre = brut.motLeurre || null;
+      q.choixMots = brut.choixMots || null;
+      q.categorieMot = code[0] === 'A' ? 'personnage' : code[0] === 'C' ? 'film' : 'joueur';
+      q.reponse = q.motSecret;
+      q.question = brut.question;
+      if (!q.explication) q.explication = 'Le mot secret était : ' + q.motSecret + '.';
     } else return null;
     return q;
   }
@@ -834,7 +912,8 @@
     return null;
   }
   function genererUne(code, niveau, rng) {
-    if (code[0] === 'A' || code[0] === 'C') return genererAC(code, rng);
+    if (code[0] === 'A' || code[0] === 'C' || DATA_F_EXTRA[code])
+      return genererAC(code, rng);
     var j, c, e, s, l, vrai, affiche, autre;
     switch (code) {
       case 'F001':
@@ -1623,7 +1702,7 @@
     var fiche = PAR_CODE[config.code];
     if (!fiche) throw new Error('Code inconnu : ' + config.code);
     if (fiche.statut !== 'local') throw new Error(fiche.code + ' masquée : ' + fiche.raison);
-    if (fiche.code[0] !== 'F' && !packAC(fiche.code[0]))
+    if ((fiche.code[0] !== 'F' || DATA_F_EXTRA[fiche.code]) && !packAC(fiche.code[0]))
       throw new Error('Les questions ' + fiche.universNom + ' ne sont pas encore ' +
         'chargées sur cet appareil. Reviens à la fiche du jeu pour les charger.');
     var manches = [3, 5, 10].indexOf(config.manches) >= 0 ? config.manches : 5;
@@ -2177,7 +2256,9 @@
           budget: q.budget || null, liensRequis: !!q.liensRequis,
           star: q.star || null, miseMax: q.miseMax || null,
           image: q.image ? { categorie: q.image.categorie,
-            ressourceId: q.image.ressourceId, etape: etat.indicesReveles } : null,
+            ressourceId: q.image.ressourceId, etape: etat.indicesReveles,
+            src: q.imageAC ? q.imageAC.src : null,
+            licence: q.imageAC ? q.imageAC.licence : null } : null,
           imageRevelation: q.imageAC || null,
           secret: format === 'roles' ? secretPour(q, t.manche, p) : null,
           voteOptions: format === 'roles'
@@ -2512,7 +2593,7 @@
   var dataACChargement = {};
   function chargerDataAC(code, suite) {
     var lettre = code[0];
-    if (lettre === 'F' || packAC(lettre)) { suite(true); return; }
+    if ((lettre === 'F' && !DATA_F_EXTRA[code]) || packAC(lettre)) { suite(true); return; }
     if (typeof document === 'undefined') { suite(false); return; }
     if (dataACChargement[lettre]) { dataACChargement[lettre].push(suite); return; }
     dataACChargement[lettre] = [suite];
@@ -2521,20 +2602,21 @@
       callbacks.forEach(function (cb) { cb(ok); });
     };
     var script = document.createElement('script');
-    script.src = lettre === 'A' ? 'data-anime.js' : 'data-cinema.js';
+    script.src = lettre === 'A' ? 'data-anime.js'
+      : lettre === 'C' ? 'data-cinema.js' : 'data-foot-extra.js';
     script.onload = function () { finir(!!packAC(lettre)); };
     script.onerror = function () { finir(false); };
     document.body.appendChild(script);
   }
   function htmlProvenanceAC(fiche) {
-    if (fiche.code[0] === 'F') return '';
+    if (fiche.code[0] === 'F' && !DATA_F_EXTRA[fiche.code]) return '';
     return '<div id="c300-image-fiche" class="c300-hero"><p class="c300-meta">Chargement de l’illustration…</p></div>' +
       '<details class="c300-credits"><summary>Crédits</summary><p>' +
       esc(provenanceAC(fiche.code)) + '</p></details>';
   }
   function peindreImageFiche(fiche) {
     var zone = document.querySelector('#c300-image-fiche');
-    if (!zone || fiche.code[0] === 'F') return;
+    if (!zone || (fiche.code[0] === 'F' && !DATA_F_EXTRA[fiche.code])) return;
     chargerDataAC(fiche.code, function (ok) {
       var pack = ok ? packAC(fiche.code[0]) : null;
       var chemins = pack ? Object.keys(pack.images) : [];
@@ -2845,7 +2927,13 @@
       });
       if (format === 'image') {
         var zoneImage = f.querySelector('#c300-image-zone');
-        chargerVisuels(function (ok) {
+        if (actuel.image && actuel.image.src) {
+          var flou = [18, 13, 9, 5, 2, 0][Math.min(5, actuel.indicesReveles)];
+          zoneImage.innerHTML = '<figure class="c300-figure"><img class="c300-image" src="' +
+            actuel.image.src + '" alt="Photo de stade à reconnaître" style="filter:blur(' +
+            flou + 'px)"></figure><p class="foot-source">Photo Wikimedia Commons libre · ' +
+            esc(actuel.image.licence || '') + '</p>';
+        } else chargerVisuels(function (ok) {
           if (repondu || !zoneImage.isConnected) return;
           var V = global.EMOVIE_VISUELS;
           var ressource = null;
@@ -3862,7 +3950,7 @@
     brouillonVide: brouillonVide, construireReponseOnline: construireReponseOnline,
     htmlQuestionOnline: htmlQuestionOnline, reglagesDefaut: reglagesDefaut,
     chronoOptions: chronoOptions,
-    DATA_AC: DATA_AC, SEUIL_QUESTIONS: SEUIL_QUESTIONS, provenanceAC: provenanceAC,
+    DATA_AC: DATA_AC, DATA_F_EXTRA: DATA_F_EXTRA, ONLINE_PROUVE: ONLINE_PROUVE, SEUIL_QUESTIONS: SEUIL_QUESTIONS, provenanceAC: provenanceAC,
     packAC: packAC, chargerDataAC: chargerDataAC,
     ouvrir: ouvrirCatalogue, ouvrirFiche: ouvrirFiche, ouvrirOnline: ouvrirOnline, fermer: fermer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
