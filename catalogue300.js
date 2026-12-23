@@ -117,7 +117,7 @@
      charger les packs. Démasquage local seulement si >= 20 questions.
      Le pack (questions + images + crédits) arrive à la demande. */
   var SEUIL_QUESTIONS = 20;
-  var DATA_AC = { A001: 40, A002: 40, A006: 40, A009: 40, A010: 40, A012: 40, A015: 40, A016: 40, A017: 40, A018: 40, A020: 40, A021: 40, A022: 40, A023: 40, A024: 40, A026: 40, A029: 26, A033: 40, A041: 40, A043: 40, A046: 40, A047: 32, A049: 32, A050: 32, A051: 40, A054: 40, A061: 36, A062: 33, A063: 40, A064: 40, A081: 40, A085: 40, A086: 40, A088: 40, A089: 40, A090: 40, A096: 40, A097: 40, A098: 31, C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24, C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24, C015: 24, C016: 24, C017: 24, C018: 24, C019: 24, C020: 24, C021: 24, C022: 24, C023: 24, C024: 24, C025: 24, C026: 24, C027: 24, C028: 24, C029: 24, C030: 24, C046: 24, C047: 24, C048: 24, C051: 24, C052: 24, C053: 24, C054: 24, C055: 24, C061: 24, C063: 24, C064: 24, C081: 24, C082: 24, C083: 24, C086: 24, C087: 24, C088: 24, C089: 24, C090: 24, C050: 22 };
+  var DATA_AC = { A001: 40, A002: 40, A006: 40, A009: 40, A010: 40, A012: 40, A015: 40, A016: 40, A017: 40, A018: 40, A020: 40, A021: 40, A022: 40, A023: 40, A024: 40, A026: 40, A029: 26, A033: 40, A041: 40, A043: 40, A046: 40, A047: 32, A049: 32, A050: 32, A051: 40, A054: 40, A061: 36, A062: 33, A063: 40, A064: 40, A065: 24, A066: 24, A067: 24, A068: 24, A076: 24, A077: 24, A081: 40, A085: 40, A086: 40, A088: 40, A089: 40, A090: 40, A096: 40, A097: 40, A098: 31, C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24, C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24, C015: 24, C016: 24, C017: 24, C018: 24, C019: 24, C020: 24, C021: 24, C022: 24, C023: 24, C024: 24, C025: 24, C026: 24, C027: 24, C028: 24, C029: 24, C030: 24, C031: 24, C032: 24, C033: 24, C034: 24, C036: 24, C037: 24, C038: 24, C040: 24, C041: 24, C042: 24, C044: 24, C046: 24, C047: 24, C048: 24, C050: 22, C051: 24, C052: 24, C053: 24, C054: 24, C055: 24, C061: 24, C062: 24, C063: 24, C064: 24, C065: 24, C066: 24, C068: 24, C076: 24, C077: 20, C079: 24, C080: 24, C081: 24, C082: 24, C083: 24, C086: 24, C087: 24, C088: 24, C089: 24, C090: 24, C096: 24, C097: 24, C098: 24, C099: 24, C100: 24 };
   /* Pack football extra (lot 2026-12-23, data-foot-extra.js à la demande) :
      buts/sélections/transferts/titres datés Wikidata CC0 + stades Commons. */
   var DATA_F_EXTRA = { F016: 24, F017: 24, F018: 24, F021: 24, F022: 24, F023: 24, F025: 24, F030: 24, F032: 24, F033: 24, F035: 24, F037: 24, F040: 24, F043: 24, F045: 24, F046: 24, F047: 24, F048: 24, F050: 24, F070: 24, F079: 24, F080: 24, F084: 24, F086: 24, F087: 24, F090: 24, F038: 21 };
@@ -552,6 +552,12 @@
               statutOnline = 'online';
               raisonOnline = 'Online prouvé : salon par code, chacun son ' +
                 'téléphone, serveur autorité (banque 4 491, tests API réels).';
+            } else if (statut === 'local' && moteur.code === 'M14') {
+              statutOnline = 'masquee';
+              raisonOnline = 'Online exclu : droits images non détenus, aucune banque serveur inventée. Local seulement.';
+            } else if (statut === 'local' && moteur.code === 'M15') {
+              statutOnline = 'masquee';
+              raisonOnline = 'Online exclu : droits sons non détenus, aucun extrait audio avec droits d’utilisation.';
             } else if (statut === 'local' && moteur.code === 'M20') {
               statutOnline = 'masquee';
               raisonOnline = 'Pas de salon moteurs : les rôles secrets relèvent du système imposteur séparé. Local seulement ici.';
@@ -907,7 +913,7 @@
       if (!q.imageAC) return null;
       q.format = 'image';
       q.image = { categorie: 'stade', ressourceId: brut.image,
-        entiteNom: brut.reponse };
+        entiteNom: brut.reponse, transform: brut.transform || 'floue' };
       q.choix = melanger((brut.choix || []).slice(), rng);
       q.reponse = brut.reponse;
       q.indices = ['Photo très floue', 'Photo floue', 'Photo voilée',
@@ -2281,6 +2287,7 @@
           image: q.image ? { categorie: q.image.categorie,
             ressourceId: q.image.ressourceId, etape: etat.indicesReveles,
             src: q.imageAC ? q.imageAC.src : null,
+            transform: q.image.transform || 'floue',
             licence: q.imageAC ? q.imageAC.licence : null } : null,
           imageRevelation: q.imageAC || null,
           secret: format === 'roles' ? secretPour(q, t.manche, p) : null,
@@ -2951,10 +2958,20 @@
       if (format === 'image') {
         var zoneImage = f.querySelector('#c300-image-zone');
         if (actuel.image && actuel.image.src) {
-          var flou = [18, 13, 9, 5, 2, 0][Math.min(5, actuel.indicesReveles)];
-          zoneImage.innerHTML = '<figure class="c300-figure"><img class="c300-image" src="' +
-            actuel.image.src + '" alt="Photo de stade à reconnaître" style="filter:blur(' +
-            flou + 'px)"></figure><p class="foot-source">Photo Wikimedia Commons libre · ' +
+          var etapeImg = Math.min(5, actuel.indicesReveles);
+          var flou = [18, 13, 9, 5, 2, 0][etapeImg];
+          var styleImg = 'filter:blur(' + flou + 'px)';
+          if (actuel.image.transform === 'pixelise')
+            styleImg = 'filter:blur(' + flou + 'px) contrast(1.25) saturate(1.2);image-rendering:pixelated';
+          else if (actuel.image.transform === 'yeux')
+            styleImg = 'filter:blur(' + Math.max(0, flou - 6) + 'px);transform:scale(' +
+              [3.2, 2.8, 2.3, 1.8, 1.35, 1][etapeImg] + ');transform-origin:50% 28%';
+          else if (actuel.image.transform === 'silhouette')
+            styleImg = 'filter:brightness(' + [0, 0.08, 0.22, 0.45, 0.75, 1][etapeImg] +
+              ') contrast(1.4) blur(' + Math.max(0, flou - 8) + 'px)';
+          zoneImage.innerHTML = '<figure class="c300-figure c300-figure-image"><img class="c300-image" src="' +
+            actuel.image.src + '" alt="Image à reconnaître" style="' + styleImg +
+            '"></figure><p class="foot-source">Image du lot vérifié · ' +
             esc(actuel.image.licence || '') + '</p>';
         } else chargerVisuels(function (ok) {
           if (repondu || !zoneImage.isConnected) return;

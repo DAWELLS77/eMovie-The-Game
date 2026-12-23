@@ -508,3 +508,8 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .univ-anime .univ-compteur{border-color:rgba(244,114,182,.34)}
 .univ-cine .univ-compteur{border-color:rgba(245,197,66,.34)}
 .univ .go{margin-top:11px}
+
+/* Image qui se dévoile v34 : cadre net, zoom/silhouette sans débordement */
+.c300-figure-image{overflow:hidden;border-radius:18px;border:1px solid rgba(255,255,255,.16);background:#0b0718;box-shadow:0 18px 42px rgba(0,0,0,.38)}
+.c300-figure-image .c300-image{margin:0 auto;transition:filter .25s ease,transform .25s ease}
+@media(prefers-reduced-motion:reduce){.c300-figure-image .c300-image{transition:none}}
