@@ -33,6 +33,27 @@ alter table public.emovie_imposteur_parties enable row level security;
 alter table public.emovie_imposteur_actions enable row level security;
 revoke all on public.emovie_imposteur_parties, public.emovie_imposteur_actions from anon, authenticated;
 
+-- Compatibilité vérifiée contre schema.sql : ces trois helpers y sont
+-- définis sous ces noms exacts (qiduel_is_member / qiduel_system_msg /
+-- qiduel_touch). On les redéclare à l'identique ici pour que la réapplication
+-- de ce seul fichier suffise, même si le schéma appliqué les nommait
+-- autrement (qiduel_membre / qiduel_touche). Rien n'est supprimé.
+create or replace function public.qiduel_is_member(p_room uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from qiduel_room_players
+    where room_id = p_room and user_id = auth.uid() and connection <> 'parti');
+$$;
+
+create or replace function public.qiduel_system_msg(p_room uuid, p_text text)
+returns void language sql security definer set search_path = public as $$
+  insert into qiduel_chat(room_id, kind, body) values (p_room, 'systeme', p_text);
+$$;
+
+create or replace function public.qiduel_touch(p_room uuid)
+returns void language sql security definer set search_path = public as $$
+  update qiduel_rooms set last_activity = now() where id = p_room;
+$$;
+
 -- Normalisation simple pour refuser un indice qui nomme le sujet.
 create or replace function public.emovie_norm(p text)
 returns text language sql immutable as $$
@@ -79,7 +100,7 @@ begin
   select * into r from qiduel_rooms where id = p_room;
   if not found or r.host_user <> auth.uid() then raise exception 'Action réservée à l’hôte.'; end if;
   if r.game_id <> 'foot-imposteur' then raise exception 'Ce salon n’est pas un salon Imposteur Football.'; end if;
-  if r.status <> 'en-cours' then raise exception 'Lance d’abord le salon, puis la manche.'; end if;
+  if r.status not in ('en-cours', 'en_cours') then raise exception 'Lance d’abord le salon, puis la manche.'; end if; -- schema.sql : 'en-cours'
   n := emovie_imposteur_joueurs(p_room);
   if n < 4 or n > 12 then raise exception 'Imposteur Football : il faut 4 à 12 joueurs présents.'; end if;
   select user_id into imp from qiduel_room_players
