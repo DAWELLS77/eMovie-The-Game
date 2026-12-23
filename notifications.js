@@ -1,8 +1,8 @@
 'use strict';
 /* QIDUEL PROMPT 008 — notifications & activité temps réel.
-   Centre réel sur l'appareil, branché aux événements locaux existants.
-   Push/synchro appareils : architecture prête, aucun envoi prétendu
-   sans serveur ni clés VAPID (projet Supabase QIDUEL non branché). */
+   Centre réel sur l'appareil, fusionné avec les notifications du compte
+   synchronisé (compte-online.js) quand il répond. Alertes hors
+   application seulement si elles sont réellement disponibles. */
 const QIDUEL_NOTIFS = (() => {
   /* Registre central des types : catégorie, priorité, icône, préférence. */
   const TYPES = {
@@ -177,13 +177,24 @@ const QIDUEL_NOTIFS = (() => {
         '</div></article>').join('') + '</div>'
         : '<p class="notif-vide">🌙 Rien pour l’instant. Tes invitations, badges et nouveautés arriveront ici, sans te harceler.</p>') +
       '<button class="fermer" type="button" id="notif-tout-lu">Tout marquer comme lu</button>' +
-      '<p class="salon-note">Centre réel sur cet appareil. La synchronisation entre appareils et le push arriveront avec le serveur eMovie ; aucun envoi n’est simulé.</p>' +
+      '<p class="salon-note">' + (window.EMOVIE_COMPTE?.etat().snapshot
+        ? 'Tes notifications te suivent sur tes appareils grâce à ton compte synchronisé.'
+        : 'Notifications sur cet appareil pour l’instant. La synchronisation entre appareils arrive bientôt.') + '</p>' +
       '<button class="fermer" type="button" data-fermer-notifs>Fermer</button>';
     f.querySelectorAll('[data-notif-filtre]').forEach((b) => b.onclick = () => { filtreActif = b.dataset.notifFiltre; rendreCentre(); });
-    f.querySelectorAll('[data-notif-lu]').forEach((b) => b.onclick = () => { marquerLu(etat, b.dataset.notifLu); sauver(); rendreCentre(); });
+    const idsServeur = (items) => items.filter((i) => String(i.cle).startsWith('serveur|')).map((i) => String(i.cle).slice(8));
+    f.querySelectorAll('[data-notif-lu]').forEach((b) => b.onclick = () => {
+      const item = etat.items.find((i) => i.id === b.dataset.notifLu);
+      marquerLu(etat, b.dataset.notifLu); sauver(); rendreCentre();
+      if (item) window.EMOVIE_COMPTE?.notificationsLire(idsServeur([item]));
+    });
     f.querySelectorAll('[data-notif-suppr]').forEach((b) => b.onclick = () => { supprimer(etat, b.dataset.notifSuppr); sauver(); rendreCentre(); });
     f.querySelectorAll('[data-notif-action]').forEach((b) => b.onclick = () => executerAction(b.dataset.notifAction));
-    f.querySelector('#notif-tout-lu').onclick = () => { toutMarquerLu(etat); sauver(); rendreCentre(); };
+    f.querySelector('#notif-tout-lu').onclick = () => {
+      const ids = idsServeur(etat.items.filter((i) => !i.lu));
+      toutMarquerLu(etat); sauver(); rendreCentre();
+      if (ids.length) window.EMOVIE_COMPTE?.notificationsLire(ids);
+    };
     f.querySelector('[data-fermer-notifs]').onclick = () => { f.classList.remove('ouvert'); $('#fond')?.classList.remove('ouvert'); };
   }
   function executerAction(id) {
@@ -196,7 +207,13 @@ const QIDUEL_NOTIFS = (() => {
     else if (v.kind === 'voir-badge' || v.kind === 'repondre-ami' || v.kind === 'ouvrir-profil') window.QIDUEL_SOCIAL?.ouvrirProfil();
     else if (v.kind === 'ouvrir-local' || v.kind === 'rejoindre-salon' || v.kind === 'repondre-defi') window.ouvrirFeuille?.('feuille-local');
   }
-  document.querySelector('[data-ouvrir="feuille-notifs"]')?.addEventListener('click', rendreCentre);
+  document.querySelector('[data-ouvrir="feuille-notifs"]')?.addEventListener('click', () => {
+    rendreCentre();
+    window.EMOVIE_COMPTE?.synchroniser().then((r) => {
+      const f = $('#feuille-notifs');
+      if (r && r.ok && f && f.classList.contains('ouvert')) rendreCentre();
+    }).catch(() => {});
+  });
 
   /* Paramètres notifications + push : permission demandée seulement ici,
      après explication, jamais à la première ouverture. */
@@ -212,10 +229,10 @@ const QIDUEL_NOTIFS = (() => {
       '<div class="reglage"><div><b>Plage silencieuse</b><span>Optionnel, ex. 22:00 → 08:00.</span></div>' +
       '<span><input type="time" id="notif-plage-debut" value="' + esc(etat.prefs.plageDebut) + '"> ' +
       '<input type="time" id="notif-plage-fin" value="' + esc(etat.prefs.plageFin) + '"></span></div>' +
-      '<p class="salon-note">Push hors app : utile pour une invitation d’ami quand eMovie est fermé. ' +
-      'L’architecture Web Push est prête côté app ; l’envoi réel exige le serveur eMovie et ses clés, pas encore branchés. ' +
-      'La permission ne sera demandée que si tu appuies ci-dessous.</p>' +
-      '<button class="fermer" type="button" id="notif-push">Activer les notifications push</button>';
+      '<p class="salon-note">Alertes hors application : reçois une invitation d’ami même quand eMovie est fermé. ' +
+      'Rien n’est envoyé sans ton accord, la permission ne sera demandée que si tu appuies ci-dessous.</p>' +
+      '<button class="fermer" type="button" id="notif-push">' +
+      (etat.prefs.push ? 'Désactiver les alertes hors application' : 'Activer les alertes hors application') + '</button>';
     zone.insertBefore(bloc, zone.querySelector('[data-fermer]'));
     bloc.querySelectorAll('[data-notif-pref]').forEach((c) => c.onchange = () => {
       etat.prefs[c.dataset.notifPref] = c.checked; sauver();
@@ -224,12 +241,17 @@ const QIDUEL_NOTIFS = (() => {
     const majPlage = () => { etat.prefs.plageDebut = $('#notif-plage-debut').value; etat.prefs.plageFin = $('#notif-plage-fin').value; sauver(); };
     bloc.querySelector('#notif-plage-debut').onchange = majPlage;
     bloc.querySelector('#notif-plage-fin').onchange = majPlage;
-    bloc.querySelector('#notif-push').onclick = async () => {
-      if (!('Notification' in window) || !('serviceWorker' in navigator)) { window.toast?.('Push non pris en charge par ce navigateur'); return; }
-      const perm = await Notification.requestPermission();
-      if (perm !== 'granted') { window.toast?.('Permission refusée, rien ne sera envoyé'); return; }
-      etat.prefs.push = true; sauver();
-      window.toast?.('Permission accordée. Envoi push actif dès le branchement du serveur eMovie, rien de simulé.');
+    bloc.querySelector('#notif-push').onclick = async (e) => {
+      const b = e.currentTarget; if (b.disabled) return; b.disabled = true;
+      try {
+        const C = window.EMOVIE_COMPTE;
+        if (!C) { window.toast?.('Les alertes hors application arrivent bientôt.'); return; }
+        const r = etat.prefs.push ? await C.desactiverPush() : await C.activerPush();
+        if (r.ok) etat.prefs.push = !etat.prefs.push;
+        sauver();
+        b.textContent = etat.prefs.push ? 'Désactiver les alertes hors application' : 'Activer les alertes hors application';
+        window.toast?.(r.message);
+      } finally { b.disabled = false; }
     };
   }
   document.querySelector('[data-ouvrir="feuille-reglages"]')?.addEventListener('click', rendreReglages);
@@ -246,4 +268,5 @@ const QIDUEL_NOTIFS = (() => {
   api.etat = () => etat;
   return api;
 })();
+if (typeof window !== 'undefined') window.QIDUEL_NOTIFS = QIDUEL_NOTIFS;
 if (typeof module !== 'undefined' && module.exports) module.exports = QIDUEL_NOTIFS;

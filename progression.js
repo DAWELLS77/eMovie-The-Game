@@ -1,7 +1,7 @@
 'use strict';
 /* QIDUEL PROMPT 009 — XP, niveaux, univers, badges, titres, missions,
-   récompenses, inventaire. Local réel depuis résultats validés uniquement ;
-   synchro et validation serveur attendent Supabase, jamais de faux gain. */
+   récompenses, inventaire. Local réel depuis résultats validés uniquement,
+   synchronisé avec le compte quand il répond, jamais de faux gain. */
 const QIDUEL_PROG = (() => {
   const UNIVERS = { football:{nom:'Football',icone:'⚽'}, anime:{nom:'Anime & Manga',icone:'⭐'}, cinema:{nom:'Cinéma & Séries',icone:'🎬'} };
   const PLAFOND_JOUR = 400, PLAFOND_PARTIE = 120;
@@ -160,11 +160,27 @@ const QIDUEL_PROG = (() => {
       <div class="chips">${['tout','badges','titres','avatars','cadres'].map(x =>
         `<button type="button" class="chip" data-filtre-inv="${x}" ${filtre === x ? 'aria-current="true"' : ''}>${x}</button>`).join('')}</div>
       <div class="avatar-galerie">${inv.map(x => `<button type="button" ${x.titreId && x.ok ? `data-equiper-titre="${x.titreId}"` : 'disabled'} class="${x.ok ? 'choisi' : ''}"><span>${x.icone}</span><b>${esc(x.nom)}</b><small>${esc(x.detail)}</small></button>`).join('')}</div>
-      <p class="salon-note">XP gagnée uniquement depuis des parties locales validées, plafonds anti-farming actifs. Aucune récompense fondamentale payante. Synchronisation entre appareils avec Supabase, pas encore branchée.</p>
+      <section class="compte-carte prog-sync">
+        <div class="compte-haut"><h3>☁️ Progression synchronisée</h3><span class="compte-etat ${window.EMOVIE_COMPTE?.etat().snapshot?'ok':'invite'}">${window.EMOVIE_COMPTE?.etat().snapshot?'À jour':'Sur cet appareil'}</span></div>
+        <p>Ta progression se synchronise avec ton compte quand tu es en ligne. Hors ligne, elle est gardée sur cet appareil puis envoyée dès le retour du réseau${window.EMOVIE_COMPTE&&window.EMOVIE_COMPTE.fileProgression().length?' · '+window.EMOVIE_COMPTE.fileProgression().length+' résultat(s) en attente d’envoi':''}.</p>
+        <p class="salon-note">XP gagnée uniquement depuis des parties validées, plafonds anti-farming actifs. Aucune récompense fondamentale payante.</p>
+        <button class="btn-partie" type="button" data-sync-progression>🔄 Synchroniser ma progression</button>
+      </section>
       <button class="fermer" type="button" data-fermer-progression>Fermer</button>`;
     if (window.ouvrirFeuille) window.ouvrirFeuille('feuille-progression');
     else { f.classList.add('ouvert'); $('#fond')?.classList.add('ouvert'); }
     f.querySelector('[data-fermer-progression]').onclick = () => { f.classList.remove('ouvert'); $('#fond')?.classList.remove('ouvert'); };
+    f.querySelector('[data-sync-progression]').onclick = async (e) => {
+      const b = e.currentTarget; if (b.disabled) return; b.disabled = true;
+      try {
+        const C = window.EMOVIE_COMPTE;
+        if (!C) { window.toast?.('Synchronisation bientôt disponible'); return; }
+        const rp = await C.synchroniserProgression();
+        const r = await C.synchroniser({ force: true });
+        window.toast?.(r.ok && rp.ok ? 'Progression synchronisée' : (rp.ok ? r.message : rp.message));
+        ouvrirProgression();
+      } finally { b.disabled = false; }
+    };
     f.querySelectorAll('[data-filtre-inv]').forEach(b => b.onclick = () => { f.dataset.filtre = b.dataset.filtreInv; ouvrirProgression(); });
     f.querySelectorAll('[data-equiper-titre]').forEach(b => b.onclick = () => {
       etat.titreEquipe = etat.titreEquipe === b.dataset.equiperTitre ? '' : b.dataset.equiperTitre; sauver(); ouvrirProgression();
@@ -174,4 +190,5 @@ const QIDUEL_PROG = (() => {
   api.noterInvitation = () => { etat.actions.invitations = (etat.actions.invitations || 0) + 1; sauver(); apresResultat(); };
   return api;
 })();
+if (typeof window !== 'undefined') window.QIDUEL_PROG = QIDUEL_PROG;
 if (typeof module !== 'undefined' && module.exports) module.exports = QIDUEL_PROG;

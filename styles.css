@@ -513,3 +513,44 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .c300-figure-image{overflow:hidden;border-radius:18px;border:1px solid rgba(255,255,255,.16);background:#0b0718;box-shadow:0 18px 42px rgba(0,0,0,.38)}
 .c300-figure-image .c300-image{margin:0 auto;transition:filter .25s ease,transform .25s ease}
 @media(prefers-reduced-motion:reduce){.c300-figure-image .c300-image{transition:none}}
+
+/* Compte synchronisé premium : carte profil, présence amis, mondial */
+.compte-carte{position:relative;overflow:hidden;border:1px solid rgba(34,211,238,.35);border-radius:22px;padding:18px;margin:16px 0;background:linear-gradient(145deg,rgba(124,58,237,.28),rgba(34,211,238,.10) 55%,rgba(255,255,255,.03));box-shadow:0 16px 38px rgba(0,0,0,.30)}
+.compte-carte:before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:linear-gradient(180deg,var(--cyan),var(--corail))}
+.compte-haut{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.compte-haut h3{font-size:19px;letter-spacing:-.01em}
+.compte-etat{font-size:12px;font-weight:900;letter-spacing:.04em;text-transform:uppercase;padding:6px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);color:var(--lavande)}
+.compte-etat.ok{background:rgba(163,230,53,.16);border-color:rgba(163,230,53,.45);color:#d9f99d}
+.compte-etat.invite{background:rgba(251,191,36,.14);border-color:rgba(251,191,36,.40);color:#fde68a}
+.compte-carte p{margin:8px 0}
+.compte-sync{font-size:13.5px;color:var(--lavande)}
+.btn-google{width:100%;min-height:56px;border-radius:16px;border:0;background:#FFF7ED;color:#241243;font-weight:900;font-size:16px;display:flex;align-items:center;justify-content:center;gap:10px;margin:10px 0;box-shadow:0 10px 24px rgba(0,0,0,.25)}
+.btn-google:active{transform:scale(.98)}
+.g-logo{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:conic-gradient(from 45deg,#4285F4 0 25%,#34A853 0 50%,#FBBC05 0 75%,#EA4335 0);color:#fff;font-weight:950;font-size:15px}
+.compte-form{display:grid;gap:12px;margin:12px 0}
+.compte-form label{display:grid;gap:6px;font-weight:800;color:var(--lavande);font-size:14px}
+.compte-form input{min-height:54px;border-radius:16px;border:1px solid rgba(255,255,255,.18);background:rgba(8,5,20,.55);color:var(--ivoire);font-size:16px;padding:13px 15px;width:100%}
+.compte-form input:focus{outline:2px solid var(--cyan);outline-offset:2px}
+.compte-liens{display:flex;flex-wrap:wrap;gap:6px 14px}
+.compte-liens button{background:none;border:0;color:var(--cyan);font-weight:800;font-size:14px;min-height:44px;padding:4px 2px}
+.compte-actions{display:grid;gap:10px;margin:12px 0}
+@media(min-width:640px){.compte-actions{grid-template-columns:1fr auto}}
+.compte-secondaire{min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.20);background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:900;font-size:15px;padding:10px 18px}
+.compte-secondaire.danger{color:#fda4af;border-color:rgba(255,90,95,.45)}
+.compte-carte button:disabled{opacity:.55}
+.prog-sync{margin-top:18px}
+.ami-form{display:flex;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.ami-form input{flex:1;min-width:140px;min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.18);background:rgba(8,5,20,.55);color:var(--ivoire);font-size:16px;padding:0 14px}
+.ami-form button{min-height:52px;border-radius:16px;border:0;padding:0 18px;background:linear-gradient(135deg,#7c3aed,#5b21b6);color:var(--ivoire);font-weight:900}
+.ami-identite{display:flex;align-items:center;gap:10px;flex:1;min-width:150px}
+.ami-ava{width:42px;height:42px;flex:0 0 auto;display:grid;place-items:center;border-radius:50%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);font-size:21px}
+.ami-identite>span:last-child{display:grid;gap:2px}
+.ami-actions{display:flex;flex-wrap:wrap;gap:2px}
+.presence{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:800;color:var(--lavande)}
+.presence i{width:9px;height:9px;border-radius:50%;background:#8b85a3;flex:0 0 auto}
+.presence.en-ligne{color:#d9f99d}
+.presence.en-ligne i{background:var(--lime);box-shadow:0 0 0 3px rgba(163,230,53,.18)}
+.mondial-univers{margin-top:4px}
+.btn-primaire{width:100%;min-height:54px;border-radius:16px;border:0;background:linear-gradient(135deg,#7c3aed,#5b21b6);color:var(--ivoire);font-weight:900;font-size:16px;box-shadow:0 10px 24px rgba(124,58,237,.35)}
+.btn-secondaire{min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.20);background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:900;font-size:15px;padding:10px 18px}
+@media(prefers-reduced-motion:reduce){.btn-google:active{transform:none}}

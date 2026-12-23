@@ -1,7 +1,8 @@
 'use strict';
 /* QIDUEL PROMPT 007 — profils, avatars, amis, présence, stats.
-   Modèle pur testable + UI navigateur. Local réel sur l'appareil ;
-   compte et synchronisation attendent Supabase Auth/RLS, jamais de faux compte. */
+   Modèle pur testable + UI navigateur. Local réel sur l'appareil,
+   synchronisé avec le compte (compte-online.js) quand il répond ;
+   jamais de faux compte, jamais de fausse synchronisation. */
 const QIDUEL_SOCIAL = (() => {
   const AVATARS = [
     {id:'q-duel',icone:'⚔️',nom:'eMovie Duel',categorie:'eMovie',rarete:'commun',niveau:1},
@@ -92,7 +93,8 @@ const QIDUEL_SOCIAL = (() => {
     const mins=Math.round(st.tempsMs/60000);
     f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${esc(p.couleur)}">${av.icone}</div><div><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité eMovie : The Game, aucun compte obligatoire.')}</p></div></div>
     <div class="profil-stats">${[['Parties',st.parties],['Victoires',st.victoires],['Défaites',st.defaites],['Égalités',st.egalites],['Taux victoire',st.tauxVictoire+' %'],['Temps',mins+' min'],['Meilleure série',st.meilleureSerie],['Meilleur score',st.meilleurScore]].map(x=>`<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>
-    <button class="btn-partie" type="button" data-ouvrir-progression>⭐ Progression, missions & collection</button><h3>Badges</h3><div class="chips">${bd.length?bd.map(b=>`<span class="chip">${b.icone} ${esc(b.nom)}</span>`).join(''):'<span class="chip">Joue une partie pour débloquer ton premier badge</span>'}</div>
+    <button class="btn-partie" type="button" data-ouvrir-progression>⭐ Progression, missions & collection</button>
+    <div id="compte-zone" aria-live="polite"></div><h3>Badges</h3><div class="chips">${bd.length?bd.map(b=>`<span class="chip">${b.icone} ${esc(b.nom)}</span>`).join(''):'<span class="chip">Joue une partie pour débloquer ton premier badge</span>'}</div>
     <h3>Jeux préférés · progression</h3><p class="salon-note">${st.jeuxPreferes.length?st.jeuxPreferes.map(j=>esc(j.jeuId)+' ('+j.parties+')').join(' · '):'Aucune partie validée pour l’instant.'}<br>Univers : ${Object.entries(st.parUnivers).map(([u,n])=>esc(u)+' '+n).join(' · ')||'—'}</p>
     <h3>Historique récent</h3>${etat.historique.length?etat.historique.slice(0,5).map(h=>`<p class="salon-note">${h.issue==='victoire'?'🏆':h.issue==='egalite'?'🤝':'⚔️'} ${esc(h.jeuNom)} · rang ${h.rang}/${h.joueurs} · ${h.score} pts</p>`).join(''):'<p class="salon-note">Termine un prototype local avec ton pseudo pour alimenter ton profil.</p>'}
     <form id="profil-form" class="salon-form"><label>Pseudo<input id="pf-pseudo" maxlength="20" value="${esc(p.pseudo)}"></label>
@@ -107,50 +109,199 @@ const QIDUEL_SOCIAL = (() => {
     <label class="case"><input id="pf-presence" type="checkbox" ${p.presenceVisible?'checked':''}> Montrer ma présence</label>
     <button class="btn-partie" type="submit">Enregistrer mon profil</button></form>
     <h3>Galerie d’avatars</h3><div class="avatar-galerie">${AVATARS.map(a=>{const ok=avatarDebloque(a,st);return `<button type="button" data-avatar="${a.id}" ${ok?'':'disabled'} class="${a.id===p.avatar?'choisi':''}"><span>${a.icone}</span><b>${a.nom}</b><small>${a.categorie} · ${a.rarete}${ok?'':' · niveau '+a.niveau}</small></button>`;}).join('')}</div>
-    <h3>Amis & récents</h3><p class="salon-note">Carnet local réel. Les demandes entre appareils et la présence temps réel s’activeront avec Supabase ; aucune fausse synchronisation.</p>
-    <form id="ami-form" class="joueur-ligne"><input id="ami-pseudo" maxlength="20" placeholder="Pseudo de l’ami"><input id="ami-id" maxlength="12" placeholder="ID public (optionnel)"><button>Demander</button></form>
-    <label class="sr" for="ami-recherche">Rechercher un ami</label><input class="rech-input" id="ami-recherche" type="search" placeholder="Rechercher pseudo ou ID public">
+    <h3>Amis & récents</h3><p class="salon-note" id="amis-note">Tes amis, leurs demandes et leur présence.</p>
+    <form id="ami-form" class="ami-form"><input id="ami-pseudo" maxlength="20" autocomplete="off" placeholder="Pseudo de l’ami"><input id="ami-id" maxlength="12" autocomplete="off" placeholder="ou son identifiant QD-…"><button>Demander</button></form>
+    <label class="sr" for="ami-recherche">Rechercher un ami</label><input class="rech-input" id="ami-recherche" type="search" placeholder="Rechercher pseudo ou identifiant">
     <div id="amis-liste"></div>
-    <h3>Compte</h3><p class="salon-note">Tu joues en invité, découverte complète sans compte. Email, mot de passe, récupération et Google passeront par Supabase Auth quand le projet eMovie sera branché ; aucun mot de passe n’est géré ici.</p>
     <button class="fermer" type="button" data-fermer-profil>Fermer</button>`;
     if(window.ouvrirFeuille)window.ouvrirFeuille('feuille-profil');else{f.classList.add('ouvert');$('#fond')?.classList.add('ouvert');}
     f.querySelector('[data-ouvrir-progression]').onclick=()=>window.QIDUEL_PROG?.ouvrirProgression();
     f.querySelector('[data-fermer-profil]').onclick=()=>{f.classList.remove('ouvert');$('#fond')?.classList.remove('ouvert');};
-    f.querySelector('#profil-form').onsubmit=e=>{e.preventDefault();p.pseudo=$('#pf-pseudo').value.trim().slice(0,20)||p.pseudo;p.presentation=$('#pf-presentation').value.trim();p.statut=$('#pf-statut').value;p.visibilite=$('#pf-visibilite').value;p.invitations=$('#pf-invitations').value;p.couleur=$('#pf-couleur').value;p.banniere=$('#pf-banniere').value;p.cadre=$('#pf-cadre').value;p.masquerStats=$('#pf-masquer').checked;p.presenceVisible=$('#pf-presence').checked;sauver();ouvrirProfil();window.toast?.('Profil enregistré sur cet appareil');};
-    f.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>{p.avatar=b.dataset.avatar;sauver();ouvrirProfil();});
-    f.querySelector('#ami-form').onsubmit=e=>{e.preventDefault();const r=demanderAmi(etat,{pseudo:$('#ami-pseudo').value.trim(),idPublic:$('#ami-id').value.trim().toUpperCase()});sauver();rendreAmis();window.toast?.(r.ok?'Demande préparée, envoi online à brancher':r.raison);if(r.ok)window.QIDUEL_NOTIFS?.recevoir({type:'ami-demande',cle:'demande|'+r.demande.id,titre:'Demande d’ami préparée pour '+r.demande.autre.pseudo,texte:'Envoi entre appareils dès le branchement online.',acteur:r.demande.autre.pseudo,action:{kind:'repondre-ami',cible:r.demande.id}});};
+    f.querySelector('#profil-form').onsubmit=e=>{e.preventDefault();p.pseudo=$('#pf-pseudo').value.trim().slice(0,20)||p.pseudo;p.presentation=$('#pf-presentation').value.trim();p.statut=$('#pf-statut').value;p.visibilite=$('#pf-visibilite').value;p.invitations=$('#pf-invitations').value;p.couleur=$('#pf-couleur').value;p.banniere=$('#pf-banniere').value;p.cadre=$('#pf-cadre').value;p.masquerStats=$('#pf-masquer').checked;p.presenceVisible=$('#pf-presence').checked;sauver();ouvrirProfil();window.toast?.('Profil enregistré');window.EMOVIE_COMPTE?.synchroniser({force:true});};
+    f.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>{p.avatar=b.dataset.avatar;sauver();ouvrirProfil();window.EMOVIE_COMPTE?.synchroniser({force:true});});
+    f.querySelector('#ami-form').onsubmit=async e=>{e.preventDefault();const pseudo=$('#ami-pseudo').value.trim(),idPublic=$('#ami-id').value.trim().toUpperCase();
+      if(!pseudo&&!idPublic){window.toast?.('Entre un pseudo ou un identifiant QD-…');return;}
+      await envoyerDemandeAmi(pseudo,idPublic);};
     f.querySelector('#ami-recherche').oninput=e=>rendreAmis(e.target.value);
-    rendreAmis();
+    rendreCompte();rendreAmis();
+    /* État frais du compte + amis à l'ouverture, sans bloquer l'écran. */
+    window.EMOVIE_COMPTE?.synchroniser().then(()=>{rendreCompte();rendreAmis();}).catch(()=>{});
   }
+  /* ---------- Compte synchronisé (carte premium du profil) ---------- */
+  const heureSync=ts=>ts?new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}):'';
+  function rendreCompte(){
+    const zone=$('#compte-zone');if(!zone)return;
+    const C=window.EMOVIE_COMPTE;
+    if(!C){zone.innerHTML='';return;}
+    const {info,snapshot,derniereSync,derniereErreur}=C.etat();
+    const noteSync=snapshot
+      ? 'Synchronisé'+(derniereSync?' à '+heureSync(derniereSync):'')+' · profil, amis et progression te suivent.'
+      : (derniereErreur?derniereErreur+'. Ton profil reste enregistré sur cet appareil.':'Vérification de ton compte…');
+    if(!info||info.invite){
+      zone.innerHTML=`<section class="compte-carte" aria-labelledby="t-compte">
+        <div class="compte-haut"><h3 id="t-compte">☁️ Compte synchronisé</h3><span class="compte-etat invite">Mode invité</span></div>
+        <p>Tu joues sans compte, tout est ouvert. Lie un email ou Google pour retrouver ton profil, tes amis et ta progression sur un autre téléphone.</p>
+        <p class="compte-sync">${esc(noteSync)}</p>
+        <button class="btn-google" type="button" data-compte-google><span class="g-logo" aria-hidden="true">G</span> Continuer avec Google</button>
+        <form id="compte-form" class="compte-form">
+          <label>Email<input id="compte-email" type="email" autocomplete="email" placeholder="ton@email.com"></label>
+          <label>Mot de passe<input id="compte-mdp" type="password" autocomplete="current-password" placeholder="6 caractères minimum"></label>
+          <button class="btn-partie" type="submit">Lier cet email à mon profil</button>
+          <div class="compte-liens"><button type="button" data-compte-connexion>J’ai déjà un compte</button>
+          <button type="button" data-compte-inscription>Créer un compte email</button>
+          <button type="button" data-compte-recuperation>Mot de passe oublié ?</button></div>
+        </form>
+        <button class="compte-secondaire" type="button" data-compte-sync>🔄 Synchroniser maintenant</button></section>`;
+    }else{
+      const google=(info.providers||[]).includes('google');
+      zone.innerHTML=`<section class="compte-carte" aria-labelledby="t-compte">
+        <div class="compte-haut"><h3 id="t-compte">☁️ Compte synchronisé</h3><span class="compte-etat ok">${google?'Google':'Email'} ✓</span></div>
+        <p>${info.email?'Connecté avec <b>'+esc(info.email)+'</b>.':'Ton compte est connecté.'} Ton profil, tes amis et ta progression te suivent partout.</p>
+        <p class="compte-sync">${esc(noteSync)}</p>
+        <div class="compte-actions">
+          <button class="btn-partie" type="button" data-compte-sync>🔄 Synchroniser maintenant</button>
+          <button class="compte-secondaire danger" type="button" data-compte-deconnexion>Se déconnecter</button>
+        </div>
+        <form id="compte-mdp-form" class="compte-form">
+          <label>Nouveau mot de passe<input id="compte-nouveau-mdp" type="password" autocomplete="new-password" placeholder="6 caractères minimum"></label>
+          <button class="compte-secondaire" type="submit">Mettre à jour le mot de passe</button>
+        </form></section>`;
+    }
+    const occupe=(b,fn)=>async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){window.toast?.(e.message);}finally{b.disabled=false;}};
+    const valeurs=()=>({email:$('#compte-email')?.value.trim()||'',mdp:$('#compte-mdp')?.value||''});
+    zone.querySelector('[data-compte-google]')?.addEventListener('click',e=>occupe(e.currentTarget,async()=>{C.connexionGoogle();})());
+    zone.querySelector('#compte-form')?.addEventListener('submit',async e=>{e.preventDefault();const {email,mdp}=valeurs();
+      try{const r=await C.lierEmail(email,mdp);window.toast?.(r.confirmationRequise?'Vérifie ta boîte mail pour confirmer ton adresse':'Email lié : ton profil te suit partout');rendreCompte();}
+      catch(err){window.toast?.(err.message);}});
+    zone.querySelector('[data-compte-connexion]')?.addEventListener('click',e=>occupe(e.currentTarget,async()=>{
+      const {email,mdp}=valeurs();await C.connexionEmail(email,mdp);window.toast?.('Bon retour ! Profil synchronisé');ouvrirProfil();})());
+    zone.querySelector('[data-compte-inscription]')?.addEventListener('click',e=>occupe(e.currentTarget,async()=>{
+      const {email,mdp}=valeurs();const r=await C.inscriptionEmail(email,mdp);
+      window.toast?.(r.confirmationRequise?'Compte créé : confirme ton adresse depuis ta boîte mail':'Compte créé et synchronisé');rendreCompte();})());
+    zone.querySelector('[data-compte-recuperation]')?.addEventListener('click',e=>occupe(e.currentTarget,async()=>{
+      const {email}=valeurs();await C.recuperationMotDePasse(email);window.toast?.('Email de récupération envoyé, regarde ta boîte mail');})());
+    zone.querySelector('[data-compte-sync]')?.addEventListener('click',e=>occupe(e.currentTarget,async()=>{
+      const r=await C.synchroniser({force:true});const rp=await C.synchroniserProgression();
+      window.toast?.(r.ok?'Tout est synchronisé':r.message);if(r.ok&&!rp.ok)window.toast?.(rp.message);
+      rendreCompte();rendreAmis();})());
+    zone.querySelector('[data-compte-deconnexion]')?.addEventListener('click',e=>{
+      const b=e.currentTarget;
+      if(!b.dataset.confirme){b.dataset.confirme='1';b.textContent='Confirmer la déconnexion';return;}
+      occupe(b,async()=>{await C.deconnexion();window.toast?.('Déconnecté, tu continues en invité');ouvrirProfil();})();});
+    zone.querySelector('#compte-mdp-form')?.addEventListener('submit',async e=>{e.preventDefault();
+      try{await C.changerMotDePasse($('#compte-nouveau-mdp').value);window.toast?.('Mot de passe mis à jour');rendreCompte();}
+      catch(err){window.toast?.(err.message);}});
+  }
+  /* Demande d'ami : serveur d'abord ; si la synchronisation n'est pas
+     encore disponible, demande gardée sur l'appareil, dite clairement. */
+  async function envoyerDemandeAmi(pseudo,idPublic){
+    const cible=idPublic||pseudo,nomAffiche=pseudo||idPublic;
+    try{
+      await window.EMOVIE_COMPTE.demanderAmi(cible);
+      window.toast?.('Demande envoyée à '+nomAffiche);
+      window.QIDUEL_NOTIFS?.recevoir({type:'ami-demande',cle:'demande-envoyee|'+norm(cible),titre:'Demande envoyée à '+nomAffiche,texte:'Tu seras prévenu quand elle sera acceptée.',acteur:nomAffiche,action:{kind:'repondre-ami'}});
+      rendreAmis();return true;
+    }catch(e){
+      if(e.code!=='indisponible'){window.toast?.(e.message);return false;}
+      const r=demanderAmi(etat,{pseudo:pseudo||idPublic,idPublic});sauver();rendreAmis();
+      window.toast?.(r.ok?'Synchronisation bientôt disponible : demande gardée sur cet appareil':r.raison);
+      if(r.ok)window.QIDUEL_NOTIFS?.recevoir({type:'ami-demande',cle:'demande|'+r.demande.id,titre:'Demande gardée pour '+r.demande.autre.pseudo,texte:'Elle partira dès que la synchronisation sera disponible.',acteur:r.demande.autre.pseudo,action:{kind:'repondre-ami',cible:r.demande.id}});
+      return r.ok;
+    }
+  }
+  /* Action ami en ligne avec repli local honnête si indisponible.
+     Renvoie true si l'action est faite (serveur ou repli local). */
+  async function actionAmiOnline(fnOnline,fnLocal,messageOk){
+    try{await fnOnline();try{fnLocal();}catch{}sauver();rendreAmis();if(messageOk)window.toast?.(messageOk);return true;}
+    catch(e){
+      if(e.code!=='indisponible'){window.toast?.(e.message);return false;}
+      fnLocal();sauver();rendreAmis();
+      window.toast?.('Synchronisation bientôt disponible : fait sur cet appareil');
+      return true;
+    }
+  }
+  const LIB_PRESENCE={'en-ligne':'En ligne','disponible':'Disponible','en-partie':'En partie','occupe':'Occupé','hors-ligne':'Hors ligne'};
   function rendreAmis(q=''){const zone=$('#amis-liste');if(!zone)return;const trouves=q?rechercher(etat,q):null;
-    const ligne=(x,actions)=>`<div class="ami-ligne"><span>👤 <b>${esc(x.pseudo)}</b> <small>${esc(x.idPublic||'')}</small></span><span>${actions}</span></div>`;
-    zone.innerHTML=(trouves?'<p class="salon-note">'+trouves.length+' résultat(s) dans ton carnet local</p>'+trouves.map(x=>ligne(x,'')).join(''):
-    '<h4>Amis ('+etat.amis.length+')</h4>'+(etat.amis.map(a=>ligne(a,`<button data-inviter-local="${esc(a.pseudo)}">Inviter en local</button><button data-retirer="${esc(a.pseudo)}">Retirer</button><button data-bloquer="${esc(a.pseudo)}">Bloquer</button><button data-signaler="${esc(a.pseudo)}">Signaler</button>`)).join('')||'<p class="salon-note">Aucun ami confirmé pour l’instant.</p>')+
-    '<h4>Demandes</h4>'+(etat.demandes.filter(d=>d.statut==='en-attente').map(d=>ligne(d.autre,d.sens==='sortante'?`<small>sortante, online à brancher</small><button data-annuler="${d.id}">Annuler</button>`:`<button data-accepter="${d.id}">Accepter</button><button data-refuser="${d.id}">Refuser</button>`)).join('')||'<p class="salon-note">Aucune demande en attente.</p>')+
-    '<h4>Récemment rencontrés</h4>'+(etat.recents.slice(0,8).map(a=>ligne(a,`<button data-demander="${esc(a.pseudo)}">Demander en ami</button><button data-inviter-local="${esc(a.pseudo)}">Inviter en local</button>`)).join('')||'<p class="salon-note">Tes adversaires locaux apparaîtront ici.</p>')+
+    const note=$('#amis-note');
+    if(note)note.textContent=window.EMOVIE_COMPTE?.etat().snapshot
+      ? 'Amis synchronisés : présence et demandes à jour sur tes appareils.'
+      : 'Amis sur cet appareil pour l’instant. La synchronisation arrive bientôt, rien n’est perdu.';
+    const presence=x=>x.online?`<span class="presence ${x.enLigne?'en-ligne':'hors-ligne'}"><i></i>${esc(LIB_PRESENCE[x.presence]||'Hors ligne')}</span>`:'';
+    const ligne=(x,actions)=>`<div class="ami-ligne"><span class="ami-identite"><span class="ami-ava">${esc((AVATARS.find(a=>a.id===x.avatar)||{}).icone||'👤')}</span><span><b>${esc(x.pseudo)}</b> <small>${esc(x.idPublic||'')}</small>${presence(x)}</span></span><span class="ami-actions">${actions}</span></div>`;
+    const refAmi=a=>a.userId||a.idPublic||a.pseudo;
+    zone.innerHTML=(trouves?'<p class="salon-note">'+trouves.length+' résultat(s) parmi tes amis et récents</p>'+trouves.map(x=>ligne(x,'')).join(''):
+    '<h4>Amis ('+etat.amis.length+')</h4>'+(etat.amis.map(a=>ligne(a,`<button data-inviter-local="${esc(a.pseudo)}">Inviter en local</button><button data-retirer="${esc(a.pseudo)}">Retirer</button><button data-bloquer="${esc(a.pseudo)}">Bloquer</button><button data-signaler="${esc(a.pseudo)}">Signaler</button>`)).join('')||'<p class="salon-note">Aucun ami confirmé pour l’instant. Demande un pseudo ou un identifiant QD-… ci-dessus.</p>')+
+    '<h4>Demandes</h4>'+(etat.demandes.filter(d=>d.statut==='en-attente').map(d=>ligne(d.autre,d.sens==='sortante'
+      ?(d.online?'<small>En attente de sa réponse</small>':`<small>Gardée sur cet appareil</small><button data-annuler="${d.id}">Annuler</button>`)
+      :`<button data-accepter="${d.id}">Accepter</button><button data-refuser="${d.id}">Refuser</button>`)).join('')||'<p class="salon-note">Aucune demande en attente.</p>')+
+    '<h4>Récemment rencontrés</h4>'+(etat.recents.slice(0,8).map(a=>ligne(a,`<button data-demander="${esc(a.pseudo)}">Demander en ami</button><button data-inviter-local="${esc(a.pseudo)}">Inviter en local</button>`)).join('')||'<p class="salon-note">Tes adversaires apparaîtront ici après une partie.</p>')+
     (etat.bloques.length?'<h4>Bloqués</h4>'+etat.bloques.map(a=>ligne(a,`<button data-debloquer="${esc(a.pseudo)}">Débloquer</button>`)).join(''):''));
-    zone.querySelectorAll('[data-retirer]').forEach(b=>b.onclick=()=>{retirerAmi(etat,b.dataset.retirer);sauver();rendreAmis();});
-    zone.querySelectorAll('[data-bloquer]').forEach(b=>b.onclick=()=>{bloquer(etat,b.dataset.bloquer);sauver();rendreAmis();});
-    zone.querySelectorAll('[data-debloquer]').forEach(b=>b.onclick=()=>{debloquer(etat,b.dataset.debloquer);sauver();rendreAmis();});
-    zone.querySelectorAll('[data-signaler]').forEach(b=>b.onclick=()=>{signaler(etat,b.dataset.signaler,'Signalé depuis le profil');sauver();window.toast?.('Signalement enregistré, envoi online à brancher');});
+    const amiParPseudo=pseudo=>etat.amis.find(a=>norm(a.pseudo)===norm(pseudo))||{pseudo};
+    zone.querySelectorAll('[data-retirer]').forEach(b=>b.onclick=()=>{const a=amiParPseudo(b.dataset.retirer);
+      actionAmiOnline(()=>window.EMOVIE_COMPTE.retirerAmi(refAmi(a)),()=>retirerAmi(etat,a.pseudo),a.pseudo+' retiré de tes amis');});
+    zone.querySelectorAll('[data-bloquer]').forEach(b=>b.onclick=()=>{const a=amiParPseudo(b.dataset.bloquer);
+      actionAmiOnline(()=>window.EMOVIE_COMPTE.bloquer(refAmi(a),true),()=>bloquer(etat,a.pseudo),a.pseudo+' bloqué');});
+    zone.querySelectorAll('[data-debloquer]').forEach(b=>b.onclick=()=>{const a=etat.bloques.find(x=>norm(x.pseudo)===norm(b.dataset.debloquer))||{pseudo:b.dataset.debloquer};
+      actionAmiOnline(()=>window.EMOVIE_COMPTE.bloquer(refAmi(a),false),()=>debloquer(etat,a.pseudo),a.pseudo+' débloqué');});
+    zone.querySelectorAll('[data-signaler]').forEach(b=>b.onclick=()=>{const a=amiParPseudo(b.dataset.signaler);
+      const raison=window.prompt?.('Pourquoi signales-tu '+a.pseudo+' ?','Comportement inapproprié');
+      if(raison===null||raison===undefined&&window.prompt)return;
+      actionAmiOnline(()=>window.EMOVIE_COMPTE.signaler(refAmi(a),raison||'Comportement inapproprié'),
+        ()=>signaler(etat,a.pseudo,raison||'Comportement inapproprié'),'Signalement envoyé, merci');});
     zone.querySelectorAll('[data-annuler]').forEach(b=>b.onclick=()=>{repondreDemande(etat,b.dataset.annuler,false);sauver();rendreAmis();});
-    zone.querySelectorAll('[data-accepter]').forEach(b=>b.onclick=()=>{const d=etat.demandes.find(x=>x.id===b.dataset.accepter);repondreDemande(etat,b.dataset.accepter,true);sauver();rendreAmis();if(d)window.QIDUEL_NOTIFS?.recevoir({type:'ami-nouveau',cle:'ami|'+d.autre.pseudo,titre:d.autre.pseudo+' est ton nouvel ami',acteur:d.autre.pseudo,action:{kind:'ouvrir-profil'}});});
-    zone.querySelectorAll('[data-refuser]').forEach(b=>b.onclick=()=>{repondreDemande(etat,b.dataset.refuser,false);sauver();rendreAmis();});
-    zone.querySelectorAll('[data-demander]').forEach(b=>b.onclick=()=>{const r=demanderAmi(etat,{pseudo:b.dataset.demander});sauver();rendreAmis();window.toast?.(r.ok?'Demande préparée, envoi online à brancher':r.raison);});
+    const repondre=async(id,accepter)=>{const d=etat.demandes.find(x=>x.id===id);if(!d)return;
+      const fait=await actionAmiOnline(()=>window.EMOVIE_COMPTE.repondreAmi(refAmi(d.autre),accepter),
+        ()=>repondreDemande(etat,id,accepter),
+        accepter?d.autre.pseudo+' est ton nouvel ami':'Demande refusée');
+      if(fait&&accepter)window.QIDUEL_NOTIFS?.recevoir({type:'ami-nouveau',cle:'ami|'+d.autre.pseudo,titre:d.autre.pseudo+' est ton nouvel ami',acteur:d.autre.pseudo,action:{kind:'ouvrir-profil'}});};
+    zone.querySelectorAll('[data-accepter]').forEach(b=>b.onclick=()=>repondre(b.dataset.accepter,true));
+    zone.querySelectorAll('[data-refuser]').forEach(b=>b.onclick=()=>repondre(b.dataset.refuser,false));
+    zone.querySelectorAll('[data-demander]').forEach(b=>b.onclick=()=>envoyerDemandeAmi(b.dataset.demander,''));
     zone.querySelectorAll('[data-inviter-local]').forEach(b=>b.onclick=()=>{let noms=[];try{noms=JSON.parse(localStorage.getItem('qiduel-joueurs-locaux')||'[]');}catch{}
       if(!noms.some(n=>norm(n)===norm(b.dataset.inviterLocal))&&noms.length<12)noms.push(b.dataset.inviterLocal);
       localStorage.setItem('qiduel-joueurs-locaux',JSON.stringify(noms));window.QIDUEL_PROG?.noterInvitation();window.toast?.(b.dataset.inviterLocal+' ajouté aux joueurs locaux');});
   }
+  /* Fusion de l'état serveur dans le carnet local : le serveur fait foi
+     pour ce qui est en ligne, le local seul (hors ligne) est conservé. */
+  function appliquerOnline({profil,amis=[],demandes=[],demandesEnvoyees=[],compte}={}){
+    if(profil&&typeof profil==='object'){
+      const p=etat.profil,prends=(cle,valeur)=>{if(valeur!==null&&valeur!==undefined&&valeur!=='')p[cle]=valeur;};
+      prends('pseudo',profil.pseudo);prends('idPublic',profil.public_id||profil.id_public||profil.idPublic);
+      prends('avatar',profil.avatar);prends('presentation',profil.presentation);
+      prends('visibilite',profil.visibilite);prends('invitations',profil.invitations);
+      prends('statut',profil.statut);
+      if(typeof profil.presence_visible==='boolean')p.presenceVisible=profil.presence_visible;
+      if(typeof profil.presenceVisible==='boolean')p.presenceVisible=profil.presenceVisible;
+    }
+    if(compte)etat.profil.compte=compte;
+    const cleJoueur=x=>norm(x.userId||x.idPublic||x.pseudo);
+    const fusionnerListe=(locale,serveur)=>{
+      const parCle=new Map(locale.filter(x=>!x.online).map(x=>[cleJoueur(x),x]));
+      serveur.forEach(x=>parCle.set(cleJoueur(x),{...(parCle.get(cleJoueur(x))||{}),...x,online:true}));
+      return [...parCle.values()];
+    };
+    etat.amis=fusionnerListe(etat.amis,amis);
+    const demandesLocales=etat.demandes.filter(d=>!d.online);
+    const demandesServeur=[
+      ...demandes.map(a=>({id:'srv-entrante-'+cleJoueur(a),sens:'entrante',statut:'en-attente',autre:a,online:true,date:new Date().toISOString()})),
+      ...demandesEnvoyees.map(a=>({id:'srv-sortante-'+cleJoueur(a),sens:'sortante',statut:'en-attente',autre:a,online:true,date:new Date().toISOString()})),
+    ];
+    etat.demandes=[...demandesServeur,...demandesLocales];
+    sauver();
+  }
   api.enregistrerResultatLocal=r=>{const avant=stats(etat.historique),badgesAvant=new Set(badges(avant).map(b=>b.id));
-    const res=enregistrerResultat(etat,r);sauver();if(res.enregistre)window.QIDUEL_PROG?.apresResultat();
+    const res=enregistrerResultat(etat,r);sauver();
+    if(res.enregistre){window.QIDUEL_PROG?.apresResultat();
+      window.EMOVIE_COMPTE?.noterProgression({id:res.entree.id,type:res.entree.issue,univers:res.entree.univers});}
     if(res.enregistre&&window.QIDUEL_NOTIFS){const apres=stats(etat.historique),N=window.QIDUEL_NOTIFS;
       if(apres.niveau>avant.niveau)N.recevoir({type:'niveau',cle:'niveau|'+apres.niveau,titre:'Niveau '+apres.niveau+' atteint !',texte:apres.xp+' XP au total.',action:{kind:'ouvrir-profil'}});
       badges(apres).filter(b=>!badgesAvant.has(b.id)).forEach(b=>N.recevoir({type:'badge',cle:'badge|'+b.id,titre:'Badge débloqué : '+b.nom,texte:b.icone+' Continue comme ça.',action:{kind:'voir-badge',cible:b.id}}));
       if(res.entree.score>avant.meilleurScore&&avant.parties>0)N.recevoir({type:'record',cle:'record|'+res.entree.id,titre:'Nouveau record : '+res.entree.score+' pts',jeuId:res.entree.jeuId,jeuNom:res.entree.jeuNom,action:{kind:'ouvrir-profil'}});
       if(apres.serieActuelle>=3&&apres.serieActuelle>avant.serieActuelle)N.recevoir({type:'serie',cle:'serie|'+res.entree.id,titre:'Série de '+apres.serieActuelle+' victoires !',action:{kind:'ouvrir-profil'}});}
     return res;};
-  api.ouvrirProfil=ouvrirProfil;api.etat=()=>etat;
+  api.ouvrirProfil=ouvrirProfil;api.etat=()=>etat;api.appliquerOnline=appliquerOnline;api.sauver=sauver;
   document.addEventListener('DOMContentLoaded',rendreAvatarHeader);rendreAvatarHeader();
   return api;
 })();
+if(typeof window!=='undefined')window.QIDUEL_SOCIAL=QIDUEL_SOCIAL;
 if(typeof module!=='undefined'&&module.exports)module.exports=QIDUEL_SOCIAL;

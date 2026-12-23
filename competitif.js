@@ -1,8 +1,8 @@
 'use strict';
 /* QIDUEL PROMPT 010 — ranking, classements, saisons, tournois, défis.
-   Local réel depuis résultats validés sur l'appareil. Aucun faux joueur,
-   aucun faux classement mondial : le mondial attend le serveur Supabase,
-   autorité sur les résultats classés. */
+   Local réel depuis résultats validés sur l'appareil, classement mondial
+   synchronisé via le compte (compte-online.js). Aucun faux joueur :
+   si le mondial ne répond pas, repli local dit clairement. */
 const QIDUEL_COMP = (() => {
   const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const DIVISIONS = [
@@ -272,6 +272,7 @@ const QIDUEL_COMP = (() => {
   let etat; try{etat=JSON.parse(localStorage.getItem('qiduel-competitif-v1')||'null');}catch{etat=null;}
   if(!etat||!etat.joueurs) etat=etatInitial();
   let onglet='classements', filtre={periode:'saison',univers:'',jeuId:'',specialite:'',amis:false};
+  let mondialUnivers='', mondialCache=null, mondialEnCours=0;
   const sauver=()=>localStorage.setItem('qiduel-competitif-v1',JSON.stringify(etat));
   const locaux=()=>{try{return JSON.parse(localStorage.getItem('qiduel-joueurs-locaux')||'[]');}catch{return[];}};
   const profil=()=>window.QIDUEL_SOCIAL?.etat?.().profil||{pseudo:locaux()[0]||'Invité',avatar:'q-duel'};
@@ -289,6 +290,36 @@ const QIDUEL_COMP = (() => {
       <span class="comp-pts"><b>${x.points}</b><small>${x.victoires} V · ${x.parties} parties</small></span>
       <span class="comp-evo ${x.evolution>=0?'plus':'moins'}">${x.evolution>=0?'▲ +':'▼ '}${x.evolution}</span></div>`).join('')+'</div>';
   }
+  function tableMondiale(lignes){
+    if(!lignes.length)return '<p class="salon-note">Personne au classement mondial pour l’instant : joue une partie synchronisée pour y entrer.</p>';
+    const monId=profil().idPublic||'';
+    return '<div class="comp-table" role="table">'+lignes.map(x=>{
+      const div=division(x.points);
+      const moi=norm(x.pseudo)===norm(profil().pseudo)||(monId&&x.idPublic===monId);
+      const ava=(window.QIDUEL_SOCIAL?.AVATARS||[]).find(a=>a.id===x.avatar);
+      return `<div class="comp-ligne ${moi?'moi':''}">
+      <b>${x.position}</b><span class="comp-ava">${ava?ava.icone:'⚔️'}</span>
+      <span class="comp-nom"><b>${esc(x.pseudo)}${moi?' · toi':''}</b><small>${div.icone} ${div.nom} ${div.palier}${x.niveau?' · niv. '+x.niveau:''}</small></span>
+      <span class="comp-pts"><b>${x.points}</b><small>${x.victoires} V · ${x.parties} parties</small></span></div>`;}).join('')+'</div>';
+  }
+  async function chargerMondial(){
+    const zone=$('#comp-mondial');if(!zone)return;
+    const jeton=++mondialEnCours;
+    if(mondialCache&&mondialCache.univers===mondialUnivers){zone.innerHTML=mondialCache.html;return;}
+    const C=window.EMOVIE_COMPTE;
+    const r=C?await C.classementMondial(mondialUnivers||null,50):{ok:false,message:'Synchronisation bientôt disponible'};
+    if(jeton!==mondialEnCours||!$('#comp-mondial'))return;
+    let html;
+    if(r.ok){
+      html=tableMondiale(r.lignes);
+    }else{
+      const locales=lignes(etat,{periode:'saison',univers:mondialUnivers||undefined});
+      html='<p class="salon-alerte">🌍 '+(r.message||'Synchronisation bientôt disponible')+' pour le classement mondial. En attendant, voici ton classement sur cet appareil, sans faux joueur.</p>'
+        +tableHtml(locales,'Aucune partie classée sur cet appareil pour le moment.');
+    }
+    mondialCache={univers:mondialUnivers,html};
+    const z=$('#comp-mondial');if(z)z.innerHTML=html;
+  }
   function ouvrirCompetitif(){
     const f=feuille(), saison=saisonPour(), moi=joueur(etat,profil().pseudo), div=division(moi.points);
     const jeux=(window.QIDUEL_CATALOGUE?.JEUX||[]);
@@ -296,7 +327,7 @@ const QIDUEL_COMP = (() => {
     if(onglet==='classements'){
       const amis=window.QIDUEL_SOCIAL?.etat?.().amis?.map(a=>a.pseudo)||[];
       const liste=lignes(etat,{...filtre,amis:filtre.amis?[profil().pseudo,...amis]:null});
-      corps=`<p class="salon-alerte">🌍 Classement mondial : en attente du serveur eMovie, aucun faux joueur ici. Ci-dessous, ton classement local réel, alimenté par les parties validées sur cet appareil.</p>
+      corps=`<p class="salon-alerte">🌍 Le classement mondial est dans l’onglet <b>Mondial</b>. Ci-dessous, ton classement sur cet appareil, alimenté par les parties validées ici.</p>
       <div class="comp-filtres">
         <label>Période<select id="c-periode"><option value="saison">Saison</option><option value="semaine">Hebdomadaire</option><option value="mois">Mensuel</option><option value="">Tout</option></select></label>
         <label>Univers<select id="c-univers"><option value="">Tous</option><option value="football">Football</option><option value="anime">Anime & Manga</option><option value="cinema">Cinéma & Séries</option></select></label>
@@ -305,6 +336,11 @@ const QIDUEL_COMP = (() => {
         <label class="case"><input type="checkbox" id="c-amis" ${filtre.amis?'checked':''}> Amis et moi</label>
       </div>${tableHtml(liste,'Aucune partie classée sur cette période. Termine un prototype local pour ouvrir le classement.')}
       <h3>Classement par équipe</h3>${equipesClassement(etat).length?equipesClassement(etat).map((e,i)=>`<p class="salon-note">${i+1}. <b>${esc(e.nom)}</b> · ${e.points} pts · ${e.victoires} V · série ${e.serie}</p>`).join(''):'<p class="salon-note">Assigne les équipes dans Tournois & défis, puis joue : les records collectifs apparaîtront ici.</p>'}`;
+    } else if(onglet==='mondial'){
+      const universChips=[['','Tous'],['football','⚽ Football'],['anime','⭐ Anime'],['cinema','🎬 Cinéma']];
+      corps=`<p class="salon-note">Les meilleurs joueurs eMovie, tous appareils confondus. Ton rang se construit avec tes parties synchronisées.</p>
+      <div class="comp-onglets mondial-univers">${universChips.map(([id,nom])=>`<button type="button" data-mondial-univers="${id}" class="${mondialUnivers===id?'chip-actif':''}">${nom}</button>`).join('')}</div>
+      <div id="comp-mondial" aria-live="polite"><p class="salon-note">Chargement du classement mondial…</p></div>`;
     } else if(onglet==='saison'){
       corps=`<div class="prog-hero"><h3>${esc(saison.nom)}</h3><p class="salon-note">${esc(saison.theme)} · du ${new Date(saison.debut).toLocaleDateString('fr-FR')} au ${new Date(saison.fin).toLocaleDateString('fr-FR')}</p>
       <p><b>${div.icone} ${div.nom} ${div.palier}</b> · ${moi.points} points${div.suivant?' · plus que '+div.pointsManquants+' vers '+div.suivant:' · sommet atteint'}</p>
@@ -339,19 +375,21 @@ const QIDUEL_COMP = (() => {
         <label>Variante<select id="c-defi-var"><option>classique</option><option>chronometre</option><option>elimination</option><option>difficile</option></select></label>
         <label>Manches<input id="c-defi-manches" type="number" min="1" max="15" value="5"></label>
         <button class="btn-primaire" type="submit" ${noms.length?'':'disabled'}>Lancer le défi</button></form>
-      <h3>Matchmaking compétitif</h3><p class="salon-note">File locale : adversaires parmi les joueurs présents, critères élargis après 15, 30 puis 45 s. La file online mondiale attend le serveur, aucune attente infinie ni faux adversaire.</p>
+      <h3>Matchmaking compétitif</h3><p class="salon-note">File locale : adversaires parmi les joueurs présents, critères élargis après 15, 30 puis 45 s. Aucune attente infinie ni faux adversaire.</p>
       <button class="btn-secondaire" id="c-file" type="button">Chercher un adversaire local</button><p id="c-file-etat" class="salon-note"></p>
       <h3>Défis et rivalités</h3>${etat.defis.length?etat.defis.map(d=>`<p class="salon-note">⚔️ ${esc(d.de)} contre ${esc(d.contre)} · ${esc(d.jeuId)} · ${esc(d.statut)}${d.vainqueur?' · 🏆 '+esc(d.vainqueur):''}</p>`).join(''):'<p class="salon-note">Aucun défi enregistré.</p>'}
       ${Object.values(etat.confrontations).map(c=>`<p class="salon-note">Rivalité ${esc(c.a)} ${c.victoiresA} — ${c.victoiresB} ${esc(c.b)} · ${c.parties} confrontation(s)</p>`).join('')}
-      <h3>Intégrité</h3><p class="salon-note">Résultats dupliqués refusés, parties éclair et affrontements répétés dévalués, abandons pénalisés. Validation serveur et sanctions contrôlables dès le branchement Supabase.</p>
+      <h3>Intégrité</h3><p class="salon-note">Résultats dupliqués refusés, parties éclair et affrontements répétés dévalués, abandons pénalisés. Les parties suspectes peuvent être signalées et examinées.</p>
       ${etat.resultats.slice(0,5).map(r=>`<p class="salon-note">${esc(r.jeuNom||r.jeuId)} · ${new Date(r.date).toLocaleDateString('fr-FR')}${r.suspect?' · ⚠️ suspect':''} <button class="lien-btn" data-signaler="${esc(r.id)}">Signaler</button></p>`).join('')}`;
     }
     f.innerHTML=`<h2 id="t-competitif">🏆 Compétitif</h2>
-      <div class="comp-onglets">${[['classements','Classements'],['saison','Saison & division'],['tournois','Tournois'],['defis','Défis & file']].map(([id,n])=>`<button type="button" data-onglet="${id}" class="${onglet===id?'chip-actif':''}">${n}</button>`).join('')}</div>
+      <div class="comp-onglets">${[['classements','Classements'],['mondial','🌍 Mondial'],['saison','Saison & division'],['tournois','Tournois'],['defis','Défis & file']].map(([id,n])=>`<button type="button" data-onglet="${id}" class="${onglet===id?'chip-actif':''}">${n}</button>`).join('')}</div>
       ${corps}<button class="btn-secondaire" type="button" data-fermer>Fermer</button>`;
     window.ouvrirFeuille?.(f.id);
     f.querySelector('[data-fermer]').onclick=()=>window.fermerFeuilles?.();
     f.querySelectorAll('[data-onglet]').forEach(b=>b.onclick=()=>{onglet=b.dataset.onglet;ouvrirCompetitif();});
+    f.querySelectorAll('[data-mondial-univers]').forEach(b=>b.onclick=()=>{mondialUnivers=b.dataset.mondialUnivers;mondialCache=null;ouvrirCompetitif();});
+    if(onglet==='mondial')chargerMondial();
     const lier=(id,cle)=>{const el=f.querySelector(id);if(el){el.value=filtre[cle];el.onchange=()=>{filtre[cle]=el.value;ouvrirCompetitif();};}};
     lier('#c-periode','periode');lier('#c-univers','univers');lier('#c-jeu','jeuId');lier('#c-spec','specialite');
     const amis=f.querySelector('#c-amis'); if(amis)amis.onchange=()=>{filtre.amis=amis.checked;ouvrirCompetitif();};
@@ -378,13 +416,13 @@ const QIDUEL_COMP = (() => {
       const r=chercherMatch({pseudo:profil().pseudo,jeuId:'quiz-foot-express',points:moi.points,difficulte:1,joueurs:2,depuis:Date.now()},candidats);
       $('#c-file-etat').textContent=r.complet?'Adversaire trouvé : '+r.compatibles[0].pseudo+' ('+r.compatibles[0].points+' pts). Lance un défi ci-dessus.'
         :'Aucun adversaire local compatible pour le moment. Repli : défi local ou salon privé, pas d’attente infinie.';};
-    f.querySelectorAll('[data-signaler]').forEach(b=>b.onclick=()=>{signalerPartie(etat,b.dataset.signaler,'Signalée par le joueur');sauver();window.toast?.('Partie signalée, examen serveur dès le branchement');});
+    f.querySelectorAll('[data-signaler]').forEach(b=>b.onclick=()=>{signalerPartie(etat,b.dataset.signaler,'Signalée par le joueur');sauver();window.toast?.('Partie signalée, merci : elle sera examinée');});
   }
   api.enregistrerResultatLocal=(r)=>{
     const jeu=(window.QIDUEL_CATALOGUE?.JEUX||[]).find(j=>j.id===r.jeuId);
     r.classement.forEach(c=>{const j=joueur(etat,c.pseudo);j.niveau=window.QIDUEL_SOCIAL?QIDUEL_SOCIAL.stats(QIDUEL_SOCIAL.etat().historique).niveau:j.niveau;});
     const res=enregistrerResultat(etat,r,jeu);
-    if(res.enregistre){
+    if(res.enregistre){mondialCache=null;
       if(etat.assignations) enregistrerEquipes(etat,etat.assignations,r.classement,r.egalite);
       const vainqueur=r.egalite?null:(r.classement.find(c=>c.rang===1)||{}).pseudo;
       if(etat.matchEnCours&&vainqueur){resultatMatchTournoi(etat,etat.matchEnCours.tournoiId,etat.matchEnCours.matchId,vainqueur);
@@ -403,4 +441,5 @@ const QIDUEL_COMP = (() => {
   api.ouvrirCompetitif=ouvrirCompetitif; api.etat=()=>etat;
   return api;
 })();
+if(typeof window!=='undefined')window.QIDUEL_COMP=QIDUEL_COMP;
 if(typeof module!=='undefined'&&module.exports)module.exports=QIDUEL_COMP;
