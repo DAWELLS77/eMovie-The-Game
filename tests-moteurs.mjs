@@ -126,7 +126,7 @@ ok(client.includes('Revanche (même jeu, nouveau tirage)'), 'revanche online');
 ok(client.includes('Quitter le salon'), 'quitter online');
 ok(!client.includes('service_role'), 'aucun secret client');
 const sw = readFileSync(new URL('./app/sw.js', import.meta.url), 'utf8');
-ok(sw.includes("qiduel-v38"), 'cache v38');
+ok(sw.includes("qiduel-v42"), 'cache v42');
 ok(sw.includes("'catalogue300.js'"), 'catalogue300 précaché');
 /* --- noms PDF des moteurs M04–M20 --- */
 const NOMS_MOTEURS_PDF = {

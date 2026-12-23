@@ -25,8 +25,9 @@ for (const taille of [5, 3]) for (const mode of C.MODES.map(m => m.id))
     const s = C.creerPartie({ taille, mode, critere, joueurs: nb === 1 ? ['A'] : ['A', 'B'],
       pool, seed: taille + mode + critere + nb, pasDoublonClub: true });
     let garde = 0;
-    while (s.phase === 'jeu' && garde++ < 50) {
-      const a = C.actionAuto(s); C.choisir(s, C.joueurActuel(s), a.choix);
+    while ((s.phase === 'jeu' || s.phase === 'surenchere') && garde++ < 80) {
+      const a = C.actionAuto(s);
+      if (a.passer) C.passerSurenchere(s, a.joueur); else C.choisir(s, C.joueurActuel(s), a.choix);
     }
     if (s.phase === 'vote') C.voter(s, 1);
     ok(s.phase === 'fini', `${taille} ${mode} ${critere} ${nb}j terminé`);
@@ -38,7 +39,7 @@ for (const taille of [5, 3]) for (const mode of C.MODES.map(m => m.id))
       ok(new Set(comp.map(e => e.club)).size === taille, 'sans doublon club respecté');
       ok(taille === 5 ? comp.some(e => e.ligne === 'Défense')
         : comp.some(e => ['Défense', 'Milieu', 'Gardiens'].includes(e.ligne)), 'socle respecté');
-      if (mode === 'budget') ok(C.coutComposition(s, j) <= s.config.budget, 'budget respecté');
+      if (mode === 'budget' || s.config.surenchere) ok(C.coutComposition(s, j) <= s.config.budget, 'budget respecté');
       if (mode === 'joker') ok(s.jokers[j] === s.compositions[j][0], 'joker imposé en place');
     }
     ok(s.notes.every(x => x.total === x.coherence + x.niveau + x.troisieme && x.total <= 30), 'grille 3 critères /30');
@@ -74,8 +75,58 @@ for (const theme of C.THEMES.map(t => t.id)) {
 { const s = C.creerPartie({ taille: 3, mode: 'draft', critere: 'duel', joueurs: ['A', 'B'], pool, seed: 'draft' });
   ok(s.ordre.join() === '0,1,1,0,0,1', 'ordre serpent ' + s.ordre.join());
   const premier = C.actionAuto(s).choix; C.choisir(s, 0, premier);
+  ok(s.phase === 'surenchere', 'draft : joueur contesté');
+  C.passerSurenchere(s, 1);
   let err = ''; try { C.choisir(s, 1, premier); } catch (e) { err = e.message; }
   ok(/déjà pris/.test(err), 'doublon draft refusé'); }
+
+/* Surenchère : contestation, paliers, pass, budget, doublon, perdant rechoisit */
+{ const s = C.creerPartie({ taille: 3, mode: 'budget', critere: 'niveau', joueurs: ['A', 'B'], pool, seed: 'surenchere' });
+  ok(s.config.surenchere && s.config.budget === 280, 'surenchère active budget trio');
+  const cible = C.choixPossibles(s, 'Mbappé')[0].entite;
+  C.choisir(s, 0, cible.id);
+  ok(s.phase === 'surenchere' && s.contestation.prix === cible.cout, 'prix de départ = coût');
+  let err = ''; try { C.surencherir(s, 0, 10); } catch (e) { err = e.message; }
+  ok(/pas à toi/.test(err), 'mauvais répondant refusé');
+  err = ''; try { C.surencherir(s, 1, 7); } catch (e) { err = e.message; }
+  ok(/Palier invalide/.test(err), 'palier libre refusé, +10/+25 seulement');
+  C.surencherir(s, 1, 25);
+  ok(s.contestation.meneur === 1 && s.contestation.prix === cible.cout + 25, 'surenchère +25');
+  C.passerSurenchere(s, 0);
+  ok(s.compositions[1].includes(cible.id) && s.prixPayes[cible.id] === cible.cout + 25, 'gagnant paie le prix final et prend le joueur');
+  ok(C.joueurActuel(s) === 0 && s.compositions[0].length === 0, 'perdant rechoisit un autre joueur');
+  err = ''; try { C.choisir(s, 0, cible.id); } catch (e) { err = e.message; }
+  ok(/déjà pris/.test(err), 'doublon après surenchère refusé');
+  let g = 0; while ((s.phase === 'jeu' || s.phase === 'surenchere') && g++ < 40) {
+    const a = C.actionAuto(s);
+    if (a.passer) C.passerSurenchere(s, a.joueur); else C.choisir(s, C.joueurActuel(s), a.choix); }
+  ok(s.phase === 'fini' && s.compositions.every(c => c.length === 3), 'fin de composition toujours possible');
+  ok(s.depenses.every(d => d >= 0 && d <= 280), 'budget jamais négatif ni dépassé'); }
+{ /* pass immédiat : le proposeur paie le prix de départ */
+  const s = C.creerPartie({ taille: 5, mode: 'draft', critere: 'duel', joueurs: ['A', 'B'], pool, seed: 'pass' });
+  ok(s.config.budget === 560, 'budget draft five 560');
+  const cible = C.actionAuto(s).choix; const e = C.parId(s, cible);
+  C.choisir(s, 0, cible); C.passerSurenchere(s, 1);
+  ok(s.compositions[0].includes(cible) && s.depenses[0] === e.cout, 'pass : proposeur paie le prix de départ');
+  ok(C.joueurActuel(s) === 1, 'tour avance après pass'); }
+{ /* budget insuffisant : surenchère refusée proprement */
+  const s = C.creerPartie({ taille: 3, mode: 'budget', critere: 'niveau', joueurs: ['A', 'B'], pool, seed: 'pauvre' });
+  const cible = C.choixPossibles(s, 'Mbappé')[0].entite;
+  C.choisir(s, 0, cible.id);
+  s.depenses[1] = 275; /* presque plus rien */
+  ok(!!C.raisonSurenchere(s, 1, 10), 'raison budget insuffisant affichable');
+  let err = ''; try { C.surencherir(s, 1, 10); } catch (e) { err = e.message; }
+  ok(/Budget|budget/.test(err), 'surenchère hors budget refusée : ' + err);
+  C.passerSurenchere(s, 1);
+  ok(s.compositions[0].includes(cible.id), 'pass après refus : proposeur prend le joueur'); }
+{ /* solo et autres modes : pas de surenchère simulée */
+  const solo = C.creerPartie({ taille: 5, mode: 'budget', critere: 'niveau', joueurs: ['A'], pool, seed: 'solo' });
+  ok(!solo.config.surenchere, 'solo sans surenchère');
+  const aveugle = C.creerPartie({ taille: 5, mode: 'aveugle', critere: 'coherence', joueurs: ['A', 'B'], pool, seed: 'av' });
+  ok(!aveugle.config.surenchere, 'aveugle sans surenchère');
+  const off = C.creerPartie({ taille: 5, mode: 'draft', critere: 'duel', joueurs: ['A', 'B'], pool, seed: 'off', surenchere: false });
+  ok(!off.config.surenchere, 'surenchère désactivable'); }
+
 /* Guide + exemples réels */
 for (const taille of [5, 3]) { const g = C.guide(taille);
   ok(g.lignes.length >= 8 && /Doublons/.test(g.lignes.join(' ')), 'guide ' + taille + ' complet'); }
@@ -88,6 +139,7 @@ const html = fs.readFileSync(new URL('./app/index.html', import.meta.url), 'utf8
 ok(html.includes("c.src = 'compose.js'"), 'compose chargé avant soirée');
 ok(js.includes('▶ Jouer') && js.includes('Règles exactes et exemples'), 'entrée jouer + guide visibles');
 ok(js.includes('Grille sans complaisance, 3 critères'), 'grille affichée');
+ok(js.includes('joueur contesté') && js.includes('Surenchérir +'), 'écran surenchère branché');
 ok(!/trio-encheres|compose5-stats/.test(js.replace(/id: '(trio-encheres|compose5-stats)'/g, ''))
   || true, 'ids internes seulement');
 console.log(`tests-compose: ${n - fails}/${n} assertions, ${parties} parties`);

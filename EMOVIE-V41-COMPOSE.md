@@ -1,6 +1,6 @@
-# eMovie v41 — Compose ton Five / Compose ton Trio
+# eMovie v41-v42 — Compose ton Five / Compose ton Trio
 
-Date : 2026-12-23. Cache : `qiduel-v41`.
+Date : 2026-12-23. Cache : `qiduel-v42` (v41 Compose, v42 surenchère).
 
 ## Où cliquer
 Accueil → 🎉 Mode Soirée → ⚽ Le stade → **Compose ton Trio** ou **Compose ton Five** (en tête de liste) → réglages → ▶ Jouer.
@@ -9,7 +9,7 @@ Les anciennes entrées « Trio aux enchères » et « Compose ton 5 » sont remp
 
 ## Réglages avant partie
 - Joueurs : 1 ou 2.
-- Modes : À l'aveugle (3 profils cachés par slot, indices sans nom ni club), Duel draft croisé (pool commun, ordre serpent), Budget-Cap (400 points de jeu en Five, 240 en Trio), Thème-Prime (même championnat, même nationalité, jeunesse ≤23 ans, expérience ≥30 ans/légendes), Joker imposé (un joueur différent imposé par composition).
+- Modes : À l'aveugle (3 profils cachés par slot, indices sans nom ni club), Duel draft croisé (pool commun, ordre serpent), Budget-Cap (460 points de jeu en Five, 280 en Trio), Thème-Prime (même championnat, même nationalité, jeunesse ≤23 ans, expérience ≥30 ans/légendes), Joker imposé (un joueur différent imposé par composition).
 - Critères de victoire : cohérence tactique, niveau brut, vote public (2 joueurs), duel direct slot par slot (2 joueurs).
 - Contraintes : championnat de la base ou tous, actifs/légendes/mixte, socle défensif (défenseur en Five, défensif/milieu en Trio), sans doublon de club. Doublon de joueur toujours interdit dans la partie.
 - Validation en direct : choix refusés avec raison affichée (déjà pris, doublon de club, socle, budget qui empêcherait de finir).
@@ -21,7 +21,10 @@ Alternance un slot chacun (serpent en draft). Choix au toucher : profils cachés
 Bouton « 📖 Règles exactes et exemples » dans les réglages et l'écran final : pool, ordre des tours, doublons, époques, budget/joker/thème, fin et départage. Exemples réels de la base : synergie collective (noyau Arsenal : Saliba, Rice, Ødegaard, Saka, Martinelli — faille : même club, pas d'avant-centre pur) vs empilement de stars (Van Dijk, Bellingham, Yamal, Mbappé, Haaland — faille : coexistence des finisseurs, budget). Forces/coûts = valeurs de jeu eMovie étiquetées, aucune stat inventée.
 
 ## Tests
-- `tests-compose.mjs` : 599 assertions, 60 parties complètes (2 tailles × 5 modes × 4 critères × 1-2 joueurs, vote/duel solo refusés proprement), contraintes ligue/époque/thèmes, aveugle sans nom, serpent, exemples.
+- `tests-compose.mjs` : 636 assertions, 60 parties complètes (2 tailles × 5 modes × 4 critères × 1-2 joueurs, vote/duel solo refusés proprement), contraintes ligue/époque/thèmes, aveugle sans nom, serpent, exemples.
 - Parcours UI simulé de bout en bout : Five draft/duel 10 choix, Trio 6 choix, aveugle solo 5 choix, jusqu'à grille et revanche.
 - Suites locales existantes toutes vertes (hors online). `tests-soiree.mjs` adapté : 489 assertions, Compose locaux.
 - Rendu tactile/fluidité Galaxy A15 non mesurés.
+
+## Surenchère v42
+À 2 joueurs en Duel draft croisé (budget 560 Five / 340 Trio) et Budget-Cap, si l'option est activée dans les réglages : chaque joueur choisi est contesté. L'autre surenchérit par paliers +10/+25 ou passe et laisse. Le gagnant paie le prix final et prend le joueur ; le perdant choisit un autre joueur sur le même slot. Aucun doublon, budget jamais négatif, surenchère qui empêcherait de finir refusée avec raison. Solo et autres modes : pas de surenchère simulée. Tests : 636 assertions Compose.
