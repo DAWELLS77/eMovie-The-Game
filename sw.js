@@ -1,5 +1,5 @@
-const CACHE = 'qiduel-v5';
-const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'catalogue.js', 'lobbies.js', 'engine.js', 'prototypes.js', 'app.js', 'play.js', 'salons.js', 'social.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'qiduel-v6';
+const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'catalogue.js', 'notifications.js', 'lobbies.js', 'engine.js', 'prototypes.js', 'app.js', 'play.js', 'salons.js', 'social.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
@@ -15,4 +15,25 @@ self.addEventListener('fetch', (e) => {
       return r;
     }).catch(() => caches.match(e.request).then((m) => m || caches.match('index.html')))
   );
+});
+
+/* Web Push (PROMPT 008) : réception prête, envoi seulement quand le
+   serveur QIDUEL et ses clés VAPID seront branchés. */
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { titre: e.data && e.data.text() }; }
+  e.waitUntil(self.registration.showNotification(d.titre || 'QIDUEL', {
+    body: d.texte || 'Un ami t’attend dans l’arène.',
+    icon: 'icon.svg', badge: 'icon.svg',
+    tag: d.cle || 'qiduel', renotify: false,
+    data: { url: d.url || './' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = cs.find((x) => x.url.includes('QIDUEL'));
+    return c ? c.focus() : clients.openWindow(url);
+  }));
 });
