@@ -73,6 +73,7 @@
     <p class="note-catalogue">1 607 fiches réelles vérifiées : joueurs, clubs, sélections, compétitions, entraîneurs, stades, maillots et records, reliés entre eux pour alimenter les mini-jeux.</p>
     <button class="btn btn-local" type="button" id="btn-biblio-foot">⚽ Explorer la bibliothèque football</button>
     <button class="btn btn-local" type="button" id="btn-defis-foot">🕵️ Défis foot générés</button>
+    <button class="btn btn-local" type="button" id="btn-visuels-foot">👁️ Reconnaissance visuelle</button>
   </section>
 
   <section aria-labelledby="t-explorer">
@@ -117,7 +118,7 @@
   <h2 id="t-reglages">Réglages</h2>
   <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
   <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
-  <p>eMovie : The Game v11 · ex-QIDUEL, local réel, online à brancher. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
+  <p>eMovie : The Game v12 · ex-QIDUEL, local réel, online à brancher. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
 <section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs">
@@ -179,6 +180,13 @@ document.getElementById('btn-defis-foot').addEventListener('click', function () 
   chargerFootDefis(function () { window.QIDUEL_DEFIS_FOOT.ouvrir(); });
 });
 window.QIDUEL_CHARGER_DEFIS_FOOT = chargerFootDefis;
+document.getElementById('btn-visuels-foot').addEventListener('click', function () {
+  var ouvrir = function () { window.EMOVIE_VISUELS.ouvrir(); };
+  if (window.EMOVIE_VISUELS) { ouvrir(); return; }
+  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
+  var suite = function () { charger('visuels-data.js', function () { charger('visuels.js', ouvrir); }); };
+  if (window.QIDUEL_FOOT) suite(); else charger('football.js', suite);
+});
 </script>
 </body>
 </html>
