@@ -296,7 +296,7 @@ const QIDUEL_COMP = (() => {
     if(onglet==='classements'){
       const amis=window.QIDUEL_SOCIAL?.etat?.().amis?.map(a=>a.pseudo)||[];
       const liste=lignes(etat,{...filtre,amis:filtre.amis?[profil().pseudo,...amis]:null});
-      corps=`<p class="salon-alerte">🌍 Classement mondial : en attente du serveur QIDUEL, aucun faux joueur ici. Ci-dessous, ton classement local réel, alimenté par les parties validées sur cet appareil.</p>
+      corps=`<p class="salon-alerte">🌍 Classement mondial : en attente du serveur eMovie, aucun faux joueur ici. Ci-dessous, ton classement local réel, alimenté par les parties validées sur cet appareil.</p>
       <div class="comp-filtres">
         <label>Période<select id="c-periode"><option value="saison">Saison</option><option value="semaine">Hebdomadaire</option><option value="mois">Mensuel</option><option value="">Tout</option></select></label>
         <label>Univers<select id="c-univers"><option value="">Tous</option><option value="football">Football</option><option value="anime">Anime & Manga</option><option value="cinema">Cinéma & Séries</option></select></label>
@@ -322,7 +322,7 @@ const QIDUEL_COMP = (() => {
       const noms=locaux();
       corps=`<h3>Créer un tournoi local</h3><p class="salon-note">Participants : joueurs locaux (${noms.map(esc).join(', ')||'aucun, ajoute-les en Mode local'}). Matchs joués sur les prototypes, vainqueur avancé automatiquement.</p>
       <form id="c-tournoi" class="salon-form">
-        <label>Nom<input id="c-tour-nom" maxlength="30" value="Tournoi QIDUEL"></label>
+        <label>Nom<input id="c-tour-nom" maxlength="30" value="Tournoi eMovie"></label>
         <label>Format<select id="c-tour-format"><option value="elimination">Élimination directe</option><option value="double">Double élimination</option><option value="groupes">Groupes puis finale</option><option value="points">Système de points</option></select></label>
         <label>Jeu<select id="c-tour-jeu">${jeux.filter(j=>j.statut==='nouveau').map(j=>`<option value="${j.id}">${esc(j.nom)}</option>`).join('')}</select></label>
         <button class="btn-primaire" type="submit">Créer le tournoi</button></form>

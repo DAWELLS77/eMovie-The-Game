@@ -11,7 +11,7 @@
     '<option value="' + j.id + '"' + (j.id === sel ? ' selected' : '') + '>' + esc(j.icone + ' ' + j.nom) + ' (' + j.joueursMin + '–' + j.joueursMax + ')</option>').join('');
   const optionsVariantes = () => Object.entries(LIB_VAR).map(([v, l]) => '<option value="' + v + '">' + esc(l) + '</option>').join('');
   const bandeauOnline = etat.branche ? '' :
-    '<p class="salon-alerte">🌐 <b>Online pas encore branché.</b> Il manque une étape compte : créer le projet Supabase gratuit <b>QIDUEL</b> (séparé de NOETIQ), appliquer le schéma fourni, puis coller URL + clé publishable dans <code>config.js</code>. En attendant, aucun faux salon : le <b>mode local</b> ci-dessous est réel et jouable tout de suite.</p>';
+    '<p class="salon-alerte">🌐 <b>Online pas encore branché.</b> Il manque une étape compte : créer le projet Supabase gratuit <b>eMovie</b> (séparé de NOETIQ), appliquer le schéma fourni, puis coller URL + clé publishable dans <code>config.js</code>. En attendant, aucun faux salon : le <b>mode local</b> ci-dessous est réel et jouable tout de suite.</p>';
 
   /* ---------- Client online Supabase (REST + RPC d'autorité) ---------- */
   const Online = {
@@ -285,6 +285,6 @@
   const reglages = $('#feuille-reglages');
   reglages.insertAdjacentHTML('beforeend',
     '<p class="salon-note">🌐 Online : ' + (etat.branche ? 'branché à Supabase.' :
-    'pas encore branché. Étape restante : créer le projet Supabase gratuit QIDUEL, appliquer le schéma, remplir config.js (URL + clé publishable).') +
-    ' QIDUEL v4 · salons & matchmaking, local réel.</p>');
+    'pas encore branché. Étape restante : créer le projet Supabase gratuit eMovie, appliquer le schéma, remplir config.js (URL + clé publishable).') +
+    ' eMovie : The Game · salons & matchmaking, local réel.</p>');
 })();

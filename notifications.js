@@ -177,7 +177,7 @@ const QIDUEL_NOTIFS = (() => {
         '</div></article>').join('') + '</div>'
         : '<p class="notif-vide">🌙 Rien pour l’instant. Tes invitations, badges et nouveautés arriveront ici, sans te harceler.</p>') +
       '<button class="fermer" type="button" id="notif-tout-lu">Tout marquer comme lu</button>' +
-      '<p class="salon-note">Centre réel sur cet appareil. La synchronisation entre appareils et le push arriveront avec le serveur QIDUEL ; aucun envoi n’est simulé.</p>' +
+      '<p class="salon-note">Centre réel sur cet appareil. La synchronisation entre appareils et le push arriveront avec le serveur eMovie ; aucun envoi n’est simulé.</p>' +
       '<button class="fermer" type="button" data-fermer-notifs>Fermer</button>';
     f.querySelectorAll('[data-notif-filtre]').forEach((b) => b.onclick = () => { filtreActif = b.dataset.notifFiltre; rendreCentre(); });
     f.querySelectorAll('[data-notif-lu]').forEach((b) => b.onclick = () => { marquerLu(etat, b.dataset.notifLu); sauver(); rendreCentre(); });
@@ -212,8 +212,8 @@ const QIDUEL_NOTIFS = (() => {
       '<div class="reglage"><div><b>Plage silencieuse</b><span>Optionnel, ex. 22:00 → 08:00.</span></div>' +
       '<span><input type="time" id="notif-plage-debut" value="' + esc(etat.prefs.plageDebut) + '"> ' +
       '<input type="time" id="notif-plage-fin" value="' + esc(etat.prefs.plageFin) + '"></span></div>' +
-      '<p class="salon-note">Push hors app : utile pour une invitation d’ami quand QIDUEL est fermé. ' +
-      'L’architecture Web Push est prête côté app ; l’envoi réel exige le serveur QIDUEL et ses clés, pas encore branchés. ' +
+      '<p class="salon-note">Push hors app : utile pour une invitation d’ami quand eMovie est fermé. ' +
+      'L’architecture Web Push est prête côté app ; l’envoi réel exige le serveur eMovie et ses clés, pas encore branchés. ' +
       'La permission ne sera demandée que si tu appuies ci-dessous.</p>' +
       '<button class="fermer" type="button" id="notif-push">Activer les notifications push</button>';
     zone.insertBefore(bloc, zone.querySelector('[data-fermer]'));
@@ -229,7 +229,7 @@ const QIDUEL_NOTIFS = (() => {
       const perm = await Notification.requestPermission();
       if (perm !== 'granted') { window.toast?.('Permission refusée, rien ne sera envoyé'); return; }
       etat.prefs.push = true; sauver();
-      window.toast?.('Permission accordée. Envoi push actif dès le branchement du serveur QIDUEL, rien de simulé.');
+      window.toast?.('Permission accordée. Envoi push actif dès le branchement du serveur eMovie, rien de simulé.');
     };
   }
   document.querySelector('[data-ouvrir="feuille-reglages"]')?.addEventListener('click', rendreReglages);

@@ -4,14 +4,14 @@
    compte et synchronisation attendent Supabase Auth/RLS, jamais de faux compte. */
 const QIDUEL_SOCIAL = (() => {
   const AVATARS = [
-    {id:'q-duel',icone:'⚔️',nom:'Q Duel',categorie:'QIDUEL',rarete:'commun',niveau:1},
+    {id:'q-duel',icone:'⚔️',nom:'eMovie Duel',categorie:'eMovie',rarete:'commun',niveau:1},
     {id:'ballon',icone:'⚽',nom:'Ballon',categorie:'Football',rarete:'commun',niveau:1},
     {id:'etoile',icone:'⭐',nom:'Étoile',categorie:'Anime',rarete:'commun',niveau:1},
     {id:'clap',icone:'🎬',nom:'Clap',categorie:'Cinéma',rarete:'commun',niveau:1},
     {id:'gardien',icone:'🧤',nom:'Gardien',categorie:'Football',rarete:'rare',niveau:2},
     {id:'ninja',icone:'🥷',nom:'Ninja',categorie:'Anime',rarete:'rare',niveau:2},
     {id:'oscar',icone:'🏆',nom:'Trophée',categorie:'Cinéma',rarete:'rare',niveau:2},
-    {id:'legende',icone:'👑',nom:'Légende',categorie:'QIDUEL',rarete:'epique',niveau:4},
+    {id:'legende',icone:'👑',nom:'Légende',categorie:'eMovie',rarete:'epique',niveau:4},
     {id:'dragon',icone:'🐉',nom:'Dragon',categorie:'Anime',rarete:'epique',niveau:4},
     {id:'buteur',icone:'🎯',nom:'Buteur',categorie:'Football',rarete:'legendaire',niveau:6},
   ];
@@ -90,7 +90,7 @@ const QIDUEL_SOCIAL = (() => {
   function feuille(){let f=$('#feuille-profil');if(f)return f;f=document.createElement('section');f.className='feuille feuille-large';f.id='feuille-profil';f.setAttribute('aria-labelledby','t-profil');document.body.appendChild(f);return f;}
   function ouvrirProfil(){const f=feuille();const p=etat.profil,st=stats(etat.historique),bd=badges(st),av=avatarDe(p),ban=BANNIERES.find(b=>b.id===p.banniere)||BANNIERES[0];
     const mins=Math.round(st.tempsMs/60000);
-    f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${esc(p.couleur)}">${av.icone}</div><div><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité QIDUEL, aucun compte obligatoire.')}</p></div></div>
+    f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${esc(p.couleur)}">${av.icone}</div><div><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité eMovie : The Game, aucun compte obligatoire.')}</p></div></div>
     <div class="profil-stats">${[['Parties',st.parties],['Victoires',st.victoires],['Défaites',st.defaites],['Égalités',st.egalites],['Taux victoire',st.tauxVictoire+' %'],['Temps',mins+' min'],['Meilleure série',st.meilleureSerie],['Meilleur score',st.meilleurScore]].map(x=>`<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>
     <button class="btn-partie" type="button" data-ouvrir-progression>⭐ Progression, missions & collection</button><h3>Badges</h3><div class="chips">${bd.length?bd.map(b=>`<span class="chip">${b.icone} ${esc(b.nom)}</span>`).join(''):'<span class="chip">Joue une partie pour débloquer ton premier badge</span>'}</div>
     <h3>Jeux préférés · progression</h3><p class="salon-note">${st.jeuxPreferes.length?st.jeuxPreferes.map(j=>esc(j.jeuId)+' ('+j.parties+')').join(' · '):'Aucune partie validée pour l’instant.'}<br>Univers : ${Object.entries(st.parUnivers).map(([u,n])=>esc(u)+' '+n).join(' · ')||'—'}</p>
@@ -111,7 +111,7 @@ const QIDUEL_SOCIAL = (() => {
     <form id="ami-form" class="joueur-ligne"><input id="ami-pseudo" maxlength="20" placeholder="Pseudo de l’ami"><input id="ami-id" maxlength="12" placeholder="ID public (optionnel)"><button>Demander</button></form>
     <label class="sr" for="ami-recherche">Rechercher un ami</label><input class="rech-input" id="ami-recherche" type="search" placeholder="Rechercher pseudo ou ID public">
     <div id="amis-liste"></div>
-    <h3>Compte</h3><p class="salon-note">Tu joues en invité, découverte complète sans compte. Email, mot de passe, récupération et Google passeront par Supabase Auth quand le projet QIDUEL sera branché ; aucun mot de passe n’est géré ici.</p>
+    <h3>Compte</h3><p class="salon-note">Tu joues en invité, découverte complète sans compte. Email, mot de passe, récupération et Google passeront par Supabase Auth quand le projet eMovie sera branché ; aucun mot de passe n’est géré ici.</p>
     <button class="fermer" type="button" data-fermer-profil>Fermer</button>`;
     if(window.ouvrirFeuille)window.ouvrirFeuille('feuille-profil');else{f.classList.add('ouvert');$('#fond')?.classList.add('ouvert');}
     f.querySelector('[data-ouvrir-progression]').onclick=()=>window.QIDUEL_PROG?.ouvrirProgression();

@@ -17,7 +17,7 @@ const QIDUEL_LOBBIES = (() => {
     DEJA_PRESENT: 'Tu es déjà dans ce salon.',
     PSEUDO_PRIS: 'Ce pseudo est déjà pris dans le salon.',
     PAS_PRET: 'Pas assez de joueurs prêts pour lancer.',
-    HORS_LIGNE: 'Online non branché : projet Supabase QIDUEL à créer (voir Réglages).',
+    HORS_LIGNE: 'Online non branché : projet Supabase eMovie à créer (voir Réglages).',
   };
   let compteur = 0;
   const uid = (p) => p + '-' + Date.now().toString(36) + '-' + (++compteur).toString(36) + Math.random().toString(36).slice(2, 8);

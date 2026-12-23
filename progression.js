@@ -6,7 +6,7 @@ const QIDUEL_PROG = (() => {
   const UNIVERS = { football:{nom:'Football',icone:'⚽'}, anime:{nom:'Anime & Manga',icone:'⭐'}, cinema:{nom:'Cinéma & Séries',icone:'🎬'} };
   const PLAFOND_JOUR = 400, PLAFOND_PARTIE = 120;
   /* Seuils croissants : niveau n à 100*(n-1)^2 XP, titres par palier. */
-  const TITRES_NIVEAU = [[1,'Recrue'],[2,'Duelliste'],[3,'Challenger'],[5,'Stratège'],[7,'Visionnaire'],[10,'Champion'],[14,'Maître du Quiz'],[18,'Légende QIDUEL'],[25,'Mythe vivant']];
+  const TITRES_NIVEAU = [[1,'Recrue'],[2,'Duelliste'],[3,'Challenger'],[5,'Stratège'],[7,'Visionnaire'],[10,'Champion'],[14,'Maître du Quiz'],[18,'Légende eMovie'],[25,'Mythe vivant']];
   const seuil = n => 100 * Math.pow(Math.max(1, n) - 1, 2);
   function niveau(xp){ let n = 1; while (seuil(n + 1) <= Math.max(0, xp || 0)) n++; return n; }
   function titreNiveau(n){ let t = TITRES_NIVEAU[0][1]; TITRES_NIVEAU.forEach(([p, nom]) => { if (n >= p) t = nom; }); return t; }

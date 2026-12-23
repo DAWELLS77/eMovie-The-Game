@@ -1,4 +1,6 @@
-# QIDUEL
+# eMovie : The Game
+
+Ex-QIDUEL, renommée par Dawells le 2026-12-23. Dépôt GitHub encore DAWELLS77/QIDUEL au moment du renommage.
 
 Mini-jeux multijoueurs football, anime et cinéma, entre amis. En ligne chacun son téléphone, ou en local sur un seul appareil.
 
