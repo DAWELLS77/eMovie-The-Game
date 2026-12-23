@@ -115,7 +115,7 @@ const QIDUEL_SOCIAL = (() => {
     f.querySelector('[data-fermer-profil]').onclick=()=>{f.classList.remove('ouvert');$('#fond')?.classList.remove('ouvert');};
     f.querySelector('#profil-form').onsubmit=e=>{e.preventDefault();p.pseudo=$('#pf-pseudo').value.trim().slice(0,20)||p.pseudo;p.presentation=$('#pf-presentation').value.trim();p.statut=$('#pf-statut').value;p.visibilite=$('#pf-visibilite').value;p.invitations=$('#pf-invitations').value;p.couleur=$('#pf-couleur').value;p.banniere=$('#pf-banniere').value;p.cadre=$('#pf-cadre').value;p.masquerStats=$('#pf-masquer').checked;p.presenceVisible=$('#pf-presence').checked;sauver();ouvrirProfil();window.toast?.('Profil enregistré sur cet appareil');};
     f.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>{p.avatar=b.dataset.avatar;sauver();ouvrirProfil();});
-    f.querySelector('#ami-form').onsubmit=e=>{e.preventDefault();const r=demanderAmi(etat,{pseudo:$('#ami-pseudo').value.trim(),idPublic:$('#ami-id').value.trim().toUpperCase()});sauver();rendreAmis();window.toast?.(r.ok?'Demande préparée, envoi online à brancher':r.raison);};
+    f.querySelector('#ami-form').onsubmit=e=>{e.preventDefault();const r=demanderAmi(etat,{pseudo:$('#ami-pseudo').value.trim(),idPublic:$('#ami-id').value.trim().toUpperCase()});sauver();rendreAmis();window.toast?.(r.ok?'Demande préparée, envoi online à brancher':r.raison);if(r.ok)window.QIDUEL_NOTIFS?.recevoir({type:'ami-demande',cle:'demande|'+r.demande.id,titre:'Demande d’ami préparée pour '+r.demande.autre.pseudo,texte:'Envoi entre appareils dès le branchement online.',acteur:r.demande.autre.pseudo,action:{kind:'repondre-ami',cible:r.demande.id}});};
     f.querySelector('#ami-recherche').oninput=e=>rendreAmis(e.target.value);
     rendreAmis();
   }
@@ -131,14 +131,21 @@ const QIDUEL_SOCIAL = (() => {
     zone.querySelectorAll('[data-debloquer]').forEach(b=>b.onclick=()=>{debloquer(etat,b.dataset.debloquer);sauver();rendreAmis();});
     zone.querySelectorAll('[data-signaler]').forEach(b=>b.onclick=()=>{signaler(etat,b.dataset.signaler,'Signalé depuis le profil');sauver();window.toast?.('Signalement enregistré, envoi online à brancher');});
     zone.querySelectorAll('[data-annuler]').forEach(b=>b.onclick=()=>{repondreDemande(etat,b.dataset.annuler,false);sauver();rendreAmis();});
-    zone.querySelectorAll('[data-accepter]').forEach(b=>b.onclick=()=>{repondreDemande(etat,b.dataset.accepter,true);sauver();rendreAmis();});
+    zone.querySelectorAll('[data-accepter]').forEach(b=>b.onclick=()=>{const d=etat.demandes.find(x=>x.id===b.dataset.accepter);repondreDemande(etat,b.dataset.accepter,true);sauver();rendreAmis();if(d)window.QIDUEL_NOTIFS?.recevoir({type:'ami-nouveau',cle:'ami|'+d.autre.pseudo,titre:d.autre.pseudo+' est ton nouvel ami',acteur:d.autre.pseudo,action:{kind:'ouvrir-profil'}});});
     zone.querySelectorAll('[data-refuser]').forEach(b=>b.onclick=()=>{repondreDemande(etat,b.dataset.refuser,false);sauver();rendreAmis();});
     zone.querySelectorAll('[data-demander]').forEach(b=>b.onclick=()=>{const r=demanderAmi(etat,{pseudo:b.dataset.demander});sauver();rendreAmis();window.toast?.(r.ok?'Demande préparée, envoi online à brancher':r.raison);});
     zone.querySelectorAll('[data-inviter-local]').forEach(b=>b.onclick=()=>{let noms=[];try{noms=JSON.parse(localStorage.getItem('qiduel-joueurs-locaux')||'[]');}catch{}
       if(!noms.some(n=>norm(n)===norm(b.dataset.inviterLocal))&&noms.length<12)noms.push(b.dataset.inviterLocal);
       localStorage.setItem('qiduel-joueurs-locaux',JSON.stringify(noms));window.toast?.(b.dataset.inviterLocal+' ajouté aux joueurs locaux');});
   }
-  api.enregistrerResultatLocal=r=>{const res=enregistrerResultat(etat,r);sauver();return res;};
+  api.enregistrerResultatLocal=r=>{const avant=stats(etat.historique),badgesAvant=new Set(badges(avant).map(b=>b.id));
+    const res=enregistrerResultat(etat,r);sauver();
+    if(res.enregistre&&window.QIDUEL_NOTIFS){const apres=stats(etat.historique),N=window.QIDUEL_NOTIFS;
+      if(apres.niveau>avant.niveau)N.recevoir({type:'niveau',cle:'niveau|'+apres.niveau,titre:'Niveau '+apres.niveau+' atteint !',texte:apres.xp+' XP au total.',action:{kind:'ouvrir-profil'}});
+      badges(apres).filter(b=>!badgesAvant.has(b.id)).forEach(b=>N.recevoir({type:'badge',cle:'badge|'+b.id,titre:'Badge débloqué : '+b.nom,texte:b.icone+' Continue comme ça.',action:{kind:'voir-badge',cible:b.id}}));
+      if(res.entree.score>avant.meilleurScore&&avant.parties>0)N.recevoir({type:'record',cle:'record|'+res.entree.id,titre:'Nouveau record : '+res.entree.score+' pts',jeuId:res.entree.jeuId,jeuNom:res.entree.jeuNom,action:{kind:'ouvrir-profil'}});
+      if(apres.serieActuelle>=3&&apres.serieActuelle>avant.serieActuelle)N.recevoir({type:'serie',cle:'serie|'+res.entree.id,titre:'Série de '+apres.serieActuelle+' victoires !',action:{kind:'ouvrir-profil'}});}
+    return res;};
   api.ouvrirProfil=ouvrirProfil;api.etat=()=>etat;
   document.addEventListener('DOMContentLoaded',rendreAvatarHeader);rendreAvatarHeader();
   return api;

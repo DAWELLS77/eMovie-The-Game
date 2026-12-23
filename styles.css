@@ -265,3 +265,23 @@
 .ami-ligne>span:first-child{flex:1;min-width:140px}.ami-ligne button{min-height:44px;border-radius:999px;border:1px solid var(--bord);background:none;color:var(--cyan);font-weight:800;padding:0 12px;margin:2px}
 @media(min-width:760px){.avatar-galerie{grid-template-columns:repeat(5,1fr)}.profil-stats{grid-template-columns:repeat(8,1fr)}}
 @media(max-width:480px){.profil-stats{grid-template-columns:repeat(2,1fr)}.profil-banniere{align-items:flex-start}}
+
+/* Notifications PROMPT 008 */
+.icon-btn{position:relative}
+.notif-compteur{position:absolute;top:-4px;right:-4px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:var(--corail,#FF5A5F);color:#160B2E;font-size:11px;font-weight:900;display:grid;place-items:center;animation:notif-pop .25s ease both}
+@keyframes notif-pop{from{transform:scale(.4)}to{transform:scale(1)}}
+.chip-actif{background:var(--violet,#7C3AED)!important;color:#FFF7ED!important;border-color:transparent!important}
+.notif-liste{display:grid;gap:10px;margin:6px 0 16px}
+.notif-item{display:flex;gap:12px;background:rgba(255,247,237,.05);border:1px solid var(--bord);border-radius:18px;padding:13px;animation:monte .22s ease both}
+.notif-item.non-lu{border-color:#22D3EE;background:rgba(34,211,238,.09)}
+.notif-item.prio-importante{border-left:4px solid #FF5A5F}
+.notif-icone{font-size:24px;line-height:1.2}
+.notif-corps{flex:1;min-width:0}
+.notif-corps p{margin:3px 0 5px!important;font-size:14px}
+.notif-corps small{color:var(--lavande)}
+.notif-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
+.notif-actions button{min-height:40px;border-radius:999px;border:1px solid var(--bord);background:transparent;color:var(--ivoire,#FFF7ED);font-weight:800;padding:0 14px;cursor:pointer}
+.notif-actions button:first-child{background:var(--violet,#7C3AED);border-color:transparent}
+.notif-vide{text-align:center;padding:26px 8px}
+body.anim-reduites .notif-item,body.anim-reduites .notif-compteur{animation:none}
+@media (prefers-reduced-motion:reduce){.notif-item,.notif-compteur{animation:none}}

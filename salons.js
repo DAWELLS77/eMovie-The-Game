@@ -274,6 +274,7 @@
     s.presents().forEach((j) => s.setPret(j.id, true));
     try {
       const lancement = s.lancer(s.hote().id);
+      window.QIDUEL_NOTIFS?.recevoir({type:'partie-commence',cle:'local-start|'+lancement.jeuId+'|'+Date.now(),titre:'La partie locale commence',jeuId:lancement.jeuId,action:{kind:'ouvrir-local'}});
       fermerFeuille();
       if (window.QIDUEL_LANCER) window.QIDUEL_LANCER(lancement.jeuId);
     } catch (err) { toast(err.message + ' Ajoute des joueurs ci-dessus.'); }

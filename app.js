@@ -102,6 +102,7 @@ $('#form-joueur').addEventListener('submit', (e) => {
   if (joueurs.length >= 12) { toast('Maximum 12 joueurs en local'); return; }
   if (joueurs.some((j) => j.toLowerCase() === nom.toLowerCase())) { toast('Ce pseudo est déjà pris'); return; }
   joueurs.push(nom);
+  window.QIDUEL_NOTIFS?.recevoir({type:'salon-joueur-entre',cle:'local-entre|'+nom.toLowerCase()+'|'+joueurs.length,titre:nom+' rejoint le salon local',acteur:nom,action:{kind:'ouvrir-local'}});
   champ.value = '';
   sauverJoueurs();
 });
