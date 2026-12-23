@@ -18,7 +18,15 @@
    fabriqué. Online : 56 fiches locales M01–M13/M16–M19 prouvées par
    tests-moteurs-online.mjs (245 assertions API réelles, banque 1 902) ;
    M14/M15 exclus online (droits images/sons),
-   M20 sans salon moteurs (imposteur séparé), masqué sinon. Aucun débat
+   M20 sans salon moteurs (imposteur séparé), masqué sinon.
+   Anime/cinéma (v25) : 12 variantes A + 15 variantes C démasquées en
+   LOCAL seulement, au seuil de 20 questions vérifiées (454 questions
+   anime Kitsu, FAIR_USE_REVIEW/internal/commercial:false ; 360 questions
+   cinéma Wikidata CC0, images Commons libres vérifiées). Packs
+   data-anime.js / data-cinema.js chargés à la demande à l'ouverture
+   d'une fiche A/C, jamais au démarrage ni dans le précache. Online A/C
+   masqué : la banque SQL architecture-data n'est pas appliquée.
+   Aucun débat
    ni vote d'opinion : toucher,
    nombre, ou nom en autocomplétion avec tolérance aux fautes ; M19 score
    sur des valeurs de jeu étiquetées « force », jamais un vote.
@@ -103,6 +111,39 @@
     A: ['Personnages', 'Œuvres', 'Pouvoirs', 'Organisations', 'Arcs'],
     C: ['Films', 'Personnages', 'Acteurs', 'Réalisateurs', 'Séries'],
   };
+  /* Registre léger anime/cinéma : comptes vérifiés le 2026-12-23, sans
+     charger les packs. Démasquage local seulement si >= 20 questions.
+     Le pack (questions + images + crédits) arrive à la demande. */
+  var SEUIL_QUESTIONS = 20;
+  var DATA_AC = {
+    A001: 40, A002: 40, A006: 40, A009: 25, A010: 30, A012: 36, A015: 74,
+    A016: 31, A017: 38, A021: 39, A023: 40, A046: 21,
+    C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24,
+    C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24,
+    C015: 24
+  };
+  var RAISONS_AC = {
+    A003: 'Masquée : aucune source structurée n’expose un rôle de méchant (main/supporting seulement).',
+    A004: 'Masquée : aucune entité lieu structurée dans les sources anime vérifiées.',
+    A005: 'Masquée : aucune entité pouvoir structurée dans les sources anime vérifiées.',
+    A007: 'Masquée : aucune entité clan/équipage structurée dans les sources anime vérifiées.',
+    A008: 'Masquée : aucune entité technique structurée dans les sources anime vérifiées.',
+    A011: 'Masquée : dépend des pouvoirs, aucune donnée structurée vérifiée.',
+    A013: 'Masquée : aucune donnée combats structurée vérifiée.',
+    A014: 'Masquée : aucune donnée arcs structurée vérifiée.',
+    A026: 'Masquée : 18 questions vérifiées seulement, sous le seuil de 20.',
+    A029: 'Masquée : 6 questions vérifiées seulement, sous le seuil de 20.',
+    A049: 'Masquée : 6 questions vérifiées seulement, sous le seuil de 20.'
+  };
+  function provenanceAC(code) {
+    return code[0] === 'A'
+      ? 'Source : Kitsu API, vérifié le 2026-12-23 · licence FAIR_USE_REVIEW, ' +
+        'usage interne non commercial (commercial: false), revue droits requise ' +
+        'avant monétisation, retrait sur demande.'
+      : 'Source : Wikidata (CC0), vérifié le 2026-12-23 · images Wikimedia ' +
+        'Commons libres vérifiées une par une, attribution dans la fiche. ' +
+        'TMDB non utilisé (aucune clé).';
+  }
   /* Variantes football de l'étape 1 : noms précis et source de données. */
   var VARIANTES_FOOT = {
     F001: ['Joueur mystère', 'Indices progressifs sur un joueur actuel de la bibliothèque : nationalité, poste, championnat, âge et numéro, puis club.'],
@@ -393,6 +434,14 @@
   /* Suffisance réelle des données par variante jouable.
      Seuil : au moins 12 entités complètes (10 manches sans répétition). */
   function verifierDonnees(code) {
+    if (code && (code[0] === 'A' || code[0] === 'C')) {
+      var nq = DATA_AC[code] || 0;
+      if (nq >= SEUIL_QUESTIONS)
+        return { ok: true, pool: nq, raison: nq + ' questions vérifiées (seuil ' +
+          SEUIL_QUESTIONS + '), jouable en local. ' + provenanceAC(code) };
+      return { ok: false, pool: nq, raison: RAISONS_AC[code] ||
+        'Masquée : pas encore ' + SEUIL_QUESTIONS + ' questions vérifiées pour cette variante.' };
+    }
     if (!F) return { ok: false, pool: 0, raison: 'Bibliothèque football non chargée.' };
     var def = DEFINITIONS_F[code];
     if (def && def[1]) return { ok: false, pool: 0, raison: def[1] };
@@ -473,10 +522,13 @@
               raisonOnline = 'Online masqué : la variante est masquée en local (' + raison + ')';
             }
           } else {
-            raison = 'Aucune base ' + (lettre === 'A' ? 'anime/manga' : 'cinéma/séries') +
-              ' vérifiée pour l’instant : variante masquée, aucun contenu fabriqué.';
-            raisonOnline = 'Online masqué : aucune base ' +
-              (lettre === 'A' ? 'anime/manga' : 'cinéma/séries') + ' vérifiée.';
+            var verifAC = verifierDonnees(code);
+            if (verifAC.ok) { statut = 'local'; raison = verifAC.raison; }
+            else raison = verifAC.raison;
+            raisonOnline = statut === 'local'
+              ? 'En ligne pas encore : la banque serveur anime/cinéma n’est pas ' +
+                'appliquée, aucun salon inventé. Local seulement pour l’instant.'
+              : 'En ligne masqué : variante masquée en local.';
           }
           fiches.push({
             code: code, nom: nom, univers: UNIVERS[lettre].cle, universNom: UNIVERS[lettre].nom,
@@ -538,6 +590,11 @@
       if (f.statut === 'local' && !verifierDonnees(f.code).ok) erreurs.push('jouable sans données ' + f.code);
       if (['online', 'branchement', 'masquee'].indexOf(f.statutOnline) < 0)
         erreurs.push('statutOnline inconnu ' + f.code);
+      if (f.statutOnline === 'online' && f.code[0] !== 'F')
+        erreurs.push('online A/C annoncé sans banque SQL appliquée ' + f.code);
+      if (f.statut === 'local' && f.code[0] !== 'F' &&
+          (DATA_AC[f.code] || 0) < SEUIL_QUESTIONS)
+        erreurs.push('local A/C sous le seuil de questions ' + f.code);
       if (f.statutOnline === 'online' && (f.statut !== 'local' ||
           ['M14', 'M15', 'M20'].indexOf(f.moteur) >= 0))
         erreurs.push('online annoncé hors fiches locales prouvées ' + f.code);
@@ -548,7 +605,7 @@
         erreurs.push('branchement sur moteur exclu ou déjà prouvé ' + f.code);
       if (['M14', 'M15', 'M20'].indexOf(f.moteur) >= 0 && f.statutOnline !== 'masquee')
         erreurs.push('moteur exclu online annoncé ' + f.code);
-      if (f.statut === 'local' && f.statutOnline === 'masquee' &&
+      if (f.statut === 'local' && f.statutOnline === 'masquee' && f.code[0] === 'F' &&
           ['M14', 'M20'].indexOf(f.moteur) < 0)
         erreurs.push('local jouable sans statut online honnête ' + f.code);
       if (!f.raisonOnline) erreurs.push('raisonOnline manquante ' + f.code);
@@ -566,6 +623,20 @@
 
   /* ---------- nom en autocomplétion, tolérance aux fautes ---------- */
   function nomsPool(code) {
+    if (code && (code[0] === 'A' || code[0] === 'C')) {
+      var pack = packAC(code[0]);
+      if (!pack || !pack.questions[code]) return [];
+      var noms = {};
+      Object.keys(pack.questions).forEach(function (c) {
+        pack.questions[c].forEach(function (q) {
+          (q.valides || []).forEach(function (v) { noms[v] = 1; });
+          if (typeof q.reponse === 'string' && ['vrai', 'faux'].indexOf(q.reponse) < 0)
+            noms[q.reponse] = 1;
+          if (Array.isArray(q.reponse)) q.reponse.forEach(function (v) { noms[v] = 1; });
+        });
+      });
+      return Object.keys(noms);
+    }
     if (!F) return [];
     var joueurs = poolJoueursTous().map(function (e) { return e.nom; });
     var clubs = poolClubs('expert').map(function (e) { return e.nom; });
@@ -678,6 +749,77 @@
   function initiales(nom) {
     return nom.split(/\s+/).map(function (m) { return m[0].toUpperCase() + '.'; }).join(' ');
   }
+  /* ---------- packs anime/cinéma, chargés à la demande ---------- */
+  function packAC(lettre) {
+    var nom = lettre === 'A' ? 'EMOVIE_DATA_ANIME' : 'EMOVIE_DATA_CINEMA';
+    if (global[nom]) return global[nom];
+    if (typeof require !== 'undefined') {
+      try { return require(lettre === 'A' ? './data-anime.js' : './data-cinema.js'); }
+      catch (e) { return null; }
+    }
+    return null;
+  }
+  function sourceAC(code, q) {
+    if (code[0] === 'A') {
+      var src = q.source || {};
+      return { nom: (src.source || 'Kitsu API') + ' · ' + (src.licence || 'FAIR_USE_REVIEW') +
+          ' · interne non commercial',
+        date: src.verifieLe || '2026-12-23', url: src.sourceUrl || null,
+        licence: src.licence || 'FAIR_USE_REVIEW' };
+    }
+    return { nom: q.provenance || 'Wikidata (CC0)', date: q.verifie_le || '2026-12-23',
+      url: (q.sources && q.sources[0]) || null, licence: 'CC0 (données)' };
+  }
+  function imageAC(code, q) {
+    var pack = packAC(code[0]);
+    if (!pack || !q.image || !pack.images[q.image]) return null;
+    var credit = pack.credits[q.image] || {};
+    return { chemin: q.image, src: pack.images[q.image], nom: credit.nom || '',
+      licence: credit.licence || '', auteur: credit.auteur || '',
+      credit: credit.credit || '', page: credit.pageCommons || credit.sourceUrl || '',
+      attributionRequise: !!credit.attributionRequise };
+  }
+  function genererAC(code, rng) {
+    var pack = packAC(code[0]);
+    if (!pack || !pack.questions[code] || pack.questions[code].length < SEUIL_QUESTIONS)
+      return null;
+    var brut = choix(pack.questions[code], rng);
+    if (!brut) return null;
+    var fiche = PAR_CODE[code];
+    var q = { entiteId: brut.entiteId || brut.id || (code + '-' + brut.question),
+      question: brut.question, source: sourceAC(code, brut),
+      explication: brut.explication || null, imageAC: imageAC(code, brut) };
+    if (fiche.moteur === 'M01') {
+      q.indices = (brut.indices || []).slice();
+      q.reponse = brut.reponse;
+      q.valides = (brut.valides || [brut.reponse]).slice();
+      if (!q.explication) q.explication = 'C’était : ' + brut.reponse + '.';
+    } else if (fiche.moteur === 'M02' || fiche.moteur === 'M04') {
+      q.format = 'choix';
+      q.choix = melanger((brut.choix || []).slice(), rng);
+      q.reponse = brut.reponse;
+      if (!q.explication) q.explication = 'Bonne réponse : ' + brut.reponse + '.';
+    } else if (fiche.moteur === 'M03') {
+      q.reponse = brut.reponse;
+      if (!q.explication)
+        q.explication = 'C’était ' + brut.reponse + ' : ' + brut.question;
+    } else if (fiche.moteur === 'M05') {
+      q.format = 'nombre';
+      q.valeur = brut.valeur != null ? brut.valeur : brut.reponse;
+      q.reponse = q.valeur;
+      q.unite = brut.unite || '';
+      if (!q.explication) q.explication = 'Valeur vérifiée : ' + q.valeur + ' ' + q.unite + '.';
+    } else if (fiche.moteur === 'M10') {
+      q.format = 'liste';
+      q.valides = (Array.isArray(brut.reponse) ? brut.reponse : []).slice();
+      q.cible = q.valides.length;
+      q.erreursMax = 3;
+      q.reponse = q.valides.join(', ');
+      q.question = brut.question + ' Cite-les un par un, trois erreurs maximum.';
+      if (!q.explication) q.explication = 'Liste vérifiée : ' + q.reponse + '.';
+    } else return null;
+    return q;
+  }
   function genererManche(code, niveau, rng, eviter) {
     eviter = eviter || {};
     for (var essai = 0; essai < 60; essai++) {
@@ -688,6 +830,7 @@
     return null;
   }
   function genererUne(code, niveau, rng) {
+    if (code[0] === 'A' || code[0] === 'C') return genererAC(code, rng);
     var j, c, e, s, l, vrai, affiche, autre;
     switch (code) {
       case 'F001':
@@ -1476,6 +1619,9 @@
     var fiche = PAR_CODE[config.code];
     if (!fiche) throw new Error('Code inconnu : ' + config.code);
     if (fiche.statut !== 'local') throw new Error(fiche.code + ' masquée : ' + fiche.raison);
+    if (fiche.code[0] !== 'F' && !packAC(fiche.code[0]))
+      throw new Error('Les questions ' + fiche.universNom + ' ne sont pas encore ' +
+        'chargées sur cet appareil. Reviens à la fiche du jeu pour les charger.');
     var manches = [3, 5, 10].indexOf(config.manches) >= 0 ? config.manches : 5;
     var niveau = ['facile', 'normal', 'expert'].indexOf(config.niveau) >= 0 ? config.niveau : 'normal';
     var mode = MODES.indexOf(config.mode) >= 0 ? config.mode : 'tour';
@@ -1697,8 +1843,12 @@
       var bonus = bonusRapidite(opts.tempsRestantMs, chronoSec);
       var rapide = bonus ? '100 + ' + bonus + ' de rapidité' : '100 pts';
       if (fiche.moteur === 'M01') {
+        var poolM01 = nomsPool(fiche.code);
         var okM01 = valeur != null && String(valeur).trim() !== '' &&
-          correspondNom(valeur, q.reponse, nomsPool(fiche.code));
+          (q.valides || [q.reponse]).some(function (v) {
+            return String(valeur).trim() === String(v).trim() ||
+              correspondNom(valeur, v, poolM01.length ? poolM01 : (q.valides || []));
+          });
         return { correct: okM01, points: okM01 ? pointsM01(etat.indicesReveles) : 0,
           detail: okM01 ? pointsM01(etat.indicesReveles) + ' pts (' + etat.indicesReveles + ' indice(s))' : '0 pt',
           explication: q.explication || ('C’était : ' + q.reponse + '.') };
@@ -1804,7 +1954,8 @@
           var proposes = Array.isArray(valeur) ? valeur : [];
           var trouves = {}, nbTrouves = 0;
           proposes.forEach(function (v) {
-            var c = nomValide(v, q.valides, nomsPool(fiche.code));
+            var poolListe = nomsPool(fiche.code);
+            var c = nomValide(v, q.valides, poolListe.length ? poolListe : q.valides);
             if (c && !trouves[norm(c)]) { trouves[norm(c)] = 1; nbTrouves++; }
           });
           return { correct: nbTrouves >= Math.ceil(q.cible / 2),
@@ -2023,6 +2174,7 @@
           star: q.star || null, miseMax: q.miseMax || null,
           image: q.image ? { categorie: q.image.categorie,
             ressourceId: q.image.ressourceId, etape: etat.indicesReveles } : null,
+          imageRevelation: q.imageAC || null,
           secret: format === 'roles' ? secretPour(q, t.manche, p) : null,
           voteOptions: format === 'roles'
             ? (fiche.code === 'F100' ? q.choixMots.slice()
@@ -2124,6 +2276,7 @@
         if (etat.tourIdx >= tours.length) etat.fini = true;
         return { ok: true, correct: correct, points: points, detail: detail, reponse: q.reponse,
           explication: entree.explication, source: entree.source, fini: etat.fini,
+          imageRevelation: q.imageAC || null,
           prochain: tourActuel() ? participant(tourActuel().participantId) : null };
       },
       classement: function () {
@@ -2141,7 +2294,7 @@
       resultat: function () {
         var cl = api.classement();
         var egalite = cl.length > 1 && cl[0].score === cl[1].score;
-        return { code: fiche.code, jeuNom: fiche.code + ' · ' + fiche.nom, univers: 'football',
+        return { code: fiche.code, jeuNom: fiche.code + ' · ' + fiche.nom, univers: fiche.univers,
           mode: mode, niveau: niveau, manches: manches, egalite: egalite,
           vainqueur: egalite ? null : cl[0], classement: cl,
           dureeMs: Date.now() - etat.debut, historique: etat.historique.slice() };
@@ -2210,6 +2363,8 @@
       return ' <span class="c300-badge c300-masque">ONLINE EXCLU · DROITS IMAGES</span>';
     if (f.statut === 'local' && f.moteur === 'M20')
       return ' <span class="c300-badge c300-masque">PAS DE SALON MOTEURS · IMPOSTEUR SÉPARÉ</span>';
+    if (f.statut === 'local' && f.code[0] !== 'F')
+      return ' <span class="c300-badge c300-masque">LOCAL SEULEMENT POUR L’INSTANT</span>';
     return '';
   }
   var LIBELLES_INTERACTION = { nom: 'nom en autocomplétion', toucher: 'au toucher',
@@ -2233,20 +2388,22 @@
         : '<button class="btn" type="button" disabled title="' + esc(f.raison) + '">Masquée</button>') +
       '</article>';
   }
-  function ouvrirCatalogue() {
+  function ouvrirCatalogue(filtresInit) {
     if (typeof arreterOnline === 'function') arreterOnline();
+    if (filtresInit) {
+      ui.filtres = { q: filtresInit.q || '', univers: filtresInit.univers || '',
+        moteur: filtresInit.moteur || '', statut: filtresInit.statut || '' };
+      ui.affiches = 30;
+    }
     var jouables = FICHES.filter(function (f) { return f.statut === 'local'; }).length;
     var enLigne = FICHES.filter(function (f) { return f.statutOnline === 'online'; }).length;
     var masquees = FICHES.filter(function (f) { return f.statut === 'masquee'; }).length;
     var f = montrer(
-      '<h2>🎮 Catalogue 300 jeux</h2>' +
-      '<p>3 univers × 20 moteurs (M01–M20) × 5 variantes. <b>' + jouables +
-      ' fiches football jouables en local</b> (M01–M20 selon les données vérifiées), dont <b>' +
-      enLigne + ' jouables en ligne</b> (M01–M13/M16–M19, salon par code prouvé, serveur autorité). ' +
-      'M14/M15 sont exclus online (droits images/sons) et M20 n’a pas de salon moteurs ' +
-      '(imposteur séparé). Les ' + masquees +
-      ' autres sont masquées avec la raison précise affichée : aucun contenu fabriqué, ' +
-      'aucune base anime/cinéma vérifiée pour l’instant, aucun son sans droits.</p>' +
+      '<h2>🎮 Tous les jeux</h2>' +
+      '<p><b>' + jouables + ' jeux jouables en local</b> (football, anime, cinéma), dont <b>' +
+      enLigne + ' aussi en ligne</b> avec un code de salon. Les ' + masquees +
+      ' autres arrivent quand leurs questions seront vérifiées : la raison est ' +
+      'écrite sur chaque fiche, rien n’est inventé.</p>' +
       '<label class="sr" for="c300-rech">Rechercher par code ou par nom</label>' +
       '<input class="rech-input" id="c300-rech" type="search" autocomplete="off" placeholder="Code ou nom : F001, F011, stade, swipe…">' +
       '<div class="filtres">' +
@@ -2271,7 +2428,7 @@
       var res = rechercher(ui.filtres.q, ui.filtres);
       var compte = f.querySelector('#c300-compte');
       compte.textContent = res.length + ' fiche(s)' +
-        (ui.filtres.statut === 'online' ? ' — M01–M13/M16–M19, online prouvé par salon à code.' : '') +
+        (ui.filtres.statut === 'online' ? ' — jouables en ligne avec un code de salon.' : '') +
         (res.length > ui.affiches ? ' · ' + ui.affiches + ' affichées' : '');
       f.querySelector('#c300-liste').innerHTML = res.length
         ? res.slice(0, ui.affiches).map(carteFiche).join('')
@@ -2349,6 +2506,54 @@
       } catch (e) {}
     });
   }
+  /* Pack A/C à la demande : un seul script, mis en cache runtime par le
+     service worker après le premier chargement. Échec = repli honnête,
+     la fiche reste lisible et le bouton réessaie. */
+  var dataACChargement = {};
+  function chargerDataAC(code, suite) {
+    var lettre = code[0];
+    if (lettre === 'F' || packAC(lettre)) { suite(true); return; }
+    if (typeof document === 'undefined') { suite(false); return; }
+    if (dataACChargement[lettre]) { dataACChargement[lettre].push(suite); return; }
+    dataACChargement[lettre] = [suite];
+    var finir = function (ok) {
+      var callbacks = dataACChargement[lettre]; dataACChargement[lettre] = null;
+      callbacks.forEach(function (cb) { cb(ok); });
+    };
+    var script = document.createElement('script');
+    script.src = lettre === 'A' ? 'data-anime.js' : 'data-cinema.js';
+    script.onload = function () { finir(!!packAC(lettre)); };
+    script.onerror = function () { finir(false); };
+    document.body.appendChild(script);
+  }
+  function htmlProvenanceAC(fiche) {
+    if (fiche.code[0] === 'F') return '';
+    return '<div class="c300-provenance"><b>D’où viennent les questions ?</b><p>' +
+      esc(provenanceAC(fiche.code)) + '</p>' +
+      '<div id="c300-image-fiche"><p class="c300-meta">Image d’illustration : chargement…</p></div></div>';
+  }
+  function peindreImageFiche(fiche) {
+    var zone = document.querySelector('#c300-image-fiche');
+    if (!zone || fiche.code[0] === 'F') return;
+    chargerDataAC(fiche.code, function (ok) {
+      var pack = ok ? packAC(fiche.code[0]) : null;
+      var chemins = pack ? Object.keys(pack.images) : [];
+      if (!pack || !chemins.length) {
+        zone.innerHTML = '<p class="c300-meta">Image non chargée sur cet appareil : ' +
+          'le jeu reste jouable, les questions se chargeront au lancement.</p>';
+        return;
+      }
+      /* Illustration stable par fiche, jamais la réponse d’une manche. */
+      var chemin = chemins[(fiche.code.charCodeAt(1) * 7 + fiche.code.charCodeAt(2)) % chemins.length];
+      var credit = pack.credits[chemin] || {};
+      zone.innerHTML = '<img class="c300-image" src="' + pack.images[chemin] +
+        '" alt="Illustration ' + esc(credit.nom || fiche.universNom) + '">' +
+        '<p class="foot-source">Image : ' + esc(credit.nom || '') +
+        (credit.auteur ? ' · ' + esc(credit.auteur) : '') +
+        ' · ' + esc(credit.licence || '') +
+        (credit.attributionRequise ? ' · attribution requise' : '') + '</p>';
+    });
+  }
   function ouvrirFiche(code) {
     var fiche = PAR_CODE[code];
     if (!fiche) return;
@@ -2359,6 +2564,7 @@
       '<h2>' + esc(fiche.icone) + ' ' + esc(fiche.nom) + '</h2>' +
       '<p>' + esc(fiche.description) + '</p>' +
       '<p class="c300-raison">' + esc(fiche.raison) + ' ' + esc(fiche.raisonOnline) + '</p>' +
+      htmlProvenanceAC(fiche) +
       '<p><b>Points :</b> ' + esc(fiche.points) + '</p>' +
       (fiche.moteur === 'M20'
         ? '<p class="c300-raison">3 joueurs minimum : chacun reçoit son rôle secret en se passant le téléphone, puis tout le monde vote. Le mode local ci-dessous est ignoré pour ce moteur.</p>'
@@ -2388,8 +2594,9 @@
         : '') +
       '<button class="suggestion" type="button" id="c300-retour">Retour au catalogue</button> ' +
       '<button class="fermer" type="button" id="c300-fermer">Fermer</button>');
-    f.querySelector('#c300-retour').onclick = ouvrirCatalogue;
+    f.querySelector('#c300-retour').onclick = function () { ouvrirCatalogue(); };
     f.querySelector('#c300-fermer').onclick = fermer;
+    peindreImageFiche(fiche);
     var boutonOnline = f.querySelector('#c300-online');
     if (boutonOnline) boutonOnline.onclick = function () { ouvrirOnline(fiche.code); };
     f.querySelector('#c300-form-joueur').addEventListener('submit', function (e) {
@@ -2417,6 +2624,15 @@
       }
       ecranTour(true);
       };
+      if (fiche.code[0] !== 'F') {
+        f.querySelector('#c300-erreur').textContent = 'Chargement des questions…';
+        chargerDataAC(fiche.code, function (ok) {
+          f.querySelector('#c300-erreur').textContent = ok ? '' :
+            'Questions non chargées : vérifie ta connexion puis réessaie.';
+          if (ok) demarrer();
+        });
+        return;
+      }
       if (fiche.moteur === 'M14') {
         f.querySelector('#c300-erreur').textContent = 'Chargement de l’image existante…';
         chargerVisuels(function () {
@@ -2835,6 +3051,14 @@
         : res.points > 0 ? '🟡 Partiellement juste, +' + res.points + ' pts'
         : '❌ Raté, 0 pt') + '</h2>' +
       '<p>' + esc(res.explication) + '</p>' +
+      (res.imageRevelation
+        ? '<img class="c300-image" src="' + res.imageRevelation.src + '" alt="' +
+          esc(res.imageRevelation.nom || 'Image de la réponse') + '">' +
+          '<p class="foot-source">Image : ' + esc(res.imageRevelation.nom) +
+          (res.imageRevelation.auteur ? ' · ' + esc(res.imageRevelation.auteur) : '') +
+          ' · ' + esc(res.imageRevelation.licence) +
+          (res.imageRevelation.attributionRequise ? ' · attribution requise' : '') + '</p>'
+        : '') +
       '<p class="c300-meta">Points : ' + esc(res.detail) + '</p>' +
       (res.source ? '<p class="foot-source">Source : ' + esc(res.source.nom) +
         (res.source.date ? ' · ' + esc(res.source.date) : '') + '</p>' : '') +
@@ -2861,7 +3085,7 @@
         var pseudo = S.etat().profil && S.etat().profil.pseudo;
         if (pseudo && resultat.classement.some(function (c) { return c.pseudo === pseudo; })) {
           var r = { id: 'c300-' + resultat.code + '-' + Date.now(), jeuId: resultat.code,
-            jeuNom: resultat.jeuNom, univers: 'football', dureeMs: resultat.dureeMs,
+            jeuNom: resultat.jeuNom, univers: resultat.univers, dureeMs: resultat.dureeMs,
             egalite: resultat.egalite, classement: resultat.classement };
           S.enregistrerResultatLocal(r);
           if (global.QIDUEL_COMP && global.QIDUEL_COMP.enregistrerResultatLocal)
@@ -3647,6 +3871,8 @@
     brouillonVide: brouillonVide, construireReponseOnline: construireReponseOnline,
     htmlQuestionOnline: htmlQuestionOnline, reglagesDefaut: reglagesDefaut,
     chronoOptions: chronoOptions,
+    DATA_AC: DATA_AC, SEUIL_QUESTIONS: SEUIL_QUESTIONS, provenanceAC: provenanceAC,
+    packAC: packAC, chargerDataAC: chargerDataAC,
     ouvrir: ouvrirCatalogue, ouvrirFiche: ouvrirFiche, ouvrirOnline: ouvrirOnline, fermer: fermer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_CATALOGUE300 = api;

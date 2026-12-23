@@ -115,7 +115,8 @@ $$('nav.bas a[data-section]').forEach((a) => a.addEventListener('click', (e) => 
   if (a.dataset.section === 'univers') { document.getElementById('t-univers').scrollIntoView({ behavior: 'smooth' }); return; }
   if (a.dataset.section === 'Classements') { if (window.QIDUEL_COMP) QIDUEL_COMP.ouvrirCompetitif(); return; }
   if (a.dataset.section === 'Profil') { if (window.QIDUEL_SOCIAL) QIDUEL_SOCIAL.ouvrirProfil(); return; }
-  toast(a.dataset.section + ' : arrive dans une prochaine étape');
+  if (a.dataset.section === 'Plus') { ouvrirFeuille('feuille-plus'); return; }
+  toast(a.dataset.section);
 }));
 
 window.ouvrirFeuille = ouvrirFeuille; window.toast = toast;
@@ -144,10 +145,42 @@ function carteJeu(j) {
 const TITRES_SECTIONS = { populaires:'🔥 Jeux populaires', recents:'✨ Récemment ajoutés', recommandes:'💡 Recommandés pour débuter', rapides:'⚡ Jeux rapides', competitifs:'🥊 Jeux compétitifs', equipe:'👥 Jeux en équipe', decouvrir:'🧭 À découvrir' };
 function rendreExploration() {
   const sec = CAT.sections();
-  $('#note-catalogue').textContent = CAT.JEUX.length + ' jeux au catalogue · les 43 mini-jeux football et 4 jeux historiques sont jouables en local, les autres statuts le disent honnêtement.';
+  $('#note-catalogue').textContent = 'Les anciens jeux restent ici. Chaque fiche indique le jeu proche dans le catalogue principal.';
   $('#exploration').innerHTML = Object.keys(TITRES_SECTIONS).map((k) =>
     '<h3 class="expl-titre">' + TITRES_SECTIONS[k] + '</h3><div class="jeux">' + sec[k].slice(0, 3).map(carteJeu).join('') + '</div>').join('');
 }
+/* Anciens jeux : variante proche du catalogue principal, sans doublon
+   sur l'accueil. « Proche » = même famille de jeu, pas une copie. */
+const VARIANTES_PROCHES = {
+  'meilleur-trio':'F091','meilleur-five':'F091','joueur-mystere-foot':'F001',
+  'quiz-foot-express':'F006','carriere-ou-bluff':'F036','mercato-fou':'F092',
+  'stats-duel':'F019','club-ou-pays':'F002','parcours-legende':'F031',
+  'compo-parfaite':'F091',
+  'qui-suis-je-anime':'A001','limposteur-anime':'A096','pouvoir-ou-bluff':'A005',
+  'combat-imaginaire':'A093','top-pouvoirs':'A048','quiz-anime-express':'A006',
+  'organisation-secrete':'A007','memoire-shonen':'A086','culture-manga':'A015',
+  'plus-fort-que':'A017',
+  'replique-culte':'C084','affiche-floue':'C067','personnage-mystere-cine':'C005',
+  'acteur-ou-role':'C007','scene-culte':'C078','quiz-cine-express':'C006',
+  'top-films':'C046','memoire-repliques':'C081','imposteur-cine':'C096',
+  'mieux-note-que':'C049',
+  'foot-qui-est-ce':'F001','foot-carriere-mystere':'F036','foot-joueur-intrus':'F026',
+  'foot-club-mystere':'F002','foot-devine-transfert':'F022','foot-stats-mysteres':'F019',
+  'foot-timeline':'F031','foot-vrai-ou-faux':'F011','foot-undercover':'F098',
+  'foot-imposteur':'F096','foot-joueur-fantome':'F099','foot-qui-ment':'F011',
+  'foot-detective':'F001','foot-faux-expert':'F011','foot-blind-ranking':'F086',
+  'foot-top5-secret':'F049','foot-classement-impossible':'F086',
+  'foot-plus-ou-moins':'F019','foot-valeur-cachee':'F024',
+  'foot-classement-collectif':'F086','foot-draft-xi':'F091','foot-encheres':'F092',
+  'foot-ultimate-xi':'F091','foot-mercato':'F092','foot-construis-equipe':'F093',
+  'foot-survivant-choix':'F026','foot-memory':'F081','foot-10-secondes':'F006',
+  'foot-chaine-joueurs':'F056','foot-dernier-survivant':'F051',
+  'foot-mot-interdit':'F100','foot-association-rapide':'F076',
+  'foot-duel-joueurs':'F019','foot-face-stats':'F019','foot-bataille-clubs':'F019',
+  'foot-meilleur-connaisseur':'F006','foot-defi-miroir':'F056',
+  'foot-roi-terrain':'F091','foot-qui-est-meilleur':'F019','foot-xi-reve':'F095',
+  'foot-debat':'F091','foot-sous-cote':'F091','foot-tribunal':'F096'
+};
 function ouvrirDetail(id) {
   const j = CAT.JEUX.find((x) => x.id === id); if (!j) return;
   $('#detail-jeu').innerHTML = '<h2 id="t-jeu">' + esc(j.icone) + ' ' + esc(j.nom) + '</h2>' +
@@ -165,15 +198,20 @@ function ouvrirDetail(id) {
       '<br>Rôles secrets : ' + (j.compatibilites.rolesSecrets ? 'oui' : 'non') + ' · Infos privées : ' + (j.compatibilites.infosPrivees ? 'oui' : 'non') +
       ' · Équipes : ' + (j.compatibilites.equipes ? 'oui' : 'non') + '<br>Tours : ' + esc(j.compatibilites.tours) +
       '<br>Synchronisation : ' + esc(j.compatibilites.synchronisation) + '<br>Déconnexion : ' + esc(j.compatibilites.deconnexion) + '</p>' : '') +
-     '<button class="jouer" type="button" data-lancer="' + j.id + '" style="width:100%" ' + (CAT.estLancable(j) ? '' : 'disabled') + '>' + (CAT.estLancable(j) ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle) + ' — pas encore lançable') + '</button><p></p>';
+     '<button class="jouer" type="button" data-lancer="' + j.id + '" style="width:100%" ' + (CAT.estLancable(j) ? '' : 'disabled') + '>' + (CAT.estLancable(j) ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle) + ' — pas encore lançable') + '</button>' +
+     (VARIANTES_PROCHES[j.id]
+       ? '<button class="jouer" type="button" data-variante="' + VARIANTES_PROCHES[j.id] + '" style="width:100%;margin-top:10px">Voir le jeu proche dans le catalogue</button>'
+       : '') + '<p></p>';
   ouvrirFeuille('feuille-jeu');
 }
 document.addEventListener('click', (e) => {
   const l = e.target.closest('[data-lancer]:not([disabled])');
   if (l) { e.stopPropagation(); if (window.QIDUEL_LANCER) window.QIDUEL_LANCER(l.dataset.lancer); return; }
   const c = e.target.closest('[data-jeu]'); if (c) ouvrirDetail(c.dataset.jeu);
+  const v = e.target.closest('[data-variante]');
+  if (v) { fermerFeuille(); if (window.EMOVIE_OUVRIR_VARIANTE) window.EMOVIE_OUVRIR_VARIANTE(v.dataset.variante); return; }
   const u = e.target.closest('[data-univers]');
-  if (u) { $('#f-univers').value = u.dataset.univers; majCategories(); lancerRecherche(); ouvrirFeuille('feuille-recherche'); }
+  if (u && window.EMOVIE_OUVRIR_UNIVERS) { window.EMOVIE_OUVRIR_UNIVERS(u.dataset.univers); return; }
 });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
