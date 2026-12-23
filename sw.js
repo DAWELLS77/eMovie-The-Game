@@ -1,4 +1,4 @@
-const CACHE = 'qiduel-v10';
+const CACHE = 'qiduel-v11';
 const SHELL = ['./', 'index.html', 'styles.css', 'config.js', 'catalogue.js', 'notifications.js', 'lobbies.js', 'engine.js', 'prototypes.js', 'app.js', 'play.js', 'salons.js', 'progression.js', 'social.js', 'competitif.js', 'football.js', 'defis-foot.js', 'manifest.webmanifest', 'icon.svg'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -22,7 +22,7 @@ self.addEventListener('fetch', (e) => {
 self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data ? e.data.json() : {}; } catch { d = { titre: e.data && e.data.text() }; }
-  e.waitUntil(self.registration.showNotification(d.titre || 'QIDUEL', {
+  e.waitUntil(self.registration.showNotification(d.titre || 'eMovie : The Game', {
     body: d.texte || 'Un ami t’attend dans l’arène.',
     icon: 'icon.svg', badge: 'icon.svg',
     tag: d.cle || 'qiduel', renotify: false,
