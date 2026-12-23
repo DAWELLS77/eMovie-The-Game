@@ -311,3 +311,15 @@ html[data-animations="reduites"] .prog-barre i{transition:none}
 .comp-tournoi{background:var(--velours2);border:1px solid var(--bord);border-radius:16px;padding:14px;margin:10px 0}
 @media(min-width:760px){.comp-filtres{grid-template-columns:repeat(4,1fr)}.comp-divisions{grid-template-columns:repeat(4,1fr)}}
 @media(max-width:480px){.comp-filtres{grid-template-columns:1fr}.comp-evo{display:none}}
+
+/* Bibliothèque football PROMPT 011 */
+.foot-liste{display:grid;gap:8px;margin:10px 0}
+.foot-carte{display:flex;align-items:center;gap:12px;text-align:left;background:var(--velours2);border:1px solid var(--bord);border-radius:16px;padding:10px 12px;color:var(--ivoire);min-height:56px;width:100%}
+.foot-avatar{flex:0 0 42px;height:42px;border-radius:50%;display:grid;place-items:center;font-weight:900;color:#160b2e}
+.foot-txt{display:grid;min-width:0}.foot-txt small{color:var(--lavande);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.foot-champs{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+.foot-champ{background:var(--velours2);border:1px solid var(--bord);border-radius:12px;padding:8px 10px;display:grid}
+.foot-champ span{color:var(--lavande);font-size:12px;text-transform:capitalize}
+.foot-source{font-size:13px}
+.foot-meca{display:flex;flex-wrap:wrap}
+@media(max-width:480px){.foot-champs{grid-template-columns:1fr}}
