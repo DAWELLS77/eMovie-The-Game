@@ -226,8 +226,10 @@ window.EMOVIE_CHARGER_CATALOGUE300 = chargerCatalogue300;
 document.getElementById('btn-soiree').addEventListener('click', function () {
   var ouvrir = function () { window.EMOVIE_SOIREE.ouvrir(); };
   if (window.EMOVIE_SOIREE) { ouvrir(); return; }
-  var s = document.createElement('script'); s.src = 'soiree.js'; s.onload = ouvrir;
-  document.body.appendChild(s);
+  var c = document.createElement('script'); c.src = 'compose.js';
+  c.onload = function () { var s = document.createElement('script'); s.src = 'soiree.js'; s.onload = ouvrir;
+    document.body.appendChild(s); };
+  document.body.appendChild(c);
 });
 document.getElementById('btn-catalogue300').addEventListener('click', function () {
   chargerCatalogue300(function () { window.EMOVIE_CATALOGUE300.ouvrir({}); });

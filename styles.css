@@ -554,3 +554,19 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .btn-primaire{width:100%;min-height:54px;border-radius:16px;border:0;background:linear-gradient(135deg,#7c3aed,#5b21b6);color:var(--ivoire);font-weight:900;font-size:16px;box-shadow:0 10px 24px rgba(124,58,237,.35)}
 .btn-secondaire{min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.20);background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:900;font-size:15px;padding:10px 18px}
 @media(prefers-reduced-motion:reduce){.btn-google:active{transform:none}}
+
+/* Compose ton Five / Trio */
+.compose-recap{display:grid;gap:12px;margin:14px 0}
+@media(min-width:640px){.compose-recap{grid-template-columns:1fr 1fr}}
+.compose-carte{border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:14px;background:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.02))}
+.compose-carte h3,.compose-carte h4{margin:0 0 8px}
+.compose-carte ol{margin:0;padding-left:22px;display:grid;gap:7px}
+.compose-carte li small{display:block;color:var(--lavande);font-weight:600}
+.compose-vide{color:var(--lavande);opacity:.75}
+.compose-check{display:flex;gap:10px;align-items:center;min-height:52px;font-weight:800}
+.compose-check input{width:24px;height:24px;accent-color:var(--lime)}
+.compose-guide{border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:14px;margin:14px 0;background:rgba(255,255,255,.03)}
+.compose-guide summary{font-weight:900;min-height:44px;cursor:pointer}
+.compose-guide li{margin:8px 0;line-height:1.5;color:var(--lavande)}
+.compose-exemple{border-top:1px solid rgba(255,255,255,.1);padding:10px 0}
+.choix-partie button:disabled{opacity:.55}
