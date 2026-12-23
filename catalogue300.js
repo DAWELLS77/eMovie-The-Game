@@ -117,7 +117,7 @@
      charger les packs. Démasquage local seulement si >= 20 questions.
      Le pack (questions + images + crédits) arrive à la demande. */
   var SEUIL_QUESTIONS = 20;
-  var DATA_AC = { A001: 40, A002: 40, A006: 40, A009: 40, A010: 40, A012: 40, A015: 40, A016: 40, A017: 40, A018: 40, A020: 40, A021: 40, A022: 40, A023: 40, A024: 40, A026: 40, A029: 26, A033: 40, A041: 40, A043: 40, A046: 40, A047: 32, A049: 32, A050: 32, A051: 40, A054: 40, A061: 36, A062: 33, A063: 40, A064: 40, A065: 24, A066: 24, A067: 24, A068: 24, A076: 24, A077: 24, A081: 40, A085: 40, A086: 40, A088: 40, A089: 40, A090: 40, A096: 40, A097: 40, A098: 31, A014: 24, A019: 24, A025: 20, A030: 24, A031: 24, A048: 24, A056: 24, A057: 24, A058: 24, A060: 24, A080: 24, A087: 24, A091: 20, A092: 20, A093: 20, A094: 20, A095: 20, C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24, C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24, C015: 24, C016: 24, C017: 24, C018: 24, C019: 24, C020: 24, C021: 24, C022: 24, C023: 24, C024: 24, C025: 24, C026: 24, C027: 24, C028: 24, C029: 24, C030: 24, C031: 24, C032: 24, C033: 24, C034: 24, C036: 24, C037: 24, C038: 24, C040: 24, C041: 24, C042: 24, C044: 24, C046: 24, C047: 24, C048: 24, C050: 22, C051: 24, C052: 24, C053: 24, C054: 24, C055: 24, C061: 24, C062: 24, C063: 24, C064: 24, C065: 24, C066: 24, C068: 24, C076: 24, C077: 20, C079: 24, C080: 24, C081: 24, C082: 24, C083: 24, C086: 24, C087: 24, C088: 24, C089: 24, C090: 24, C096: 24, C097: 24, C098: 24, C099: 24, C100: 24, C035: 24, C039: 24, C043: 24, C045: 24, C049: 24, C056: 24, C057: 24, C058: 24, C059: 24, C060: 24, C067: 24, C069: 24, C070: 24, C078: 24, C084: 24, C085: 24, C091: 24, C092: 24, C093: 24, C094: 24, C095: 24 };
+  var DATA_AC = { A001: 40, A002: 40, A006: 40, A009: 40, A010: 40, A012: 40, A015: 40, A016: 40, A017: 40, A018: 40, A020: 40, A021: 40, A022: 40, A023: 40, A024: 40, A026: 40, A029: 26, A033: 40, A041: 40, A043: 40, A046: 40, A047: 32, A049: 32, A050: 32, A051: 40, A054: 40, A061: 36, A062: 33, A063: 40, A064: 40, A065: 24, A066: 24, A067: 24, A068: 24, A076: 24, A077: 24, A081: 40, A085: 40, A086: 40, A088: 40, A089: 40, A090: 40, A096: 40, A097: 40, A098: 31, A003: 24, A004: 24, A005: 24, A007: 24, A008: 24, A011: 24, A013: 24, A027: 24, A028: 24, A032: 24, A034: 24, A036: 24, A037: 24, A038: 24, A040: 24, A042: 24, A052: 24, A053: 24, A055: 24, A059: 24, A069: 24, A070: 24, A078: 24, A079: 24, A082: 20, A083: 20, A084: 20, A099: 24, A100: 24, A014: 24, A019: 24, A025: 20, A030: 24, A031: 24, A048: 24, A056: 24, A057: 24, A058: 24, A060: 24, A080: 24, A087: 24, A091: 20, A092: 20, A093: 20, A094: 20, A095: 20, C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24, C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24, C015: 24, C016: 24, C017: 24, C018: 24, C019: 24, C020: 24, C021: 24, C022: 24, C023: 24, C024: 24, C025: 24, C026: 24, C027: 24, C028: 24, C029: 24, C030: 24, C031: 24, C032: 24, C033: 24, C034: 24, C036: 24, C037: 24, C038: 24, C040: 24, C041: 24, C042: 24, C044: 24, C046: 24, C047: 24, C048: 24, C050: 22, C051: 24, C052: 24, C053: 24, C054: 24, C055: 24, C061: 24, C062: 24, C063: 24, C064: 24, C065: 24, C066: 24, C068: 24, C076: 24, C077: 20, C079: 24, C080: 24, C081: 24, C082: 24, C083: 24, C086: 24, C087: 24, C088: 24, C089: 24, C090: 24, C096: 24, C097: 24, C098: 24, C099: 24, C100: 24, C035: 24, C039: 24, C043: 24, C045: 24, C049: 24, C056: 24, C057: 24, C058: 24, C059: 24, C060: 24, C067: 24, C069: 24, C070: 24, C078: 24, C084: 24, C085: 24, C091: 24, C092: 24, C093: 24, C094: 24, C095: 24 };
   /* Pack football extra (lot 2026-12-23, data-foot-extra.js à la demande) :
      buts/sélections/transferts/titres datés Wikidata CC0 + stades Commons. */
   var DATA_F_EXTRA = { F016: 24, F017: 24, F018: 24, F021: 24, F022: 24, F023: 24, F025: 24, F030: 24, F032: 24, F033: 24, F035: 24, F037: 24, F040: 24, F043: 24, F045: 24, F046: 24, F047: 24, F048: 24, F050: 24, F070: 24, F079: 24, F080: 24, F084: 24, F086: 24, F087: 24, F090: 24, F038: 21, F039: 24, F067: 24, F068: 24, F074: 24, F078: 23, F095: 24 };
@@ -165,13 +165,28 @@
     A073: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VF).',
     A074: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VO).',
     A075: 'Masquée : aucun extrait audio avec droits d’utilisation (cri d’attaque).',
+    A035: 'Masquée : 10 combats structurés au total, aucun ensemble de 4 datés d’une même série (Wikidata).',
+    A039: 'Masquée : 1 seul arc structuré dans Wikidata, 0 personnage rattaché.',
+    A044: 'Masquée : 10 combinaisons arme × camp vérifiées, sous le seuil de 20 (Wikidata).',
+    A045: 'Masquée : 1 seul arc structuré dans Wikidata, 0 personnage rattaché.',
     C071: 'Masquée : aucun générique avec droits d’utilisation vérifiés.',
     C072: 'Masquée : aucune musique de film avec droits d’utilisation vérifiés.',
     C073: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VF).',
     C074: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VO).',
     C075: 'Masquée : aucun bruitage célèbre avec droits vérifiés au seuil.'
   };
+  var CODES_V38_WIKIDATA = {};
+  ('A003 A004 A005 A007 A008 A011 A013 A027 A028 A032 A034 A036 A037 A038 A040 ' +
+   'A042 A052 A053 A055 A059 A078 A079 A082 A083 A084 A099 A100')
+    .split(' ').forEach(function (c) { CODES_V38_WIKIDATA[c] = 1; });
   function provenanceAC(code) {
+    if (CODES_V38_WIKIDATA[code])
+      return 'Source : Wikidata (CC0), vérifié le 2026-12-23 · pouvoirs, clans, ' +
+        'organisations, ennemis et techniques structurés, formulations explicites.';
+    if (code === 'A069' || code === 'A070')
+      return 'Images libres vérifiées une par une (Met Open Access / Cleveland ' +
+        'Museum CC0), vérifié le 2026-12-23 · photo réelle ou estampe japonaise, ' +
+        'pas une capture d’anime, dit dans la question.';
     return code[0] === 'A'
       ? 'Source : Kitsu API, vérifié le 2026-12-23 · licence FAIR_USE_REVIEW, ' +
         'usage interne non commercial (commercial: false), revue droits requise ' +
@@ -841,7 +856,7 @@
     if (code[0] === 'A') {
       var src = q.source || {};
       return { nom: (src.source || 'Kitsu API') + ' · ' + (src.licence || 'FAIR_USE_REVIEW') +
-          ' · interne non commercial',
+          (src.commercial ? ' · libre vérifié' : ' · interne non commercial'),
         date: src.verifieLe || '2026-12-23', url: src.sourceUrl || null,
         licence: src.licence || 'FAIR_USE_REVIEW' };
     }
