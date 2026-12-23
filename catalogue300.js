@@ -2349,8 +2349,8 @@
   }
   function badgeStatut(f) {
     return f.statut === 'local'
-      ? '<span class="c300-badge c300-ok">JOUABLE EN LOCAL</span>'
-      : '<span class="c300-badge c300-masque">MASQUÉE</span>';
+      ? '<span class="c300-badge c300-ok">📱 Local</span>'
+      : '<span class="c300-badge c300-masque">Bientôt</span>';
   }
   /* Bouton salon moteurs : uniquement fiches locales online prouvées.
      M14/M15 (droits) et M20 (imposteur séparé) exclus,
@@ -2362,34 +2362,36 @@
   }
   function badgeOnline(f) {
     if (f.statutOnline === 'online')
-      return ' <span class="c300-badge c300-ok">JOUABLE EN LIGNE</span>';
+      return ' <span class="c300-badge c300-online-badge">🌐 En ligne</span>';
     if (f.statut === 'local' && f.moteur === 'M14')
-      return ' <span class="c300-badge c300-masque">ONLINE EXCLU · DROITS IMAGES</span>';
+      return '';
     if (f.statut === 'local' && f.moteur === 'M20')
-      return ' <span class="c300-badge c300-masque">PAS DE SALON MOTEURS · IMPOSTEUR SÉPARÉ</span>';
+      return '';
     if (f.statut === 'local' && f.code[0] !== 'F')
-      return ' <span class="c300-badge c300-masque">LOCAL SEULEMENT POUR L’INSTANT</span>';
+      return '';
     return '';
   }
   var LIBELLES_INTERACTION = { nom: 'nom en autocomplétion', toucher: 'au toucher',
     nombre: 'nombre à taper', ordre: 'ordre séquentiel au toucher', liste: 'liste à retrouver',
     paires: 'paires au toucher', draft: 'draft au toucher', roles: 'rôles secrets + vote',
     son: 'son (masqué)' };
+  function descriptionCourte(f) {
+    var d = String(f.description || '').replace(/\s*Variante «[^»]*» \([^)]*\).*$/, '');
+    var phrases = d.split('. ');
+    return phrases[0] + (phrases[0].endsWith('.') ? '' : '.');
+  }
   function carteFiche(f) {
-    return '<article class="c300-carte' + (f.statut === 'local' ? '' : ' c300-indispo') + '">' +
-      '<div class="c300-carte-haut"><span class="c300-code">' + f.code + '</span>' + badgeStatut(f) +
-      badgeOnline(f) + '</div>' +
+    return '<article class="c300-carte c300-' + f.univers + (f.statut === 'local' ? '' : ' c300-indispo') + '">' +
+      '<div class="c300-carte-haut"><span class="c300-univers">' + esc(f.universNom) + '</span>' +
+      '<span class="c300-badges">' + badgeStatut(f) + badgeOnline(f) + '</span></div>' +
       '<h3>' + esc(f.icone) + ' ' + esc(f.nom) + '</h3>' +
-      '<p class="c300-meta">' + f.moteur + ' · ' + esc(f.moteurNom) + ' · ' + esc(f.universNom) +
-      ' · variante ' + f.variante + '/5 · ' + (LIBELLES_INTERACTION[f.interaction] || f.interaction) + '</p>' +
-      '<p>' + esc(f.description) + '</p>' +
-      '<p class="c300-raison">' + esc(f.raison) + ' ' + esc(f.raisonOnline) + '</p>' +
+      '<p class="c300-desc">' + esc(descriptionCourte(f)) + '</p>' +
       (f.statut === 'local'
-        ? '<button class="btn btn-local" type="button" data-c300-jouer="' + f.code + '">Jouer en local</button> ' +
+        ? '<div class="c300-actions"><button class="btn btn-local" type="button" data-c300-jouer="' + f.code + '">▶ Jouer</button>' +
           (peutSalonOnline(f)
-            ? '<button class="btn" type="button" data-c300-online="' + f.code + '">🌐 Salon en ligne</button>'
-            : '')
-        : '<button class="btn" type="button" disabled title="' + esc(f.raison) + '">Masquée</button>') +
+            ? '<button class="btn btn-online" type="button" data-c300-online="' + f.code + '">🌐 En ligne</button>'
+            : '') + '</div>'
+        : '<button class="btn" type="button" disabled>Bientôt disponible</button>') +
       '</article>';
   }
   function ouvrirCatalogue(filtresInit) {
@@ -2404,39 +2406,33 @@
     var masquees = FICHES.filter(function (f) { return f.statut === 'masquee'; }).length;
     var f = montrer(
       '<h2>🎮 Tous les jeux</h2>' +
-      '<p><b>' + jouables + ' jeux jouables en local</b> (football, anime, cinéma), dont <b>' +
-      enLigne + ' aussi en ligne</b> avec un code de salon. Les ' + masquees +
-      ' autres arrivent quand leurs questions seront vérifiées : la raison est ' +
-      'écrite sur chaque fiche, rien n’est inventé.</p>' +
+      '<p class="c300-intro"><b>' + jouables + ' jeux prêts</b> · ' + enLigne +
+      ' en ligne · ' + masquees + ' bientôt. Choisis, joue, revanche.</p>' +
       '<label class="sr" for="c300-rech">Rechercher par code ou par nom</label>' +
-      '<input class="rech-input" id="c300-rech" type="search" autocomplete="off" placeholder="Code ou nom : F001, F011, stade, swipe…">' +
+      '<input class="rech-input" id="c300-rech" type="search" autocomplete="off" placeholder="Rechercher un jeu…">' +
       '<div class="filtres">' +
       '<label>Univers<select id="c300-univers"><option value="">Tous</option>' +
-      '<option value="football">Football (F001–F100)</option><option value="anime">Anime (A001–A100)</option>' +
-      '<option value="cinema">Cinéma (C001–C100)</option></select></label>' +
-      '<label>Moteur<select id="c300-moteur"><option value="">Tous (M01–M20)</option>' +
-      MOTEURS.map(function (m) { return '<option value="' + m.code + '">' + m.code + ' · ' + esc(m.nom) + '</option>'; }).join('') +
-      '</select></label>' +
+      '<option value="football">⚽ Football</option><option value="anime">★ Anime & Manga</option>' +
+      '<option value="cinema">🎬 Cinéma & Séries</option></select></label>' +
       '<label>Statut<select id="c300-statut"><option value="">Tous</option>' +
-      '<option value="local">Jouable en local</option><option value="online">Jouable en ligne</option>' +
-      '<option value="masquee">Masquée (avec raison)</option></select></label></div>' +
+      '<option value="local">📱 Local</option><option value="online">🌐 En ligne</option>' +
+      '<option value="masquee">Bientôt</option></select></label></div>' +
       '<p id="c300-compte" role="status"></p><div id="c300-liste"></div>' +
       '<button class="suggestion" type="button" id="c300-plus">Afficher plus</button> ' +
       '<button class="fermer" type="button" id="c300-fermer">Fermer</button>');
     var rech = f.querySelector('#c300-rech');
     rech.value = ui.filtres.q;
     f.querySelector('#c300-univers').value = ui.filtres.univers;
-    f.querySelector('#c300-moteur').value = ui.filtres.moteur;
     f.querySelector('#c300-statut').value = ui.filtres.statut;
     function rendre() {
       var res = rechercher(ui.filtres.q, ui.filtres);
       var compte = f.querySelector('#c300-compte');
-      compte.textContent = res.length + ' fiche(s)' +
-        (ui.filtres.statut === 'online' ? ' — jouables en ligne avec un code de salon.' : '') +
+      compte.textContent = res.length + ' jeu(x)' +
+        (ui.filtres.statut === 'online' ? ' en ligne' : '') +
         (res.length > ui.affiches ? ' · ' + ui.affiches + ' affichées' : '');
       f.querySelector('#c300-liste').innerHTML = res.length
         ? res.slice(0, ui.affiches).map(carteFiche).join('')
-        : '<p>Aucune fiche ne correspond. Essaie un code (F001) ou un mot du nom.</p>';
+        : '<p>Aucun jeu ne correspond. Essaie un autre mot.</p>';
       f.querySelector('#c300-plus').style.display = res.length > ui.affiches ? '' : 'none';
       f.querySelectorAll('[data-c300-jouer]').forEach(function (b) {
         b.onclick = function () { ouvrirFiche(b.dataset.c300Jouer); };
@@ -2450,7 +2446,7 @@
       clearTimeout(timer);
       timer = setTimeout(function () { ui.filtres.q = rech.value; ui.affiches = 30; rendre(); }, 140);
     });
-    ['univers', 'moteur', 'statut'].forEach(function (k) {
+    ['univers', 'statut'].forEach(function (k) {
       f.querySelector('#c300-' + k).addEventListener('change', function (e) {
         ui.filtres[k] = e.target.value; ui.affiches = 30; rendre();
       });
@@ -2532,9 +2528,9 @@
   }
   function htmlProvenanceAC(fiche) {
     if (fiche.code[0] === 'F') return '';
-    return '<div class="c300-provenance"><b>D’où viennent les questions ?</b><p>' +
-      esc(provenanceAC(fiche.code)) + '</p>' +
-      '<div id="c300-image-fiche"><p class="c300-meta">Image d’illustration : chargement…</p></div></div>';
+    return '<div id="c300-image-fiche" class="c300-hero"><p class="c300-meta">Chargement de l’illustration…</p></div>' +
+      '<details class="c300-credits"><summary>Crédits</summary><p>' +
+      esc(provenanceAC(fiche.code)) + '</p></details>';
   }
   function peindreImageFiche(fiche) {
     var zone = document.querySelector('#c300-image-fiche');
@@ -2542,20 +2538,12 @@
     chargerDataAC(fiche.code, function (ok) {
       var pack = ok ? packAC(fiche.code[0]) : null;
       var chemins = pack ? Object.keys(pack.images) : [];
-      if (!pack || !chemins.length) {
-        zone.innerHTML = '<p class="c300-meta">Image non chargée sur cet appareil : ' +
-          'le jeu reste jouable, les questions se chargeront au lancement.</p>';
-        return;
-      }
-      /* Illustration stable par fiche, jamais la réponse d’une manche. */
+      if (!pack || !chemins.length) { zone.innerHTML = ''; return; }
       var chemin = chemins[(fiche.code.charCodeAt(1) * 7 + fiche.code.charCodeAt(2)) % chemins.length];
       var credit = pack.credits[chemin] || {};
-      zone.innerHTML = '<img class="c300-image" src="' + pack.images[chemin] +
-        '" alt="Illustration ' + esc(credit.nom || fiche.universNom) + '">' +
-        '<p class="foot-source">Image : ' + esc(credit.nom || '') +
-        (credit.auteur ? ' · ' + esc(credit.auteur) : '') +
-        ' · ' + esc(credit.licence || '') +
-        (credit.attributionRequise ? ' · attribution requise' : '') + '</p>';
+      zone.innerHTML = '<figure class="c300-figure"><img class="c300-image" src="' + pack.images[chemin] +
+        '" alt="Illustration ' + esc(fiche.universNom) + '">' +
+        '<figcaption>' + esc(credit.nom || '') + '</figcaption></figure>';
     });
   }
   function ouvrirFiche(code) {
@@ -2564,17 +2552,16 @@
     if (fiche.statut !== 'local') { ouvrirCatalogue(); return; }
     var noms = joueursLocaux();
     var f = montrer(
-      '<p class="c300-meta"><span class="c300-code">' + fiche.code + '</span> ' + badgeStatut(fiche) + badgeOnline(fiche) + '</p>' +
+      '<p class="c300-meta c300-' + fiche.univers + '"><span class="c300-univers">' + esc(fiche.universNom) + '</span> ' + badgeStatut(fiche) + badgeOnline(fiche) + '</p>' +
       '<h2>' + esc(fiche.icone) + ' ' + esc(fiche.nom) + '</h2>' +
-      '<p>' + esc(fiche.description) + '</p>' +
-      '<p class="c300-raison">' + esc(fiche.raison) + ' ' + esc(fiche.raisonOnline) + '</p>' +
+      '<p class="c300-desc">' + esc(descriptionCourte(fiche)) + '</p>' +
       htmlProvenanceAC(fiche) +
-      '<p><b>Points :</b> ' + esc(fiche.points) + '</p>' +
+      '<details class="c300-credits"><summary>Comment gagner des points ?</summary><p>' + esc(fiche.points) + '</p></details>' +
       (fiche.moteur === 'M20'
-        ? '<p class="c300-raison">3 joueurs minimum : chacun reçoit son rôle secret en se passant le téléphone, puis tout le monde vote. Le mode local ci-dessous est ignoré pour ce moteur.</p>'
+        ? '<p class="c300-indice">🤫 3 joueurs minimum : rôle secret pour chacun, puis vote du groupe.</p>'
         : '') +
       (fiche.moteur === 'M14'
-        ? '<p class="c300-raison">Image existante de la base visuelle (droits fan assumés), chargée à l’ouverture de la partie ; si le chargement échoue, la question au choix reste jouable sans image affichée, et l’écran le dira.</p>'
+        ? '<p class="c300-indice">🖼️ L’image se dévoile progressivement.</p>'
         : '') +
       '<div class="filtres">' +
       '<label>Manches<select id="c300-manches"><option>3</option><option selected>5</option><option>10</option></select></label>' +
@@ -2586,15 +2573,15 @@
       '<label>Mode local<select id="c300-mode">' +
       '<option value="tour">Chacun son tour</option><option value="simultane">Simultané secret (même question, téléphone passé)</option>' +
       '<option value="equipes">Équipes (2 équipes, tour par tour)</option><option value="solo">Solo</option></select></label></div>' +
-      '<p><b>Joueurs locaux</b> (même liste que le Mode local) : <span id="c300-joueurs">' +
+      '<p><b>Joueurs</b> · <span id="c300-joueurs">' +
       (noms.length ? noms.map(esc).join(', ') : 'aucun pour l’instant') + '</span></p>' +
       '<form class="joueur-ligne" id="c300-form-joueur"><label class="sr" for="c300-nom-joueur">Pseudo du joueur</label>' +
       '<input id="c300-nom-joueur" maxlength="20" autocomplete="off" placeholder="Ajouter un joueur">' +
       '<button type="submit">Ajouter</button></form>' +
       '<p class="c300-erreur" id="c300-erreur" role="alert"></p>' +
-      '<button class="btn btn-local" type="button" id="c300-commencer">Commencer la partie locale</button> ' +
+      '<button class="btn btn-local" type="button" id="c300-commencer">▶ Commencer</button> ' +
       (peutSalonOnline(fiche)
-        ? '<button class="btn" type="button" id="c300-online">🌐 Salon en ligne (chacun son téléphone)</button> '
+        ? '<button class="btn btn-online" type="button" id="c300-online">🌐 Jouer en ligne</button> '
         : '') +
       '<button class="suggestion" type="button" id="c300-retour">Retour au catalogue</button> ' +
       '<button class="fermer" type="button" id="c300-fermer">Fermer</button>');
@@ -2804,7 +2791,7 @@
         '<button class="suggestion" type="button" id="c300-passer">Vote blanc</button>';
     }
     var f = montrer(
-      '<p class="partie-etape">' + fiche.code + ' · ' + esc(fiche.nom) + ' · Manche ' + actuel.manche + '/' +
+      '<p class="partie-etape">' + esc(fiche.nom) + ' · Manche ' + actuel.manche + '/' +
       actuel.totalManches + ' · Au tour de <b>' + esc(actuel.participant.nom) + '</b></p>' +
       (fiche.moteur === 'M03' ? '' : '<h2>' + esc(actuel.question) + '</h2>') +
       (chronoSec ? '<div class="chrono"><div class="chrono-barre" id="c300-chrono-barre"></div></div>' +
@@ -3049,26 +3036,29 @@
   }
   function ecranFeedback(res, actuel) {
     var f = montrer(
+      '<div class="c300-verdict ' + (res.correct ? 'ok' : res.points > 0 ? 'partiel' : 'rate') + '">' +
       '<h2>' + (res.voteEnregistre && res.reponse == null
         ? '🗳️ Vote enregistré'
-        : res.correct ? '✅ Bonne réponse, +' + res.points + ' pts'
-        : res.points > 0 ? '🟡 Partiellement juste, +' + res.points + ' pts'
-        : '❌ Raté, 0 pt') + '</h2>' +
-      '<p>' + esc(res.explication) + '</p>' +
+        : res.correct ? '✅ Bonne réponse'
+        : res.points > 0 ? '🟡 Partiellement juste'
+        : '❌ Raté') + '</h2>' +
+      '<p class="c300-points">+' + res.points + ' pts</p></div>' +
+      '<p class="c300-reponse">' + esc(res.explication) + '</p>' +
       (res.imageRevelation
-        ? '<img class="c300-image" src="' + res.imageRevelation.src + '" alt="' +
+        ? '<figure class="c300-figure"><img class="c300-image" src="' + res.imageRevelation.src + '" alt="' +
           esc(res.imageRevelation.nom || 'Image de la réponse') + '">' +
-          '<p class="foot-source">Image : ' + esc(res.imageRevelation.nom) +
-          (res.imageRevelation.auteur ? ' · ' + esc(res.imageRevelation.auteur) : '') +
-          ' · ' + esc(res.imageRevelation.licence) +
-          (res.imageRevelation.attributionRequise ? ' · attribution requise' : '') + '</p>'
+          '<figcaption>' + esc(res.imageRevelation.nom || '') + '</figcaption></figure>'
         : '') +
-      '<p class="c300-meta">Points : ' + esc(res.detail) + '</p>' +
-      (res.source ? '<p class="foot-source">Source : ' + esc(res.source.nom) +
-        (res.source.date ? ' · ' + esc(res.source.date) : '') + '</p>' : '') +
+      ((res.source || res.imageRevelation)
+        ? '<details class="c300-credits"><summary>Crédits</summary><p>' +
+          esc([res.imageRevelation && res.imageRevelation.nom,
+            res.imageRevelation && res.imageRevelation.auteur,
+            res.imageRevelation && res.imageRevelation.licence,
+            res.source && res.source.nom, res.source && res.source.date]
+            .filter(Boolean).join(' · ')) + '</p></details>' : '') +
       scoresHtml() +
       '<button class="btn btn-local" type="button" id="c300-suite">' +
-      (res.fini ? 'Voir les résultats' : 'Tour suivant') + '</button>');
+      (res.fini ? 'Voir les résultats' : 'Tour suivant →') + '</button>');
     f.querySelector('#c300-suite').onclick = function () {
       if (res.fini) ecranResultats(); else ecranTour(false);
     };
@@ -3103,7 +3093,7 @@
     if (!ui.partie.etat._enregistre) { ui.partie.etat._enregistre = true; enregistrerHistorique(resultat); }
     var fiche = ui.partie.etat.fiche;
     var f = montrer(
-      '<p class="partie-etape">Résultats · ' + fiche.code + ' · ' + esc(fiche.nom) + '</p>' +
+      '<p class="partie-etape">Résultats · ' + esc(fiche.nom) + '</p>' +
       '<h2>' + (resultat.egalite ? 'Égalité parfaite !'
         : '🏆 ' + esc(resultat.vainqueur.pseudo) + ' gagne !') + '</h2>' +
       '<ol class="classement-partie">' + resultat.classement.map(function (c) {
@@ -3412,7 +3402,7 @@
       }
       default:
         return question +
-          '<p class="salon-alerte">Format de réponse inconnu du client (' +
+          '<p class="salon-alerte">Format bientôt disponible (' +
           esc(etat.type_reponse || 'absent') + ') : aucune réponse fabriquée, passe ou quitte le salon.</p>' +
           passer;
     }
@@ -3425,8 +3415,8 @@
     if (fiche.code[0] !== 'F') chargerDataAC(fiche.code, function () {});
     arreterChrono();
     if (!brancheOnline()) {
-      var f0 = montrer('<h2>🌐 ' + fiche.code + ' · ' + esc(fiche.nom) + ' en ligne</h2>' +
-        '<p class="salon-alerte">Online pas encore branché : config Supabase vide. Aucun faux salon, le local marche déjà.</p>' +
+      var f0 = montrer('<h2>🌐 ' + esc(fiche.nom) + ' en ligne</h2>' +
+        '<p class="salon-alerte">En ligne bientôt. Le local marche déjà.</p>' +
         '<button class="suggestion" type="button" id="c300-on-retour">Retour à la fiche</button>');
       f0.querySelector('#c300-on-retour').onclick = function () { ouvrirFiche(code); };
       return;
@@ -3439,7 +3429,7 @@
         '<button class="suggestion" type="button" id="c300-on-reprendre">Le reprendre</button> ' +
         '<button class="suggestion" type="button" id="c300-on-oublier">L’oublier</button></p>' : '';
     var f = montrer(
-      '<p class="c300-meta"><span class="c300-code">' + fiche.code + '</span>' + badgeOnline(fiche) + '</p>' +
+      '<p class="c300-meta">' + badgeOnline(fiche) + '</p>' +
       '<h2>🌐 ' + esc(fiche.nom) + ' en ligne</h2>' +
       '<p>2 à 12 joueurs, chacun son téléphone, même question en simultané. ' +
       'Le serveur tire la question, tient le chrono et les scores ; la réponse ' +
@@ -3527,9 +3517,7 @@
       var manquant = /emovie_moteur_|function|schema cache|Could not find/i.test(e.message);
       var fErr = montrer('<h2>🌐 Salon ' + esc(online.codeSalon || '') + '</h2>' +
         '<p role="alert">⚠️ ' + esc(e.message) + '</p>' +
-        (manquant ? '<p class="salon-alerte">Le salon existe, mais les moteurs online ne sont pas encore ' +
-          'appliqués côté serveur (fichier <code>supabase/moteurs.sql</code> à appliquer dans Supabase). ' +
-          'Aucune fausse partie en attendant : réessaie après l’application, ou joue en local.</p>' : '') +
+        (manquant ? '<p class="salon-alerte">En ligne bientôt pour ce jeu. Réessaie plus tard ou joue en local.</p>' : '') +
         '<button class="btn btn-local" type="button" id="c300-on-reessayer">Réessayer</button> ' +
         '<button class="suggestion" type="button" id="c300-on-quitter-err">Quitter le salon</button> ' +
         '<button class="fermer" type="button" id="c300-on-fermer-err">Fermer (reprendre plus tard)</button>');
@@ -3573,8 +3561,7 @@
     }
     if (etat.phase !== 'question') online.envoiCle = null;
 
-    var corps = '<p class="c300-meta"><span class="c300-code">' + fiche.code + '</span>' +
-      badgeOnline(fiche) + '</p>' +
+    var corps = '<p class="c300-meta">' + badgeOnline(fiche) + '</p>' +
       '<h2>🌐 ' + esc(fiche.nom) + '</h2>' +
       '<p class="partie-note">Salon <b class="c300-code-salon">' + esc(snap.code) + '</b> · ' +
       snap.joueurs.length + '/12 joueurs · partage le code, chacun son téléphone.</p>';
@@ -3625,10 +3612,7 @@
         'Révélation · manche ' + etat.manche + '/' + etat.manches) + '</p>' +
         '<h2>' + esc(etat.question) + '</h2>' +
         '<p>✅ <b>' + esc(rev.reponse) + '</b></p><p>' + esc(rev.explication) + '</p>' +
-        (rev.source ? '<p class="foot-source">Source : ' +
-          esc(rev.source.nom || ((rev.source.bibliotheque || 'bibliothèque') +
-            (rev.source.snapshot ? ' ' + rev.source.snapshot : ''))) +
-          (rev.source.date ? ' · ' + esc(rev.source.date) : '') + '</p>' : '') +
+        (rev.source ? '<details class="c300-credits"><summary>Crédits</summary><p>' + esc(rev.source.nom || '') + '</p></details>' : '') +
         '<ol class="classement-partie">' + (rev.resultats || []).map(function (x) {
           return '<li><span>' + (x.correct ? '✅' : '❌') + ' ' + esc(x.pseudo) + (x.moi ? ' (toi)' : '') +
             '</span><b>+' + x.points + ' pts</b><small>' +
@@ -3650,7 +3634,7 @@
       } else {
         corps += '<button class="btn btn-creer" type="button" id="c300-on-suivante">' +
           (etat.manche >= etat.manches ? 'Voir le classement final' : 'Manche suivante') + '</button>' +
-          '<p class="c300-meta">L’hôte enchaîne ; secours automatique après 30 s ou si l’hôte a disparu.</p>';
+          '<p class="c300-meta">La suite arrive automatiquement.</p>';
       }
     }
     corps += '<p class="c300-erreur" id="c300-on-erreur" role="alert"></p>' +

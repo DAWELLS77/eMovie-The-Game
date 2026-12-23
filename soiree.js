@@ -570,10 +570,10 @@
       return '<article class="c300-carte' + (dispo ? '' : ' c300-indispo') + '">' +
         '<div class="c300-carte-haut"><span class="c300-code">' + (fmt.priorite === 1 ? '⭐ PRIORITAIRE' : 'SOIRÉE') + '</span>' +
         '<span class="c300-badge ' + (dispo ? 'c300-ok' : 'c300-masque') + '">' +
-        (dispo ? 'JOUABLE EN LOCAL' : 'AUTRE UNIVERS') + '</span></div>' +
+        (dispo ? '📱 Local' : 'Autre univers') + '</span></div>' +
         '<h3>' + fmt.icone + ' ' + esc(fmt.nom) + '</h3><p>' + esc(fmt.regle) + '</p>' +
         '<p class="c300-meta">' + fmt.min + '–' + fmt.max + ' joueurs · ' + fmt.duree +
-        ' · scoring ' + fmt.scoring + ' · catalogue ' + fmt.catalogue.join(', ') + '</p>' +
+        '</p>' +
         '<button class="btn btn-local" type="button" data-soiree-format="' + fmt.id + '"' +
         (dispo ? '' : ' disabled') + '>Préparer la soirée</button></article>';
     }).join('');
@@ -754,7 +754,7 @@
   function ecranOnline(pseudo, manches) {
     var fmt = PAR_FORMAT[ui.format];
     var f = montrer('<h2>🌐 ' + esc(fmt.nom) + ' en ligne</h2>' +
-      '<p>Salon par code, serveur autorité. Si le SQL soirée n’est pas encore appliqué, l’app le dira honnêtement, sans faux salon.</p>' +
+      '<p>Crée un salon, partage le code, chacun joue sur son téléphone.</p>' +
       '<label>Ton pseudo<input class="rech-input" id="soiree-on-pseudo" value="' + esc(pseudo) + '"></label>' +
       '<button class="btn btn-creer" type="button" id="soiree-on-creer">Créer un salon</button>' +
       '<label>Code d’un ami<input class="rech-input" id="soiree-on-code" maxlength="6" style="text-transform:uppercase"></label>' +
@@ -764,7 +764,7 @@
     f.querySelector('#soiree-on-retour').onclick = ecranLobby;
     function erreur(e) { f.querySelector('#soiree-on-erreur').textContent =
       '⚠️ ' + e.message + (/emovie_soiree|function|schema cache/i.test(e.message)
-        ? ' — SQL soirée à appliquer côté serveur (supabase/soiree.sql), le local marche déjà.' : ''); }
+        ? ' — en ligne bientôt, le local marche déjà.' : ''); }
     f.querySelector('#soiree-on-creer').onclick = function () {
       var p = f.querySelector('#soiree-on-pseudo').value.trim(); if (!p) return erreur(new Error('Pseudo requis'));
       rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree', p_visibility: 'prive',
@@ -790,7 +790,7 @@
       var f = montrer('<h2>Salon <span class="c300-code-salon">' + esc(o.code) + '</span></h2>' +
         '<ul class="liste-joueurs">' + joueurs + '</ul>' +
         (etat.erreur ? '<p class="salon-alerte">⚠️ ' + esc(etat.erreur) +
-          ' — SQL soirée à appliquer (supabase/soiree.sql). Aucune fausse partie.</p>'
+          ' — en ligne bientôt pour ce format.</p>'
           : '<pre class="soiree-etat">' + esc(JSON.stringify(etat, null, 2)) + '</pre>') +
         '<button class="btn btn-local" type="button" id="soiree-on-pret">Je suis prêt</button> ' +
         (o.hote ? '<button class="btn btn-creer" type="button" id="soiree-on-lancer">Lancer</button> ' : '') +
