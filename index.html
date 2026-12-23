@@ -74,6 +74,7 @@
     <button class="btn btn-local" type="button" id="btn-biblio-foot">⚽ Explorer la bibliothèque football</button>
     <button class="btn btn-local" type="button" id="btn-defis-foot">🕵️ Défis foot générés</button>
     <button class="btn btn-local" type="button" id="btn-visuels-foot">👁️ Reconnaissance visuelle</button>
+    <button class="btn btn-local" type="button" id="btn-jeux-foot">🎮 43 mini-jeux football</button>
   </section>
 
   <section aria-labelledby="t-explorer">
@@ -180,6 +181,15 @@ document.getElementById('btn-defis-foot').addEventListener('click', function () 
   chargerFootDefis(function () { window.QIDUEL_DEFIS_FOOT.ouvrir(); });
 });
 window.QIDUEL_CHARGER_DEFIS_FOOT = chargerFootDefis;
+function chargerJeuxFoot(suite) {
+  if (window.EMOVIE_JEUX_FOOT) { suite(); return; }
+  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
+  chargerFootDefis(function () { charger('jeux-foot.js', suite); });
+}
+window.EMOVIE_CHARGER_JEUX_FOOT = chargerJeuxFoot;
+document.getElementById('btn-jeux-foot').addEventListener('click', function () {
+  chargerJeuxFoot(function () { window.EMOVIE_JEUX_FOOT.ouvrir(); });
+});
 document.getElementById('btn-visuels-foot').addEventListener('click', function () {
   var ouvrir = function () { window.EMOVIE_VISUELS.ouvrir(); };
   if (window.EMOVIE_VISUELS) { ouvrir(); return; }

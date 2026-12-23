@@ -235,6 +235,11 @@
   }
 
   function lancer(id) {
+    if (id.indexOf('foot-') === 0) {
+      if (window.EMOVIE_JEUX_FOOT) { window.EMOVIE_JEUX_FOOT.ouvrir(id); return true; }
+      if (window.EMOVIE_CHARGER_JEUX_FOOT) { window.EMOVIE_CHARGER_JEUX_FOOT(function () { window.EMOVIE_JEUX_FOOT.ouvrir(id); }); return true; }
+      return false;
+    }
     if (id === 'joueur-mystere-foot') {
       if (window.QIDUEL_DEFIS_FOOT) { window.QIDUEL_DEFIS_FOOT.ouvrir(); return true; }
       if (window.QIDUEL_CHARGER_DEFIS_FOOT) { window.QIDUEL_CHARGER_DEFIS_FOOT(function () { window.QIDUEL_DEFIS_FOOT.ouvrir(); }); return true; }

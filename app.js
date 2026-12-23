@@ -144,7 +144,7 @@ function carteJeu(j) {
 const TITRES_SECTIONS = { populaires:'🔥 Jeux populaires', recents:'✨ Récemment ajoutés', recommandes:'💡 Recommandés pour débuter', rapides:'⚡ Jeux rapides', competitifs:'🥊 Jeux compétitifs', equipe:'👥 Jeux en équipe', decouvrir:'🧭 À découvrir' };
 function rendreExploration() {
   const sec = CAT.sections();
-  $('#note-catalogue').textContent = CAT.JEUX.length + ' jeux au catalogue · 3 prototypes du moteur jouables en local (badge Nouveau), les autres statuts le disent honnêtement.';
+  $('#note-catalogue').textContent = CAT.JEUX.length + ' jeux au catalogue · les 43 mini-jeux football et 4 jeux historiques sont jouables en local, les autres statuts le disent honnêtement.';
   $('#exploration').innerHTML = Object.keys(TITRES_SECTIONS).map((k) =>
     '<h3 class="expl-titre">' + TITRES_SECTIONS[k] + '</h3><div class="jeux">' + sec[k].slice(0, 3).map(carteJeu).join('') + '</div>').join('');
 }
@@ -159,6 +159,12 @@ function ouvrirDetail(id) {
     '<div><b>Modes</b>' + j.modes.map((m) => LIB_MODES[m]).join(', ') + '</div><div><b>Ajouté le</b>' + esc(j.dateAjout) + '</div></div>' +
     '<b>Variantes</b><div class="chips">' + j.variantes.map((v) => '<span class="chip">' + esc(LIB_VAR[v] || v) + '</span>').join('') + '</div>' +
     '<b>Règles</b><p>' + esc(j.regles) + '</p><b>Tutoriel</b><p>' + esc(j.tutoriel) + '</p>' +
+    (j.numeroFoot ? '<b>Nature</b><p>' + esc(j.nature) + '</p><b>Victoire</b><p>' + esc(j.victoire) + '</p><b>Points</b><p>' + esc(j.points) + '</p>' +
+      '<b>Revanche</b><p>' + esc(j.revanche) + '</p><b>Personnalisation</b><p>' + esc(j.personnalisation) + '</p>' +
+      '<b>Compatibilités</b><p>Local : ' + esc(j.compatibilites.local) + '<br>Online : ' + esc(j.compatibilites.online) +
+      '<br>Rôles secrets : ' + (j.compatibilites.rolesSecrets ? 'oui' : 'non') + ' · Infos privées : ' + (j.compatibilites.infosPrivees ? 'oui' : 'non') +
+      ' · Équipes : ' + (j.compatibilites.equipes ? 'oui' : 'non') + '<br>Tours : ' + esc(j.compatibilites.tours) +
+      '<br>Synchronisation : ' + esc(j.compatibilites.synchronisation) + '<br>Déconnexion : ' + esc(j.compatibilites.deconnexion) + '</p>' : '') +
      '<button class="jouer" type="button" data-lancer="' + j.id + '" style="width:100%" ' + (CAT.estLancable(j) ? '' : 'disabled') + '>' + (CAT.estLancable(j) ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle) + ' — pas encore lançable') + '</button><p></p>';
   ouvrirFeuille('feuille-jeu');
 }
