@@ -577,6 +577,21 @@
   var PAR_CODE = {};
   FICHES.forEach(function (f) { PAR_CODE[f.code] = f; });
 
+  /* Compteurs accueil, calculés depuis les fiches réelles. */
+  function compteursUnivers() {
+    var c = {};
+    Object.keys(UNIVERS).forEach(function (l) {
+      c[UNIVERS[l].cle] = { local: 0, online: 0, masquees: 0, total: 0 };
+    });
+    FICHES.forEach(function (f) {
+      c[f.univers].total++;
+      if (f.statut === 'local') c[f.univers].local++;
+      else c[f.univers].masquees++;
+      if (f.statutOnline === 'online') c[f.univers].online++;
+    });
+    return c;
+  }
+
   function rechercher(q, filtres) {
     filtres = filtres || {};
     var nq = norm(q).replace(/ /g, '');
@@ -3949,7 +3964,7 @@
   }
 
   var api = { MOTEURS: MOTEURS, UNIVERS: UNIVERS, SUJETS: SUJETS, FICHES: FICHES, PAR_CODE: PAR_CODE,
-    rechercher: rechercher, validerCatalogue: validerCatalogue, verifierDonnees: verifierDonnees,
+    rechercher: rechercher, compteursUnivers: compteursUnivers, validerCatalogue: validerCatalogue, verifierDonnees: verifierDonnees,
     creerPartie: creerPartie, genererManche: genererManche, pointsM01: pointsM01, pointsM02: pointsM02,
     pointsM03: pointsM03, pointsChoix: pointsChoix, pointsNombre: pointsNombre,
     pointsImage: pointsImage, multiplicateurSerie: multiplicateurSerie, bonusRapidite: bonusRapidite,
