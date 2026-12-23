@@ -76,6 +76,7 @@
     <button class="btn btn-local" type="button" id="btn-defis-foot">🕵️ Défis foot générés</button>
     <button class="btn btn-local" type="button" id="btn-visuels-foot">👁️ Reconnaissance visuelle</button>
     <button class="btn btn-local" type="button" id="btn-jeux-foot">🎮 43 mini-jeux football</button>
+    <button class="btn btn-local" type="button" id="btn-competitions">🏆 Tournois &amp; championnats</button>
   </section>
 
   <section aria-labelledby="t-explorer">
@@ -120,7 +121,7 @@
   <h2 id="t-reglages">Réglages</h2>
   <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
   <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
-  <p>eMovie : The Game v14 · ex-QIDUEL, local réel, online à brancher. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
+  <p>eMovie : The Game v15 · ex-QIDUEL, local réel, online à brancher. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
 <section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs">
@@ -191,6 +192,12 @@ function chargerJeuxFoot(suite) {
 window.EMOVIE_CHARGER_JEUX_FOOT = chargerJeuxFoot;
 document.getElementById('btn-jeux-foot').addEventListener('click', function () {
   chargerJeuxFoot(function () { window.EMOVIE_JEUX_FOOT.ouvrir(); });
+});
+document.getElementById('btn-competitions').addEventListener('click', function () {
+  var ouvrir = function () { window.EMOVIE_COMPETITIONS.ouvrir(); };
+  if (window.EMOVIE_COMPETITIONS) { ouvrir(); return; }
+  var s = document.createElement('script'); s.src = 'competitions.js'; s.onload = ouvrir;
+  document.body.appendChild(s);
 });
 document.getElementById('btn-visuels-foot').addEventListener('click', function () {
   var ouvrir = function () { window.EMOVIE_VISUELS.ouvrir(); };
