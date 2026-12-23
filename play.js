@@ -47,6 +47,9 @@
   }
   function ecranResultats() {
     const r = partie.finish();
+    if (window.QIDUEL_SOCIAL) { const fiche = (window.QIDUEL_CATALOGUE?.JEUX || []).find((j) => j.id === proto.id);
+      QIDUEL_SOCIAL.enregistrerResultatLocal({ id: partie.state.id, jeuId: proto.id, jeuNom: proto.manifest.nom,
+        univers: fiche ? fiche.univers : 'football', dureeMs: r.dureeMs, egalite: r.egalite, classement: r.classement }); }
     montrer('<p class="partie-etape">Résultats</p><h2>' + (r.egalite ? 'Égalité parfaite !' : '🏆 ' + escP(r.vainqueur.pseudo) + ' gagne !') + '</h2>' +
       '<ol class="classement-partie">' + r.classement.map((c) => '<li><span>' + c.rang + '. ' + escP(c.pseudo) + '</span><b>' + c.score + ' pts</b><small>' + c.bonnes + ' ✓ · ' + c.mauvaises + ' ✗</small></li>').join('') + '</ol>' +
       '<p class="partie-note">' + r.historique.length + ' manche(s) · durée ' + Math.round(r.dureeMs / 1000) + ' s · événements moteur : ' + partie.journal.length + '</p>' +

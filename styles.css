@@ -248,3 +248,20 @@
   .chat-salon p{margin:0 0 8px;color:var(--ivoire);font-size:15px}
   .chat-salon i{color:var(--lavande)}
   @media(min-width:640px){.salon-actions{grid-template-columns:1fr 1fr}}
+
+/* Profils, avatars, amis PROMPT 007 */
+.profil-banniere{display:flex;gap:16px;align-items:center;border-radius:20px;padding:20px;margin-bottom:16px}
+.profil-banniere h2{margin:0}.profil-banniere p{margin:4px 0 0;color:var(--ivoire)}
+.profil-avatar{width:84px;height:84px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;font-size:42px;background:var(--velours);border:5px solid var(--corail)}
+.cadre-aucun{border-color:transparent}.cadre-lime{border-color:var(--lime)!important}.cadre-or{border-color:#FBBF24!important}
+.profil-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
+.profil-stats div{background:var(--velours2);border:1px solid var(--bord);border-radius:14px;padding:12px;text-align:center}
+.profil-stats b{display:block;font-size:20px}.profil-stats span{color:var(--lavande);font-size:12px}
+.avatar-galerie{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin:12px 0 18px}
+.avatar-galerie button{min-height:92px;border-radius:16px;border:1px solid var(--bord);background:var(--velours2);color:var(--ivoire);display:grid;place-items:center;padding:10px}
+.avatar-galerie button span{font-size:34px}.avatar-galerie button small{color:var(--lavande)}
+.avatar-galerie button.choisi{border-color:var(--lime)}.avatar-galerie button:disabled{opacity:.45}
+.ami-ligne{display:flex;align-items:center;gap:10px;background:var(--velours2);border:1px solid var(--bord);border-radius:14px;padding:10px 12px;margin:8px 0;flex-wrap:wrap}
+.ami-ligne>span:first-child{flex:1;min-width:140px}.ami-ligne button{min-height:44px;border-radius:999px;border:1px solid var(--bord);background:none;color:var(--cyan);font-weight:800;padding:0 12px;margin:2px}
+@media(min-width:760px){.avatar-galerie{grid-template-columns:repeat(5,1fr)}.profil-stats{grid-template-columns:repeat(8,1fr)}}
+@media(max-width:480px){.profil-stats{grid-template-columns:repeat(2,1fr)}.profil-banniere{align-items:flex-start}}
