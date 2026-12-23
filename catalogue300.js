@@ -121,11 +121,12 @@
   /* Pack football extra (lot 2026-12-23, data-foot-extra.js à la demande) :
      buts/sélections/transferts/titres datés Wikidata CC0 + stades Commons. */
   var DATA_F_EXTRA = { F016: 24, F017: 24, F018: 24, F021: 24, F022: 24, F023: 24, F025: 24, F030: 24, F032: 24, F033: 24, F035: 24, F037: 24, F040: 24, F043: 24, F045: 24, F046: 24, F047: 24, F048: 24, F050: 24, F070: 24, F079: 24, F080: 24, F084: 24, F086: 24, F087: 24, F090: 24, F038: 21, F039: 24, F067: 24, F068: 24, F074: 24, F078: 23, F095: 24 };
-  /* Online prouvé : banque 4 967 appliquée. Lot v31 prouvé par API réelle
-     (85 fiches en v32, total 168), puis lot v34 prouvé par API réelle
-     (représentatives A065/C031/C076, rotation des hôtes, 34 assertions
-     vertes) : les 20 fiches alors en branchement passent online en v35,
-     total 188. */
+  /* Online prouvé : banque 5 783 appliquée. Lot v31 prouvé par API réelle
+     (85 fiches en v32, total 168), lot v34 prouvé en v35 (total 188),
+     puis lot v36 prouvé par API réelle (représentatives
+     A056/C056/C084/A091/C091/F095/A025, rotation des hôtes,
+     78 assertions vertes après correctif valeurs draft) : les 38 fiches
+     alors en branchement passent online en v37, total 226. */
   var ONLINE_PROUVE = {};
   ('F001 F002 F003 F004 F005 F006 F007 F008 F009 F010 F011 F012 F013 F014 F015 ' +
    'F019 F020 F024 F026 F027 F028 F029 F031 F034 F036 F041 F042 F044 F049 F051 ' +
@@ -141,7 +142,10 @@
    'C046 C047 C048 C050 C051 C052 C053 C054 C055 C061 C063 C064 C081 C082 C083 ' +
    'C086 C087 C088 C089 C090 ' +
    'A065 A076 A077 C031 C032 C033 C034 C036 C037 C038 C040 C041 C042 C044 ' +
-   'C062 C065 C076 C077 C079 C080')
+   'C062 C065 C076 C077 C079 C080 ' +
+   'F039 F078 F095 A014 A019 A025 A030 A031 A048 A056 A057 A058 A060 A080 A087 ' +
+   'A091 A092 A093 A094 A095 C035 C039 C043 C045 C049 C056 C057 C058 C059 C060 ' +
+   'C078 C084 C085 C091 C092 C093 C094 C095')
     .split(' ').forEach(function (c) { ONLINE_PROUVE[c] = 1; });
   var RAISONS_AC = {
     A003: 'Masquée : aucune source structurée n’expose un rôle de méchant (main/supporting seulement).',
@@ -567,7 +571,7 @@
             if (statut === 'local' && ONLINE_PROUVE[code]) {
               statutOnline = 'online';
               raisonOnline = 'Online prouvé : salon par code, chacun son ' +
-                'téléphone, serveur autorité (banque 4 967, tests API réels).';
+                'téléphone, serveur autorité (banque 5 783, tests API réels).';
             } else if (statut === 'local' && moteur.code === 'M14') {
               statutOnline = 'masquee';
               raisonOnline = 'Online exclu : droits images non détenus, aucune banque serveur inventée. Local seulement.';
