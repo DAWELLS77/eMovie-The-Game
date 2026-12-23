@@ -1,0 +1,822 @@
+'use strict';
+/* eMovie : The Game — Mode Soirée MVP (pass-and-play + duels online).
+   Formats inspirés des mécaniques populaires de vidéos courtes, noms et
+   habillage génériques eMovie, aucune vidéo/image copiée. Univers
+   strictement séparés. Réutilise les données vérifiées existantes
+   (football.js, data-anime.js, data-cinema.js chargés à la demande) et
+   les moteurs du catalogue 300 sans créer de doublon visible : la
+   soirée est une boucle sociale (rythme, relances, revanche), pas un
+   second catalogue. Valeurs en M€/€/force = valeurs de jeu étiquetées,
+   jamais valeurs marchandes officielles. Pari = points de jeu seulement.
+   Online : salons Supabase existants + RPC emovie_soiree_* de
+   supabase/soiree.sql (à appliquer par le parent) ; avant preuve, aucun
+   faux salon soirée n'est annoncé. */
+(function (global) {
+  function norm(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD')
+    .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function esc(s) { return String(s == null ? '—' : s).replace(/[&<>"']/g, function (c) {
+    return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function rngSeed(seed) { var h = 2166136261, s = String(seed == null ? Date.now() : seed), i;
+    for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    var a = h >>> 0; return function () { a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function melanger(a, rng) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) {
+    var j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function tirer(a, n, rng) { return melanger(a, rng).slice(0, n); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+
+  /* Schéma JSON commun decks/manches. scoring.type distingue objectif
+     (serveur/local vérifie) et vote/debat (subjectif, jamais présenté
+     comme un fait). */
+  var SCHEMA_DECK = {
+    version: 1,
+    deck: { id: 'string', univers: 'football|anime|cinema', source: 'string',
+      licence: 'string', verifieLe: 'YYYY-MM-DD',
+      entites: [{ id: 'string', label: 'string', meta: 'string', tags: ['string'],
+        valeurJeu: 'number', forceJeu: 'number', date: 'number|null' }],
+      questions: [{ id: 'string', question: 'string', choix: ['string'],
+        reponse: 'string', valeur: 'number|null', unite: 'string' }] },
+    manche: { format: 'string', univers: 'string', prompts: [{
+      id: 'string', joueur: 'number', kind: 'bid|assign|choice|numeric|select|pick|text|vote|draw',
+      titre: 'string', corps: 'string', secret: 'boolean',
+      scoring: { type: 'objectif|vote|debat', points: 'number' } }] },
+  };
+  function validerDeck(deck) {
+    var erreurs = [];
+    if (!deck || !deck.id || !deck.univers) erreurs.push('deck sans id/univers');
+    if (!deck || !Array.isArray(deck.entites) || deck.entites.length < 12) erreurs.push('moins de 12 entités');
+    (deck && deck.entites || []).forEach(function (e) {
+      if (!e.id || !e.label || !isFinite(e.forceJeu)) erreurs.push('entité incomplète ' + (e.id || '?')); });
+    if (!deck || !deck.source || !deck.licence) erreurs.push('source/licence absente');
+    return { ok: erreurs.length === 0, erreurs: erreurs };
+  }
+
+  var FORMATS = [
+    { id: 'trio-encheres', nom: 'Trio aux enchères', icone: '💸', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 2, max: 8, duree: '4 min',
+      scoring: 'objectif', catalogue: ['F091', 'F092', 'A092', 'C092'],
+      regle: 'Budget 250 M€ de jeu. Trois profils cachés, indices dont le palmarès européen au foot. Enchère secrète chacun son tour : le plus offrant remporte le slot et paie.' },
+    { id: 'xi-aveugle', nom: 'XI à l’aveugle', icone: '🧩', priorite: 1,
+      univers: ['football'], min: 1, max: 6, duree: '5 min', scoring: 'objectif',
+      catalogue: ['F091', 'F093'],
+      regle: 'Onze tirages un par un, valeurs cachées jusqu’à la fin. Place chaque joueur dans un poste libre sans connaître la suite.' },
+    { id: 'compose5-stats', nom: 'Compose ton 5', icone: '🖐️', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F091', 'A091', 'C091'],
+      regle: 'Cinq tirages à l’aveugle avec indices de stats. Remplis les slots 1 à 5 dans l’ordre que tu choisis, sans voir les suivants.' },
+    { id: 'five-500-silhouettes', nom: 'Five silhouettes 500 M€', icone: '👤', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 2, max: 8, duree: '5 min',
+      scoring: 'objectif', catalogue: ['F092', 'A092', 'C092'],
+      regle: 'Budget 500 M€ de jeu, cinq silhouettes décrites par indices. Enchères secrètes, valeurs révélées à la fin.' },
+    { id: 'meilleur-five-dates', nom: 'Meilleur five des dates', icone: '📅', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F034', 'A023', 'C009'],
+      regle: 'Cinq noms, dates cachées. Classe-les du plus ancien au plus récent : naissance, début ou sortie selon l’univers.' },
+    { id: 'five-mystere-autre', nom: 'Five mystère de l’autre', icone: '🎁', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 2, max: 8, duree: '4 min',
+      scoring: 'objectif', catalogue: ['F091', 'A091', 'C091'],
+      regle: 'À chaque slot, ton voisin choisit en secret parmi trois profils celui que tu devras placer. Piège ou cadeau ?' },
+    { id: 'draft20', nom: 'Draft aveugle 20 €', icone: '🪙', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F091', 'A091', 'C091'],
+      regle: 'Budget 20 € de jeu, slots 1 à 5. Chaque tirage coûte selon sa force de jeu : dépense tôt ou garde pour la fin ?' },
+    { id: 'bracket-debat', nom: 'Bracket débat', icone: '🏆', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 2, max: 12, duree: '5 min',
+      scoring: 'debat', catalogue: ['F039', 'A039', 'C039'],
+      regle: 'Huit noms, duels un contre un, débat court puis vote au toucher. Le vainqueur monte, le classement final est un vote du groupe, pas un fait.' },
+    { id: 'pourcentage-ressemblance', nom: 'Pourcentage de ressemblance', icone: '💯', priorite: 1,
+      univers: ['anime', 'football', 'cinema'], min: 1, max: 8, duree: '2 min',
+      scoring: 'objectif', catalogue: ['A021', 'F024', 'C009'],
+      regle: 'Deux profils : estime leur pourcentage de points communs vérifiés. Le plus proche gagne.' },
+    { id: 'encheres-puissance20', nom: 'Enchères de puissance', icone: '⚡', priorite: 1,
+      univers: ['anime'], min: 2, max: 8, duree: '4 min', scoring: 'objectif',
+      catalogue: ['A092'],
+      regle: 'Budget 20, quatre slots. La « puissance » est une force de jeu calculée sur la présence dans le lot vérifié, pas une puissance canonique.' },
+    { id: 'plus-titres-risque', nom: 'Le plus proche, pari à risque', icone: '🎲', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F021', 'A021', 'C021'],
+      regle: 'Estime le chiffre, mise des points de jeu : le plus proche double sa mise, les autres la perdent. Jamais d’argent réel. Au foot, titres et capacités vérifiés remplacent les buts en sélection, absents de la base.' },
+    { id: 'valeur-clubs', nom: 'Équipe valeur des clubs', icone: '🏟️', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F093', 'A093', 'C093'],
+      regle: 'Compose cinq profils de groupes différents en approchant la valeur cible sans la dépasser.' },
+    { id: 'equipe-lettre', nom: 'Compose avec la lettre', icone: '🔤', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F061', 'A061', 'C061'],
+      regle: 'Une lettre imposée : cite cinq noms valides de l’univers qui commencent par elle, sans répéter ceux des autres.' },
+    { id: 'audio-off', nom: 'Sans entendre', icone: '🔇', priorite: 2,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '2 min',
+      scoring: 'objectif', catalogue: ['F006', 'A006', 'C006'],
+      regle: 'Aucun indice sonore, un seul indice visuel ou texte, chrono court. Réponds au toucher.' },
+    { id: 'connexions', nom: 'Connexions', icone: '🔗', priorite: 2,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F056', 'A056', 'C056'],
+      regle: 'Huit noms, quatre partagent un critère commun. Trouve le groupe avant la fin du chrono.' },
+    { id: 'tirs-buts', nom: '1v1 Tirs aux buts', icone: '🥅', priorite: 2,
+      univers: ['football', 'anime', 'cinema'], min: 2, max: 2, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F006', 'A006', 'C006'],
+      regle: 'Duel alterné : bonne réponse = but, erreur = tir arrêté. Cinq tirs chacun, mort subite si égalité.' },
+    { id: 'imposteur-dessin', nom: 'Imposteur dessin', icone: '🎨', priorite: 2,
+      univers: ['football', 'anime', 'cinema'], min: 3, max: 10, duree: '5 min',
+      scoring: 'vote', catalogue: ['F096', 'A096', 'C096'],
+      regle: 'Tous connaissent le nom secret sauf l’imposteur. Chacun dessine un indice sans écrire, puis vote secret.' },
+    { id: 'classement-aveugle', nom: 'Classement à l’aveugle', icone: '📊', priorite: 2,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
+      scoring: 'objectif', catalogue: ['F088', 'A088', 'C088'],
+      regle: 'Sept noms un par un, place-les de 1 à 7 selon la valeur vérifiable annoncée, sans voir la suite.' },
+    { id: 'mercato', nom: 'Mercato reconstruction', icone: '🔁', priorite: 2,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '4 min',
+      scoring: 'objectif', catalogue: ['F091', 'A091', 'C091'],
+      regle: 'Budget, contrainte de diversité, cinq recrues. La simulation note force de jeu et synergie de groupe.' },
+    { id: 'pas-meme', nom: 'Ne dis pas la même chose', icone: '🙊', priorite: 2,
+      univers: ['anime', 'football', 'cinema'], min: 2, max: 10, duree: '2 min',
+      scoring: 'objectif', catalogue: ['A046', 'F051', 'C051'],
+      regle: 'Une catégorie, chacun écrit un nom en secret. Nom valide et unique = points, doublon = zéro.' },
+  ];
+  var PAR_FORMAT = {}; FORMATS.forEach(function (f) { PAR_FORMAT[f.id] = f; });
+
+  /* ---------- decks depuis les données vérifiées existantes ---------- */
+  function deckFootball(F) {
+    var clubs = {}; (F.CLUBS || []).forEach(function (c) { clubs[c.id] = c; });
+    var entites = (F.JOUEURS || []).filter(function (j) { return j.nom && j.club; }).map(function (j) {
+      var club = clubs[j.club] || {};
+      var force = clamp(Math.round((club.force || 3) * 13 + (j.age >= 24 && j.age <= 30 ? 18 : 8) +
+        ((j.numero || 0) % 7)), 35, 99);
+      return { id: j.id, label: j.nom, meta: (j.posteLabel || j.poste || '') + ' · ' + (club.nom || ''),
+        tags: [club.nom || '', j.nationalite || '', j.poste || '', j.championnat || ''].filter(Boolean),
+        valeurJeu: Math.round(force * 1.2), forceJeu: force,
+        date: j.age ? 2026 - j.age : null,
+        indices: ['Poste : ' + (j.posteLabel || j.poste), 'Nationalité : ' + j.nationalite,
+          'Club : ' + (club.nom || '—'), 'Ligue des champions du club : ' +
+          ((club.palmares && club.palmares.ligueDesChampions) || 0) + ' titre(s) vérifié(s)',
+          'Numéro : ' + (j.numero || '—')] };
+    });
+    var questions = [], numeriques = [];
+    (F.STADES || []).forEach(function (s) { numeriques.push({ id: s.id, question: 'Capacité du ' + s.nom + ' ?', valeur: s.capacite, unite: 'places' }); });
+    (F.CLUBS || []).forEach(function (c) { if (c.palmares) numeriques.push({ id: c.id + '-titres',
+      question: 'Titres de champion de ' + c.nom + ' (palmarès vérifié) ?', valeur: c.palmares.championnats, unite: 'titres' }); });
+    tirer(entites, Math.min(80, entites.length), rngSeed('soiree-foot-q')).forEach(function (e, i) {
+      var autres = tirer(entites.filter(function (x) { return x.tags[0] !== e.tags[0]; }), 3, rngSeed(i + 7));
+      questions.push({ id: 'fq' + i, question: 'Dans quel club joue ' + e.label + ' ?', reponse: e.tags[0],
+        choix: melanger([e.tags[0]].concat(autres.map(function (x) { return x.tags[0]; })), rngSeed(i + 3)) });
+    });
+    return { id: 'soiree-football', univers: 'football', entites: entites, questions: questions,
+      numeriques: numeriques, source: 'Bibliothèque football eMovie / base iFutiball de Dawells, snapshot 2026/27',
+      licence: 'Usage fan non commercial assumé, retrait sur demande', verifieLe: '2026-12-23' };
+  }
+  function deckPack(univers, pack) {
+    var entites = [], vus = {}, questions = [], numeriques = [];
+    Object.keys(pack.questions || {}).forEach(function (code) {
+      (pack.questions[code] || []).forEach(function (q) {
+        if (q.choix && q.choix.length >= 2 && typeof q.reponse === 'string' && q.reponse !== 'vrai' && q.reponse !== 'faux')
+          questions.push({ id: code + '-' + questions.length, question: q.question, choix: q.choix, reponse: q.reponse });
+        if (isFinite(q.valeur)) numeriques.push({ id: code + '-' + numeriques.length, question: q.question, valeur: q.valeur, unite: q.unite || '' });
+        var label = q.reponse;
+        if (typeof label === 'string' && label.length > 2 && label !== 'vrai' && label !== 'faux' && !vus[norm(label)]) {
+          vus[norm(label)] = 1;
+          var tags = [];
+          (q.indices || []).forEach(function (x) { tags.push(String(x).replace(/^[^:]+:\s*/, '')); });
+          var annee = (String(q.question) + ' ' + (q.indices || []).join(' ')).match(/\b(19|20)\d{2}\b/);
+          entites.push({ id: univers + '-' + entites.length, label: label,
+            meta: q.explication || (q.indices || [])[0] || '', tags: tags.slice(0, 4),
+            valeurJeu: 40 + (entites.length % 60), forceJeu: 45 + (entites.length * 7) % 55,
+            date: annee ? Number(annee[0]) : null, indices: q.indices || [q.question] });
+        }
+      });
+    });
+    entites.filter(function (e) { return e.date; }).slice(0, 40).forEach(function (e) {
+      numeriques.push({ id: e.id + '-date', question: 'En quelle année situe-t-on ' + e.label + ' ?', valeur: e.date, unite: 'année' }); });
+    return { id: 'soiree-' + univers, univers: univers, entites: entites, questions: questions,
+      numeriques: numeriques, source: pack.meta && pack.meta.source || 'Pack eMovie vérifié',
+      licence: pack.meta && pack.meta.licence || 'Voir fiche', verifieLe: '2026-12-23' };
+  }
+  function construireDeck(univers, sources) {
+    sources = sources || {};
+    if (univers === 'football') return deckFootball(sources.football || global.QIDUEL_FOOT);
+    if (univers === 'anime') return deckPack('anime', sources.anime || global.EMOVIE_DATA_ANIME);
+    return deckPack('cinema', sources.cinema || global.EMOVIE_DATA_CINEMA);
+  }
+
+  /* ---------- scoring pur, testable ---------- */
+  function scoreEncheres(items, encheres) { /* items:[{forceJeu}], encheres:[{joueur,bid}] par item */
+    var scores = {}, budgets = {};
+    items.forEach(function (item, i) {
+      var bids = encheres[i] || [], best = null;
+      bids.forEach(function (b) { if (!best || b.bid > best.bid) best = b; });
+      if (best && best.bid > 0) { scores[best.joueur] = (scores[best.joueur] || 0) + item.forceJeu;
+        budgets[best.joueur] = (budgets[best.joueur] || 0) + best.bid; }
+    });
+    return { scores: scores, depenses: budgets };
+  }
+  function scoreAssignation(items, slots) { /* slots: index item par slot */
+    var total = 0; slots.forEach(function (idx, slot) { var e = items[idx]; if (!e) return;
+      total += e.forceJeu + (e.slotIdeal === slot ? 15 : 0); }); return total; }
+  function scoreRisque(valeur, reponses) { /* [{joueur,estimation,mise}] */
+    var best = Math.min.apply(null, reponses.map(function (r) { return Math.abs(r.estimation - valeur); }));
+    var out = {}; reponses.forEach(function (r) {
+      out[r.joueur] = Math.abs(r.estimation - valeur) === best ? r.mise : -r.mise; }); return out; }
+  function ressemblance(a, b) { var A = {}, communs = 0;
+    (a.tags || []).forEach(function (t) { A[norm(t)] = 1; });
+    (b.tags || []).forEach(function (t) { if (A[norm(t)]) communs++; });
+    var total = Math.max(1, new Set((a.tags || []).concat(b.tags || []).map(norm)).size);
+    return Math.round(100 * communs / total); }
+  function scoreClassement(items, ordre) { /* ordre ids du plus grand au plus petit valeur */
+    var vrai = items.slice().sort(function (a, b) { return b.valeurJeu - a.valeurJeu; }).map(function (e) { return e.id; });
+    var pts = 0; ordre.forEach(function (id, i) { if (vrai[i] === id) pts += 20;
+      else if (Math.abs(vrai.indexOf(id) - i) === 1) pts += 8; }); return pts; }
+  function scoreMercato(pool, choix, budget) {
+    var sel = pool.filter(function (e) { return choix.indexOf(e.id) >= 0; });
+    var cout = sel.reduce(function (s, e) { return s + e.cout; }, 0);
+    if (sel.length !== 5 || cout > budget) return { ok: false, cout: cout, score: 0 };
+    var groupes = {}; sel.forEach(function (e) { groupes[e.tags[0]] = (groupes[e.tags[0]] || 0) + 1; });
+    if (Object.keys(groupes).some(function (k) { return groupes[k] > 2; })) return { ok: false, cout: cout, score: 0 };
+    var synergie = Object.keys(groupes).length * 6;
+    return { ok: true, cout: cout, score: sel.reduce(function (s, e) { return s + e.forceJeu; }, 0) + synergie };
+  }
+
+  /* ---------- session pass-and-play ---------- */
+  function creerSession(opts) {
+    var format = PAR_FORMAT[opts.format]; if (!format) throw new Error('Format inconnu');
+    if (format.univers.indexOf(opts.univers) < 0) throw new Error('Univers non disponible pour ce format');
+    var joueurs = (opts.joueurs || []).map(function (n) { return String(n).trim(); }).filter(Boolean);
+    if (joueurs.length < format.min || joueurs.length > format.max)
+      throw new Error(format.nom + ' : ' + format.min + ' à ' + format.max + ' joueurs');
+    var deck = opts.deck; var v = validerDeck(deck); if (!v.ok) throw new Error(v.erreurs.join(', '));
+    var s = { format: format, univers: opts.univers, deck: deck, joueurs: joueurs,
+      scores: joueurs.map(function () { return 0; }), banque: joueurs.map(function () { return 1000; }),
+      manche: 0, manches: opts.manches || 3, rng: rngSeed(opts.seed || Date.now()),
+      phase: 'pass', prompt: null, file: [], reponses: [], historique: [], fini: false,
+      chronoSec: opts.chronoSec || 30, debut: Date.now() };
+    nouvelleManche(s); return s;
+  }
+  function prompt(s, joueur, kind, titre, corps, extra) {
+    return Object.assign({ id: 'p' + s.manche + '-' + s.file.length + '-' + joueur,
+      joueur: joueur, kind: kind, titre: titre, corps: corps, secret: true,
+      scoring: { type: s.format.scoring, points: 100 } }, extra || {});
+  }
+  function itemsPublics(items, cacherValeur) { return items.map(function (e) {
+    return { id: e.id, label: e.label, meta: e.meta, tags: e.tags,
+      valeurJeu: cacherValeur ? null : e.valeurJeu, forceJeu: cacherValeur ? null : e.forceJeu,
+      cout: e.cout || null, indices: e.indices || [] }; }); }
+  function nouvelleManche(s) {
+    s.manche++; s.reponses = []; s.file = []; s.phase = 'pass';
+    var rng = s.rng, deck = s.deck, P = s.joueurs.length, id = s.format.id;
+    var ents = tirer(deck.entites, 24, rng);
+    s.challenge = { items: ents, questions: tirer(deck.questions, 12, rng),
+      numeriques: tirer(deck.numeriques, 6, rng) };
+    function pourChaque(fn) { for (var j = 0; j < P; j++) fn(j); }
+    if (id === 'trio-encheres' || id === 'five-500-silhouettes' || id === 'encheres-puissance20') {
+      var n = id === 'trio-encheres' ? 3 : id === 'five-500-silhouettes' ? 5 : 4;
+      var budget = id === 'trio-encheres' ? 250 : id === 'five-500-silhouettes' ? 500 : 20;
+      s.challenge.items = ents.slice(0, n); s.challenge.budget = budget;
+      s.challenge.items.forEach(function (e, slot) { pourChaque(function (j) {
+        s.file.push(prompt(s, j, 'bid', 'Slot ' + (slot + 1) + '/' + n + ' — enchère secrète',
+          (id === 'five-500-silhouettes' ? '👤 Silhouette : ' : 'Profil caché : ') +
+          (e.indices || []).slice(0, 3).join(' · '),
+          { slot: slot, budget: budget, max: budget })); }); });
+    } else if (id === 'xi-aveugle' || id === 'compose5-stats' || id === 'draft20' || id === 'classement-aveugle') {
+      var slots = id === 'xi-aveugle' ? ['Gardien', 'Défenseur', 'Défenseur', 'Défenseur', 'Défenseur', 'Milieu', 'Milieu', 'Milieu', 'Attaquant', 'Attaquant', 'Attaquant']
+        : id === 'classement-aveugle' ? ['1', '2', '3', '4', '5', '6', '7'] : ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4', 'Slot 5'];
+      s.challenge.slots = slots; s.challenge.items = ents.slice(0, slots.length);
+      pourChaque(function (j) { s.challenge.items.forEach(function (e, i) {
+        var cout = id === 'draft20' ? clamp(Math.round(e.forceJeu / 18), 1, 8) : null;
+        s.file.push(prompt(s, j, 'assign', 'Tirage ' + (i + 1) + '/' + slots.length,
+          e.label + (id === 'compose5-stats' ? ' — ' + (e.indices || []).slice(0, 2).join(' · ') : ' · ' + e.meta) +
+          (cout ? ' · coût ' + cout + ' € de jeu' : '') + ' · valeur cachée',
+          { item: e.id, itemIndex: i, slots: slots, cout: cout, budget: id === 'draft20' ? 20 : null })); }); });
+    } else if (id === 'meilleur-five-dates') {
+      s.challenge.items = ents.filter(function (e) { return e.date; }).slice(0, 5);
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'order', 'Du plus ancien au plus récent',
+        'Touche les noms dans l’ordre des dates cachées.', { items: itemsPublics(s.challenge.items, true) })); });
+    } else if (id === 'five-mystere-autre') {
+      s.challenge.items = ents.slice(0, 15);
+      for (var slot2 = 0; slot2 < 5; slot2++) pourChaque(function (j) {
+        var options = s.challenge.items.slice(slot2 * 3, slot2 * 3 + 3);
+        s.file.push(prompt(s, j, 'gift', 'Slot ' + (slot2 + 1) + ' — choisis pour ' + s.joueurs[(j + 1) % P],
+          'Choisis en secret le profil que ton voisin devra placer.',
+          { slot: slot2, cible: (j + 1) % P, items: itemsPublics(options, true) })); });
+    } else if (id === 'bracket-debat') {
+      s.challenge.items = ents.slice(0, 8); s.challenge.bracket = [s.challenge.items];
+      genererBracket(s);
+    } else if (id === 'pourcentage-ressemblance') {
+      s.challenge.paire = ents.slice(0, 2);
+      s.challenge.valeur = ressemblance(ents[0], ents[1]);
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'numeric', 'Quel pourcentage de ressemblance ?',
+        ents[0].label + ' (' + ents[0].tags.join(', ') + ') ↔ ' + ents[1].label + ' (' + ents[1].tags.join(', ') + ')',
+        { min: 0, max: 100, unite: '%' })); });
+    } else if (id === 'plus-titres-risque') {
+      var num = s.challenge.numeriques[0]; s.challenge.numerique = num;
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'risk', 'Le plus proche gagne',
+        num.question + ' Mise des points de jeu : tu la perds si tu n’es pas le plus proche.',
+        { min: 0, max: 100000, unite: num.unite })); });
+    } else if (id === 'valeur-clubs' || id === 'mercato') {
+      s.challenge.pool = ents.slice(0, 12).map(function (e) {
+        return Object.assign({}, e, { cout: clamp(Math.round(e.valeurJeu / 4), 5, 40) }); });
+      s.challenge.cible = 260; s.challenge.budget = id === 'mercato' ? 100 : 999;
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'pick',
+        id === 'mercato' ? 'Reconstruis ton équipe' : 'Approche la cible ' + s.challenge.cible + ' M€ de jeu',
+        id === 'mercato' ? 'Cinq recrues, budget 100, maximum deux du même groupe.'
+          : 'Cinq profils de groupes différents, sans dépasser la cible.',
+        { items: itemsPublics(s.challenge.pool, false), taille: 5, budget: s.challenge.budget })); });
+    } else if (id === 'equipe-lettre') {
+      var lettres = 'ABCDEFGHLMNPRSTV'; s.challenge.lettre = lettres[Math.floor(rng() * lettres.length)];
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'letter', 'Lettre ' + s.challenge.lettre,
+        'Cite cinq noms de l’univers commençant par ' + s.challenge.lettre + ', séparés par des virgules.',
+        { lettre: s.challenge.lettre })); });
+    } else if (id === 'audio-off') {
+      var q = s.challenge.questions[0]; s.challenge.question = q;
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'choice', '🔇 Sans entendre',
+        q.question, { items: q.choix.map(function (c) { return { id: c, label: c }; }) })); });
+    } else if (id === 'connexions') {
+      var groupes = {}; deck.entites.forEach(function (e) { var g = e.tags[0]; if (g) (groupes[g] = groupes[g] || []).push(e); });
+      var bons = Object.keys(groupes).filter(function (g) { return groupes[g].length >= 4; });
+      var groupe = bons[Math.floor(rng() * bons.length)];
+      var cible = tirer(groupes[groupe], 4, rng);
+      var autres = tirer(deck.entites.filter(function (e) { return e.tags[0] !== groupe; }), 4, rng);
+      s.challenge.cibleIds = cible.map(function (e) { return e.id; }); s.challenge.groupe = groupe;
+      s.challenge.items = melanger(cible.concat(autres), rng);
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'select', 'Trouve les quatre connectés',
+        'Un critère commun relie quatre noms. Chrono : ' + s.chronoSec + ' s.',
+        { items: itemsPublics(s.challenge.items, true), taille: 4 })); });
+    } else if (id === 'tirs-buts') {
+      s.challenge.questions = tirer(deck.questions, 10, rng);
+      for (var tir = 0; tir < 5; tir++) for (var j2 = 0; j2 < 2; j2++) {
+        var qq = s.challenge.questions[tir * 2 + j2];
+        s.file.push(prompt(s, j2, 'choice', 'Tir ' + (tir + 1) + '/5', qq.question,
+          { items: qq.choix.map(function (c) { return { id: c, label: c }; }), questionIndex: tir * 2 + j2, secret: false }));
+      }
+    } else if (id === 'imposteur-dessin') {
+      s.challenge.secret = ents[0]; s.challenge.imposteur = Math.floor(rng() * P);
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'draw', 'Ton indice dessiné',
+        j === s.challenge.imposteur ? 'Tu es l’imposteur : dessine un indice vague, sans écrire.'
+          : 'Nom secret : ' + s.challenge.secret.label + '. Dessine un indice, sans écrire le nom.', {})); });
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'vote', 'Qui est l’imposteur ?',
+        'Vote en secret après avoir vu les dessins.', { items: s.joueurs.map(function (n, i) { return { id: String(i), label: n }; }) })); });
+    } else if (id === 'pas-meme') {
+      var cats = { football: 'un club ou un joueur', anime: 'un personnage ou un anime', cinema: 'un film ou un acteur' };
+      s.challenge.categorie = cats[s.univers];
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'text', 'Ne dis pas la même chose',
+        'Écris ' + s.challenge.categorie + '. Unique = points, doublon = zéro.', {})); });
+    }
+    s.prompt = s.file[0] || null;
+    return s;
+  }
+  function genererBracket(s) {
+    var niveau = s.challenge.bracket[s.challenge.bracket.length - 1];
+    if (niveau.length < 2) return;
+    for (var i = 0; i < niveau.length; i += 2) {
+      var a = niveau[i], b = niveau[i + 1]; if (!b) continue;
+      for (var j = 0; j < s.joueurs.length; j++)
+        s.file.push(prompt(s, j, 'vote', 'Duel débat', a.label + ' ou ' + b.label + ' ? Débattez 20 secondes, puis vote.',
+          { duel: [a.id, b.id], items: [{ id: a.id, label: a.label }, { id: b.id, label: b.label }] }));
+    }
+  }
+  function commencerTour(s) { if (s.phase === 'pass') s.phase = 'input'; return s.prompt; }
+  function soumettre(s, joueur, action) {
+    if (s.fini) throw new Error('Partie terminée');
+    if (!s.prompt) throw new Error('Aucune question en cours');
+    if (s.prompt.joueur !== joueur) throw new Error('Ce n’est pas ton tour');
+    if (s.phase === 'pass') throw new Error('Écran de passage : confirme d’abord');
+    validerAction(s, action);
+    s.reponses.push({ prompt: s.prompt, joueur: joueur, action: action, at: Date.now() });
+    s.file.shift();
+    if (s.format.id === 'bracket-debat' && !s.file.length) avancerBracket(s);
+    if (s.file.length) { s.prompt = s.file[0]; s.phase = s.prompt.secret ? 'pass' : 'input'; }
+    else revelerManche(s);
+    return s;
+  }
+  function validerAction(s, a) {
+    var p = s.prompt, kind = p.kind;
+    if (!a || typeof a !== 'object') throw new Error('Action invalide');
+    if (kind === 'bid' && (!isFinite(a.bid) || a.bid < 0 || a.bid > p.budget)) throw new Error('Enchère hors budget');
+    if (kind === 'assign' && (a.slot == null || a.slot < 0 || a.slot >= p.slots.length)) throw new Error('Slot invalide');
+    if ((kind === 'choice' || kind === 'vote' || kind === 'gift') && !a.choix) throw new Error('Choix manquant');
+    if ((kind === 'numeric' || kind === 'risk') && !isFinite(a.valeur)) throw new Error('Nombre manquant');
+    if (kind === 'risk' && (!isFinite(a.mise) || a.mise < 0 || a.mise > s.banque[p.joueur])) throw new Error('Mise invalide');
+    if ((kind === 'select' || kind === 'pick') && (!Array.isArray(a.selection) || a.selection.length !== p.taille))
+      throw new Error('Sélection de ' + p.taille + ' requise');
+    if (kind === 'order' && (!Array.isArray(a.selection) || a.selection.length !== p.items.length)) throw new Error('Ordre complet requis');
+    if ((kind === 'text' || kind === 'letter') && !String(a.texte || '').trim()) throw new Error('Texte manquant');
+    if (kind === 'draw' && !a.dessin && !String(a.texte || '').trim()) throw new Error('Dessin ou indice texte requis');
+  }
+  function avancerBracket(s) {
+    var niveau = s.challenge.bracket[s.challenge.bracket.length - 1], vainqueurs = [];
+    for (var i = 0; i < niveau.length; i += 2) {
+      var a = niveau[i], b = niveau[i + 1]; if (!b) { vainqueurs.push(a); continue; }
+      var votes = s.reponses.filter(function (r) { return r.prompt.duel && r.prompt.duel[0] === a.id; });
+      var va = votes.filter(function (r) { return r.action.choix === a.id; }).length;
+      vainqueurs.push(va >= votes.length - va ? a : b);
+    }
+    s.challenge.bracket.push(vainqueurs);
+    if (vainqueurs.length > 1) { s.reponses = []; genererBracket(s); }
+  }
+  function ajouter(s, joueur, pts) { s.scores[joueur] += Math.round(pts); }
+  function revelerManche(s) {
+    var id = s.format.id, ch = s.challenge, detail = '';
+    if (id === 'trio-encheres' || id === 'five-500-silhouettes' || id === 'encheres-puissance20') {
+      var parSlot = ch.items.map(function (_, slot) {
+        return s.reponses.filter(function (r) { return r.prompt.slot === slot; })
+          .map(function (r) { return { joueur: r.joueur, bid: Number(r.action.bid) }; }); });
+      var res = scoreEncheres(ch.items, parSlot);
+      Object.keys(res.scores).forEach(function (j) { ajouter(s, j, res.scores[j]); });
+      detail = ch.items.map(function (e) { return e.label + ' (force de jeu ' + e.forceJeu + ')'; }).join(' · ');
+    } else if (id === 'xi-aveugle' || id === 'compose5-stats' || id === 'draft20' || id === 'classement-aveugle') {
+      s.joueurs.forEach(function (_, j) {
+        var reps = s.reponses.filter(function (r) { return r.joueur === j; });
+        var slots = new Array(ch.slots.length).fill(null), cout = 0;
+        reps.forEach(function (r) { if (slots[r.action.slot] == null) slots[r.action.slot] = r.prompt.itemIndex;
+          cout += r.prompt.cout || 0; });
+        var pts = id === 'classement-aveugle'
+          ? scoreClassement(ch.items, slots.map(function (idx) { return ch.items[idx] && ch.items[idx].id; }))
+          : scoreAssignation(ch.items, slots);
+        if (id === 'draft20' && cout > 20) pts = Math.round(pts / 2);
+        ajouter(s, j, pts); });
+      detail = ch.items.map(function (e) { return e.label + ' ' + e.forceJeu; }).join(' · ');
+    } else if (id === 'meilleur-five-dates') {
+      var vrai = ch.items.slice().sort(function (a, b) { return a.date - b.date; }).map(function (e) { return e.id; });
+      s.reponses.forEach(function (r) { var pts = 0;
+        r.action.selection.forEach(function (x, i) { if (vrai[i] === x) pts += 25; }); ajouter(s, r.joueur, pts); });
+      detail = ch.items.map(function (e) { return e.label + ' ' + e.date; }).join(' · ');
+    } else if (id === 'five-mystere-autre') {
+      var parId = {}; s.deck.entites.forEach(function (e) { parId[e.id] = e; });
+      s.reponses.forEach(function (r) { var e = parId[r.action.choix];
+        if (e) { ajouter(s, r.prompt.cible, e.forceJeu); ajouter(s, r.joueur, Math.max(0, 60 - e.forceJeu)); } });
+      detail = 'Les cadeaux sont révélés dans l’historique de la manche.';
+    } else if (id === 'bracket-debat') {
+      var champ = ch.bracket[ch.bracket.length - 1][0];
+      s.joueurs.forEach(function (_, j) { ajouter(s, j, 20); });
+      detail = 'Champion du vote du groupe : ' + champ.label + ' (débat, pas un fait).';
+    } else if (id === 'pourcentage-ressemblance') {
+      var best = Math.min.apply(null, s.reponses.map(function (r) { return Math.abs(r.action.valeur - ch.valeur); }));
+      s.reponses.forEach(function (r) { ajouter(s, r.joueur,
+        Math.max(0, 100 - Math.abs(r.action.valeur - ch.valeur)) + (Math.abs(r.action.valeur - ch.valeur) === best ? 25 : 0)); });
+      detail = 'Ressemblance calculée : ' + ch.valeur + ' % de tags communs vérifiés.';
+    } else if (id === 'plus-titres-risque') {
+      var gains = scoreRisque(ch.numerique.valeur, s.reponses.map(function (r) {
+        return { joueur: r.joueur, estimation: Number(r.action.valeur), mise: Number(r.action.mise) }; }));
+      Object.keys(gains).forEach(function (j) { s.banque[j] += gains[j]; ajouter(s, j, gains[j]); });
+      detail = 'Valeur vérifiée : ' + ch.numerique.valeur + ' ' + ch.numerique.unite + '.';
+    } else if (id === 'valeur-clubs' || id === 'mercato') {
+      s.reponses.forEach(function (r) {
+        if (id === 'mercato') { var m = scoreMercato(ch.pool, r.action.selection, ch.budget); ajouter(s, r.joueur, m.ok ? m.score : 0); }
+        else { var sel = ch.pool.filter(function (e) { return r.action.selection.indexOf(e.id) >= 0; });
+          var somme = sel.reduce(function (x, e) { return x + e.valeurJeu; }, 0);
+          var groupes = new Set(sel.map(function (e) { return e.tags[0]; })).size;
+          ajouter(s, r.joueur, somme <= ch.cible && groupes === 5 ? Math.max(0, 200 - (ch.cible - somme)) : 0); } });
+      detail = id === 'mercato' ? 'Simulation : force de jeu + synergie de groupe.' : 'Cible : ' + ch.cible + ' M€ de jeu.';
+    } else if (id === 'equipe-lettre' || id === 'pas-meme') {
+      var compte = {};
+      var listes = s.reponses.map(function (r) {
+        var noms = id === 'equipe-lettre' ? String(r.action.texte).split(',').map(function (x) { return x.trim(); }).filter(Boolean)
+          : [String(r.action.texte).trim()];
+        noms.forEach(function (n) { compte[norm(n)] = (compte[norm(n)] || 0) + 1; });
+        return { joueur: r.joueur, noms: noms }; });
+      listes.forEach(function (l) { var pts = 0;
+        l.noms.slice(0, 5).forEach(function (n) {
+          var valide = s.deck.entites.some(function (e) { return norm(e.label) === norm(n); });
+          var lettreOk = id !== 'equipe-lettre' || norm(n)[0] === norm(ch.lettre)[0];
+          if (valide && lettreOk && compte[norm(n)] === 1) pts += 25; });
+        ajouter(s, l.joueur, pts); });
+      detail = id === 'equipe-lettre' ? 'Lettre : ' + ch.lettre : 'Doublons = zéro.';
+    } else if (id === 'audio-off' || id === 'tirs-buts') {
+      s.reponses.forEach(function (r) {
+        var q = id === 'tirs-buts' ? ch.questions[r.prompt.questionIndex] : ch.question;
+        if (r.action.choix === q.reponse) ajouter(s, r.joueur, id === 'tirs-buts' ? 100 : 100); });
+      detail = id === 'tirs-buts' ? 'Buts = bonnes réponses.' : 'Bonne réponse : ' + ch.question.reponse + '.';
+    } else if (id === 'connexions') {
+      s.reponses.forEach(function (r) { var bons = r.action.selection.filter(function (x) {
+        return ch.cibleIds.indexOf(x) >= 0; }).length; ajouter(s, r.joueur, bons * 30 + (bons === 4 ? 40 : 0)); });
+      detail = 'Critère commun : ' + ch.groupe + '.';
+    } else if (id === 'imposteur-dessin') {
+      var votes = s.reponses.filter(function (r) { return r.prompt.kind === 'vote'; });
+      var contre = votes.filter(function (r) { return Number(r.action.choix) === ch.imposteur; }).length;
+      votes.forEach(function (r) { if (Number(r.action.choix) === ch.imposteur) ajouter(s, r.joueur, 100); });
+      if (contre <= s.joueurs.length / 2) ajouter(s, ch.imposteur, 150);
+      detail = 'Imposteur : ' + s.joueurs[ch.imposteur] + ' · nom secret : ' + ch.secret.label + '.';
+    }
+    s.historique.push({ manche: s.manche, detail: detail, scores: s.scores.slice() });
+    s.phase = 'reveal'; s.prompt = null; s.dernierDetail = detail;
+    if (s.manche >= s.manches || id === 'xi-aveugle' || id === 'bracket-debat') s.fini = true;
+    return s;
+  }
+  function mancheSuivante(s) {
+    if (s.fini) { s.phase = 'final'; return s; }
+    return nouvelleManche(s);
+  }
+  function classement(s) {
+    return s.joueurs.map(function (n, i) { return { pseudo: n, score: s.scores[i], banque: s.banque[i] }; })
+      .sort(function (a, b) { return b.score - a.score; })
+      .map(function (x, i) { x.rang = i + 1; return x; });
+  }
+  function actionAuto(s) { /* aide tests/démo, jamais utilisée pour tricher en partie */
+    var p = s.prompt; if (!p) return null;
+    if (p.kind === 'bid') return { bid: Math.min(p.budget, 10 + p.joueur * 5) };
+    if (p.kind === 'assign') return { slot: p.itemIndex % p.slots.length };
+    if (p.kind === 'choice' || p.kind === 'vote' || p.kind === 'gift') return { choix: p.items[0].id };
+    if (p.kind === 'numeric') return { valeur: 50 };
+    if (p.kind === 'risk') return { valeur: 50, mise: 50 };
+    if (p.kind === 'select' || p.kind === 'pick' || p.kind === 'order')
+      return { selection: p.items.slice(0, p.taille || p.items.length).map(function (e) { return e.id; }) };
+    if (p.kind === 'letter') return { texte: s.deck.entites.filter(function (e) {
+      return norm(e.label)[0] === norm(s.challenge.lettre)[0]; }).slice(0, 5).map(function (e) { return e.label; }).join(', ') || '—' };
+    if (p.kind === 'draw') return { texte: 'indice dessiné' };
+    if (p.kind === 'text') return { texte: s.deck.entites[p.joueur].label };
+    return {};
+  }
+
+  /* ---------- interface soirée ---------- */
+  var ui = { feuille: null, session: null, format: null, univers: 'football', mode: 'local',
+    selection: [], ordre: [], timer: null, online: null };
+  function feuille() {
+    if (!ui.feuille) { ui.feuille = document.createElement('section');
+      ui.feuille.className = 'feuille feuille-large'; ui.feuille.id = 'feuille-soiree';
+      ui.feuille.setAttribute('aria-label', 'Mode Soirée');
+      document.body.appendChild(ui.feuille); }
+    return ui.feuille;
+  }
+  function montrer(html) { var f = feuille(); f.innerHTML = html; f.classList.add('ouvert');
+    var fond = document.querySelector('#fond'); if (fond) fond.classList.add('ouvert');
+    f.scrollTop = 0; return f; }
+  function fermer() { if (ui.timer) clearInterval(ui.timer);
+    if (ui.feuille) ui.feuille.classList.remove('ouvert');
+    var fond = document.querySelector('#fond'); if (fond) fond.classList.remove('ouvert'); }
+  function joueursLocaux() { try { return JSON.parse(global.localStorage.getItem('qiduel-joueurs-locaux') || '[]'); } catch (e) { return []; } }
+  function chargerPack(univers, suite) {
+    var charger = function (src, ok) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; document.body.appendChild(sc); };
+    if (univers === 'football') {
+      if (global.QIDUEL_FOOT) return suite();
+      return charger('football.js', suite);
+    }
+    var cle = univers === 'anime' ? 'EMOVIE_DATA_ANIME' : 'EMOVIE_DATA_CINEMA';
+    if (global[cle]) return suite();
+    charger(univers === 'anime' ? 'data-anime.js' : 'data-cinema.js', suite);
+  }
+  function ouvrir() {
+    var f = montrer('<h2>🎉 Mode Soirée</h2>' +
+      '<p>Pass-and-play sur un téléphone ou duel en ligne. Manches courtes, relances du groupe, revanche immédiate : le rythme vient des joueurs, pas d’un flux infini.</p>' +
+      '<div class="soiree-univers" role="tablist">' +
+      [['football', '⚽ Le stade'], ['anime', '★ L’arène shōnen'], ['cinema', '🎬 La salle obscure']].map(function (u) {
+        return '<button type="button" data-soiree-univers="' + u[0] + '"' +
+          (ui.univers === u[0] ? ' class="actif"' : '') + '>' + u[1] + '</button>'; }).join('') + '</div>' +
+      '<div id="soiree-formats"></div>' +
+      '<button class="fermer" type="button" id="soiree-fermer">Fermer</button>');
+    f.querySelector('#soiree-fermer').onclick = fermer;
+    f.querySelectorAll('[data-soiree-univers]').forEach(function (b) {
+      b.onclick = function () { ui.univers = b.dataset.soireeUnivers; ouvrir(); }; });
+    var zone = f.querySelector('#soiree-formats');
+    zone.innerHTML = FORMATS.map(function (fmt) {
+      var dispo = fmt.univers.indexOf(ui.univers) >= 0;
+      return '<article class="c300-carte' + (dispo ? '' : ' c300-indispo') + '">' +
+        '<div class="c300-carte-haut"><span class="c300-code">' + (fmt.priorite === 1 ? '⭐ PRIORITAIRE' : 'SOIRÉE') + '</span>' +
+        '<span class="c300-badge ' + (dispo ? 'c300-ok' : 'c300-masque') + '">' +
+        (dispo ? 'JOUABLE EN LOCAL' : 'AUTRE UNIVERS') + '</span></div>' +
+        '<h3>' + fmt.icone + ' ' + esc(fmt.nom) + '</h3><p>' + esc(fmt.regle) + '</p>' +
+        '<p class="c300-meta">' + fmt.min + '–' + fmt.max + ' joueurs · ' + fmt.duree +
+        ' · scoring ' + fmt.scoring + ' · catalogue ' + fmt.catalogue.join(', ') + '</p>' +
+        '<button class="btn btn-local" type="button" data-soiree-format="' + fmt.id + '"' +
+        (dispo ? '' : ' disabled') + '>Préparer la soirée</button></article>';
+    }).join('');
+    zone.querySelectorAll('[data-soiree-format]').forEach(function (b) {
+      b.onclick = function () { ui.format = b.dataset.soireeFormat; ecranLobby(); }; });
+  }
+  function ecranLobby() {
+    var fmt = PAR_FORMAT[ui.format], noms = joueursLocaux();
+    while (noms.length < Math.max(2, fmt.min)) noms.push('Joueur ' + (noms.length + 1));
+    var f = montrer('<p class="c300-meta">' + esc(ui.univers) + ' · ' + fmt.duree + '</p>' +
+      '<h2>' + fmt.icone + ' ' + esc(fmt.nom) + '</h2><p>' + esc(fmt.regle) + '</p>' +
+      '<label>Mode<select class="rech-input" id="soiree-mode">' +
+      '<option value="local">📱 Pass-and-play, un téléphone</option>' +
+      '<option value="online">🌐 Salon en ligne, chacun son téléphone</option></select></label>' +
+      '<div id="soiree-joueurs">' + noms.slice(0, Math.min(8, fmt.max)).map(function (n, i) {
+        return '<label>Joueur ' + (i + 1) + '<input class="rech-input soiree-nom" maxlength="20" value="' + esc(n) + '"></label>'; }).join('') + '</div>' +
+      '<button class="suggestion" type="button" id="soiree-ajouter">＋ Ajouter un joueur</button>' +
+      '<label>Manches courtes<select class="rech-input" id="soiree-manches">' +
+      '<option value="1">1 manche éclair</option><option value="3" selected>3 manches</option>' +
+      '<option value="5">5 manches</option></select></label>' +
+      '<p class="c300-erreur" id="soiree-erreur" role="alert"></p>' +
+      '<button class="btn btn-creer" type="button" id="soiree-lancer">Lancer</button> ' +
+      '<button class="suggestion" type="button" id="soiree-retour">Retour</button>');
+    f.querySelector('#soiree-retour').onclick = ouvrir;
+    f.querySelector('#soiree-ajouter').onclick = function () {
+      var zone = f.querySelector('#soiree-joueurs');
+      if (zone.children.length >= fmt.max) return;
+      var l = document.createElement('label');
+      l.innerHTML = 'Joueur ' + (zone.children.length + 1) +
+        '<input class="rech-input soiree-nom" maxlength="20" value="Joueur ' + (zone.children.length + 1) + '">';
+      zone.appendChild(l); };
+    f.querySelector('#soiree-lancer').onclick = function () {
+      var joueurs = Array.prototype.map.call(f.querySelectorAll('.soiree-nom'), function (i) { return i.value.trim(); }).filter(Boolean);
+      ui.mode = f.querySelector('#soiree-mode').value;
+      var manches = Number(f.querySelector('#soiree-manches').value);
+      if (ui.mode === 'online') return ecranOnline(joueurs[0] || 'Joueur 1', manches);
+      chargerPack(ui.univers, function () {
+        try { var deck = construireDeck(ui.univers);
+          ui.session = creerSession({ format: ui.format, univers: ui.univers, joueurs: joueurs,
+            deck: deck, manches: manches });
+          try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
+          ecranPartie();
+        } catch (e) { f.querySelector('#soiree-erreur').textContent = '⚠️ ' + e.message; }
+      });
+    };
+  }
+  function ecranPartie() {
+    var s = ui.session;
+    if (s.phase === 'final' || (s.fini && s.phase === 'reveal' && s._scoreVu)) return ecranScore();
+    if (s.phase === 'reveal') {
+      var f0 = montrer('<p class="c300-meta">Manche ' + s.manche + '/' + s.manches + '</p>' +
+        '<h2>✨ Révélation</h2><p>' + esc(s.dernierDetail) + '</p>' + htmlClassement(s) +
+        '<button class="btn btn-creer" type="button" id="soiree-suite">' +
+        (s.fini ? 'Voir le score final' : 'Manche suivante') + '</button>');
+      f0.querySelector('#soiree-suite').onclick = function () {
+        if (s.fini) { s._scoreVu = true; ecranScore(); } else { mancheSuivante(s); ecranPartie(); } };
+      return;
+    }
+    var p = s.prompt, nom = s.joueurs[p.joueur];
+    if (s.phase === 'pass') {
+      var f1 = montrer('<div class="soiree-pass"><p>📱 Passe le téléphone à</p><h2>' + esc(nom) + '</h2>' +
+        '<p>Les autres regardent ailleurs : écran secret, anti-triche local.</p>' +
+        '<button class="btn btn-creer" type="button" id="soiree-pret">Je suis ' + esc(nom) + ', je suis prêt</button></div>');
+      f1.querySelector('#soiree-pret').onclick = function () { commencerTour(s); ecranPartie(); };
+      return;
+    }
+    ui.selection = []; ui.ordre = [];
+    var corps = '<p class="c300-meta">Manche ' + s.manche + '/' + s.manches + ' · au tour de <b>' + esc(nom) + '</b>' +
+      ' · ⏱ ' + s.chronoSec + ' s conseillées</p><h2>' + esc(p.titre) + '</h2><p>' + esc(p.corps) + '</p>';
+    if (p.kind === 'bid') corps += '<label>Enchère (budget ' + p.budget + ')<input class="rech-input" id="soiree-valeur" type="number" min="0" max="' + p.budget + '" value="0"></label>';
+    else if (p.kind === 'assign') corps += '<div class="choix-partie">' + p.slots.map(function (slot, i) {
+      return '<button type="button" data-soiree-slot="' + i + '">' + esc(slot) + '</button>'; }).join('') + '</div>';
+    else if (p.kind === 'choice' || p.kind === 'vote' || p.kind === 'gift')
+      corps += '<div class="choix-partie">' + p.items.map(function (e) {
+        return '<button type="button" data-soiree-choix="' + esc(e.id) + '">' + esc(e.label) + '</button>'; }).join('') + '</div>';
+    else if (p.kind === 'numeric') corps += '<label>Estimation ' + esc(p.unite || '') +
+      '<input class="rech-input" id="soiree-valeur" type="number" min="' + p.min + '" max="' + p.max + '"></label>';
+    else if (p.kind === 'risk') corps += '<label>Estimation<input class="rech-input" id="soiree-valeur" type="number"></label>' +
+      '<label>Mise en points de jeu (banque ' + s.banque[p.joueur] + ')<input class="rech-input" id="soiree-mise" type="number" min="0" max="' + s.banque[p.joueur] + '" value="50"></label>';
+    else if (p.kind === 'select' || p.kind === 'pick' || p.kind === 'order')
+      corps += '<div class="choix-partie">' + p.items.map(function (e) {
+        return '<button type="button" data-soiree-item="' + esc(e.id) + '">' + esc(e.label) +
+          (e.meta ? '<br><small>' + esc(e.meta) + '</small>' : '') +
+          (e.cout ? '<br><small>coût ' + e.cout + '</small>' : '') + '</button>'; }).join('') + '</div>' +
+        '<p class="c300-indice" id="soiree-selection">Sélection : —</p>';
+    else if (p.kind === 'draw') corps += '<canvas id="soiree-canvas" width="640" height="420" aria-label="Zone de dessin"></canvas>' +
+      '<button class="suggestion" type="button" id="soiree-effacer">Effacer</button>' +
+      '<label>Ou indice texte si dessin impossible<input class="rech-input" id="soiree-texte" maxlength="60"></label>';
+    else corps += '<label>Ta réponse<input class="rech-input" id="soiree-texte" maxlength="160" autocomplete="off"></label>';
+    corps += '<p class="c300-erreur" id="soiree-erreur" role="alert"></p>' +
+      (['assign', 'choice', 'vote', 'gift'].indexOf(p.kind) < 0
+        ? '<button class="btn btn-creer" type="button" id="soiree-valider">Valider</button>' : '') +
+      ' <button class="suggestion" type="button" id="soiree-quitter">Quitter</button>';
+    var f = montrer(corps);
+    f.querySelector('#soiree-quitter').onclick = ouvrir;
+    function envoyer(action) { try { soumettre(s, p.joueur, action); ecranPartie(); }
+      catch (e) { f.querySelector('#soiree-erreur').textContent = '⚠️ ' + e.message; } }
+    f.querySelectorAll('[data-soiree-slot]').forEach(function (b) {
+      b.onclick = function () { envoyer({ slot: Number(b.dataset.soireeSlot) }); }; });
+    f.querySelectorAll('[data-soiree-choix]').forEach(function (b) {
+      b.onclick = function () { envoyer({ choix: b.dataset.soireeChoix }); }; });
+    f.querySelectorAll('[data-soiree-item]').forEach(function (b) {
+      b.onclick = function () { var id = b.dataset.soireeItem;
+        if (p.kind === 'order') { if (ui.ordre.indexOf(id) < 0) ui.ordre.push(id); }
+        else { var i = ui.selection.indexOf(id);
+          if (i >= 0) ui.selection.splice(i, 1); else if (ui.selection.length < p.taille) ui.selection.push(id); }
+        b.classList.toggle('choisi');
+        var labels = {}; p.items.forEach(function (e) { labels[e.id] = e.label; });
+        f.querySelector('#soiree-selection').textContent = 'Sélection : ' +
+          (p.kind === 'order' ? ui.ordre : ui.selection).map(function (x) { return labels[x]; }).join(' → '); }; });
+    var canvas = f.querySelector('#soiree-canvas');
+    if (canvas) { var ctx = canvas.getContext('2d'); ctx.lineWidth = 7; ctx.lineCap = 'round';
+      ctx.strokeStyle = '#FFF7ED'; var dessin = false;
+      canvas.addEventListener('pointerdown', function (e) { dessin = true; ctx.beginPath();
+        var r = canvas.getBoundingClientRect();
+        ctx.moveTo((e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height); });
+      canvas.addEventListener('pointermove', function (e) { if (!dessin) return;
+        var r = canvas.getBoundingClientRect();
+        ctx.lineTo((e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height); ctx.stroke(); });
+      canvas.addEventListener('pointerup', function () { dessin = false; });
+      f.querySelector('#soiree-effacer').onclick = function () { ctx.clearRect(0, 0, canvas.width, canvas.height); }; }
+    var valider = f.querySelector('#soiree-valider');
+    if (valider) valider.onclick = function () {
+      if (p.kind === 'bid') return envoyer({ bid: Number(f.querySelector('#soiree-valeur').value) });
+      if (p.kind === 'numeric') return envoyer({ valeur: Number(f.querySelector('#soiree-valeur').value) });
+      if (p.kind === 'risk') return envoyer({ valeur: Number(f.querySelector('#soiree-valeur').value),
+        mise: Number(f.querySelector('#soiree-mise').value) });
+      if (p.kind === 'select' || p.kind === 'pick') return envoyer({ selection: ui.selection.slice() });
+      if (p.kind === 'order') return envoyer({ selection: ui.ordre.slice() });
+      if (p.kind === 'draw') return envoyer({ dessin: canvas ? canvas.toDataURL('image/png') : null,
+        texte: f.querySelector('#soiree-texte').value });
+      return envoyer({ texte: f.querySelector('#soiree-texte').value });
+    };
+  }
+  function htmlClassement(s) {
+    return '<ol class="classement-partie">' + classement(s).map(function (x) {
+      return '<li><span>' + x.rang + '. ' + esc(x.pseudo) + '</span><b>' + x.score + ' pts</b></li>'; }).join('') + '</ol>';
+  }
+  function ecranScore() {
+    var s = ui.session, cl = classement(s);
+    var f = montrer('<h2>🏆 ' + esc(cl[0].pseudo) + ' remporte la soirée !</h2>' + htmlClassement(s) +
+      '<p>Revanche immédiate, même groupe, nouveau tirage. Pause conseillée après deux soirées : la rétention vient du groupe, pas de l’addiction.</p>' +
+      '<button class="btn btn-creer" type="button" id="soiree-revanche">Revanche</button> ' +
+      '<button class="suggestion" type="button" id="soiree-autre">Autre format</button> ' +
+      '<button class="fermer" type="button" id="soiree-fermer">Fermer</button>');
+    f.querySelector('#soiree-revanche').onclick = function () {
+      ui.session = creerSession({ format: s.format.id, univers: s.univers, joueurs: s.joueurs,
+        deck: s.deck, manches: s.manches }); ecranPartie(); };
+    f.querySelector('#soiree-autre').onclick = ouvrir;
+    f.querySelector('#soiree-fermer').onclick = fermer;
+    try { var h = JSON.parse(global.localStorage.getItem('emovie-soiree-historique') || '[]');
+      h.unshift({ date: new Date().toISOString(), format: s.format.id, univers: s.univers, classement: cl });
+      global.localStorage.setItem('emovie-soiree-historique', JSON.stringify(h.slice(0, 30))); } catch (e) {}
+  }
+
+  /* ---------- online Supabase, aucun faux salon ---------- */
+  function authOnline() {
+    var session = null;
+    try { session = JSON.parse(global.localStorage.getItem('emovie-online-session') || 'null'); } catch (e) {}
+    if (session && session.access_token && session.expires_at * 1000 > Date.now() + 60000)
+      return Promise.resolve(session);
+    return fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', { method: 'POST',
+      headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ data: {} }) }).then(function (r) {
+        if (!r.ok) throw new Error('Connexion invité refusée');
+        return r.json(); }).then(function (s) {
+        try { global.localStorage.setItem('emovie-online-session', JSON.stringify(s)); } catch (e) {}
+        return s; });
+  }
+  function rpc(nom, args) {
+    return authOnline().then(function (s) {
+      return fetch(QIDUEL_ONLINE.supabaseUrl + '/rest/v1/rpc/' + nom, { method: 'POST',
+        headers: { apikey: QIDUEL_ONLINE.publishableKey, Authorization: 'Bearer ' + s.access_token,
+          'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
+    }).then(function (r) { return r.json().catch(function () { return null; }).then(function (d) {
+      if (!r.ok) throw new Error((d && (d.message || d.hint)) || 'Erreur serveur'); return d; }); });
+  }
+  function ecranOnline(pseudo, manches) {
+    var fmt = PAR_FORMAT[ui.format];
+    var f = montrer('<h2>🌐 ' + esc(fmt.nom) + ' en ligne</h2>' +
+      '<p>Salon par code, serveur autorité. Si le SQL soirée n’est pas encore appliqué, l’app le dira honnêtement, sans faux salon.</p>' +
+      '<label>Ton pseudo<input class="rech-input" id="soiree-on-pseudo" value="' + esc(pseudo) + '"></label>' +
+      '<button class="btn btn-creer" type="button" id="soiree-on-creer">Créer un salon</button>' +
+      '<label>Code d’un ami<input class="rech-input" id="soiree-on-code" maxlength="6" style="text-transform:uppercase"></label>' +
+      '<button class="btn btn-rejoindre" type="button" id="soiree-on-rejoindre">Rejoindre</button>' +
+      '<p class="c300-erreur" id="soiree-on-erreur" role="alert"></p>' +
+      '<button class="suggestion" type="button" id="soiree-on-retour">Retour</button>');
+    f.querySelector('#soiree-on-retour').onclick = ecranLobby;
+    function erreur(e) { f.querySelector('#soiree-on-erreur').textContent =
+      '⚠️ ' + e.message + (/emovie_soiree|function|schema cache/i.test(e.message)
+        ? ' — SQL soirée à appliquer côté serveur (supabase/soiree.sql), le local marche déjà.' : ''); }
+    f.querySelector('#soiree-on-creer').onclick = function () {
+      var p = f.querySelector('#soiree-on-pseudo').value.trim(); if (!p) return erreur(new Error('Pseudo requis'));
+      rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree', p_visibility: 'prive',
+        p_players_min: fmt.min, p_players_max: fmt.max, p_teams_mode: 'individuel',
+        p_variant: ui.format, p_round_seconds: 30, p_difficulty: 2 })
+        .then(function (r) { ui.online = { roomId: r.room_id, code: r.code, manches: manches, hote: true };
+          ecranSalonOnline(); }).catch(erreur); };
+    f.querySelector('#soiree-on-rejoindre').onclick = function () {
+      var p = f.querySelector('#soiree-on-pseudo').value.trim();
+      var c = f.querySelector('#soiree-on-code').value.trim().toUpperCase();
+      rpc('qiduel_join_room', { p_code: c, p_pseudo: p })
+        .then(function (r) { ui.online = { roomId: r.room_id, code: r.code || c, manches: manches, hote: false };
+          ecranSalonOnline(); }).catch(erreur); };
+  }
+  function ecranSalonOnline() {
+    var o = ui.online;
+    Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+      rpc('emovie_soiree_etat', { p_room: o.roomId }).catch(function (e) { return { erreur: e.message }; })])
+    .then(function (res) {
+      var snap = res[0], etat = res[1];
+      var joueurs = (snap.players || snap.joueurs || []).map(function (j) {
+        return '<li>' + esc(j.pseudo) + (j.ready || j.pret ? ' · prêt' : '') + '</li>'; }).join('');
+      var f = montrer('<h2>Salon <span class="c300-code-salon">' + esc(o.code) + '</span></h2>' +
+        '<ul class="liste-joueurs">' + joueurs + '</ul>' +
+        (etat.erreur ? '<p class="salon-alerte">⚠️ ' + esc(etat.erreur) +
+          ' — SQL soirée à appliquer (supabase/soiree.sql). Aucune fausse partie.</p>'
+          : '<pre class="soiree-etat">' + esc(JSON.stringify(etat, null, 2)) + '</pre>') +
+        '<button class="btn btn-local" type="button" id="soiree-on-pret">Je suis prêt</button> ' +
+        (o.hote ? '<button class="btn btn-creer" type="button" id="soiree-on-lancer">Lancer</button> ' : '') +
+        '<button class="suggestion" type="button" id="soiree-on-refresh">Actualiser</button> ' +
+        '<button class="fermer" type="button" id="soiree-on-quitter">Quitter</button>');
+      f.querySelector('#soiree-on-refresh').onclick = ecranSalonOnline;
+      f.querySelector('#soiree-on-pret').onclick = function () {
+        rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: true }).then(ecranSalonOnline); };
+      var lancer = f.querySelector('#soiree-on-lancer');
+      if (lancer) lancer.onclick = function () {
+        rpc('qiduel_start_game', { p_room: o.roomId })
+          .then(function () { return rpc('emovie_soiree_demarrer', { p_room: o.roomId,
+            p_format: ui.format, p_univers: ui.univers, p_manches: o.manches }); })
+          .then(ecranSalonOnline).catch(function (e) { alert(e.message); }); };
+      f.querySelector('#soiree-on-quitter').onclick = function () {
+        rpc('qiduel_leave_room', { p_room: o.roomId }).catch(function () {}).then(ouvrir); };
+    }).catch(function (e) { montrer('<h2>🌐 Salon</h2><p role="alert">⚠️ ' + esc(e.message) + '</p>' +
+      '<button class="fermer" type="button" onclick="document.querySelector(\'#feuille-soiree\').classList.remove(\'ouvert\')">Fermer</button>'); });
+  }
+
+  var api = { FORMATS: FORMATS, PAR_FORMAT: PAR_FORMAT, SCHEMA_DECK: SCHEMA_DECK,
+    validerDeck: validerDeck, construireDeck: construireDeck, creerSession: creerSession,
+    commencerTour: commencerTour, soumettre: soumettre, mancheSuivante: mancheSuivante,
+    classement: classement, actionAuto: actionAuto, scoreEncheres: scoreEncheres,
+    scoreAssignation: scoreAssignation, scoreRisque: scoreRisque, ressemblance: ressemblance,
+    scoreClassement: scoreClassement, scoreMercato: scoreMercato, ouvrir: ouvrir, fermer: fermer };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  global.EMOVIE_SOIREE = api;
+})(typeof window !== 'undefined' ? window : globalThis);

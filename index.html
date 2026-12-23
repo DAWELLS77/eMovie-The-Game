@@ -75,6 +75,7 @@
         </div>
       </article>
     </div>
+    <button class="btn btn-creer btn-tous-jeux" type="button" id="btn-soiree">🎉 Mode Soirée, pass-and-play et duels</button>
     <button class="btn btn-local btn-tous-jeux" type="button" id="btn-catalogue300">🎮 Voir tous les jeux</button>
   </section>
 
@@ -217,6 +218,12 @@ function chargerCatalogue300(suite) {
   chargerFootDefis(function () { charger('catalogue300.js', suite); });
 }
 window.EMOVIE_CHARGER_CATALOGUE300 = chargerCatalogue300;
+document.getElementById('btn-soiree').addEventListener('click', function () {
+  var ouvrir = function () { window.EMOVIE_SOIREE.ouvrir(); };
+  if (window.EMOVIE_SOIREE) { ouvrir(); return; }
+  var s = document.createElement('script'); s.src = 'soiree.js'; s.onload = ouvrir;
+  document.body.appendChild(s);
+});
 document.getElementById('btn-catalogue300').addEventListener('click', function () {
   chargerCatalogue300(function () { window.EMOVIE_CATALOGUE300.ouvrir({}); });
 });
