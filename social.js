@@ -21,7 +21,7 @@ const QIDUEL_SOCIAL = (() => {
   const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   const idPublic=(rand=Math.random)=>'QD-'+Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(rand()*31)]).join('');
   function profilInitial(pseudo='Invité',rand){return{version:1,pseudo:String(pseudo).slice(0,20)||'Invité',idPublic:idPublic(rand),avatar:'q-duel',cadre:'corail',couleur:'#FF5A5F',banniere:'duel',presentation:'',creeLe:new Date().toISOString(),statut:'disponible',visibilite:'public',masquerStats:false,invitations:'tous',presenceVisible:true,compte:'invite'};}
-  function niveau(xp){return Math.max(1,Math.floor(Math.sqrt(Math.max(0,xp)/100))+1);}
+  function niveau(xp){return (typeof QIDUEL_PROG!=='undefined')?QIDUEL_PROG.niveau(xp):Math.max(1,Math.floor(Math.sqrt(Math.max(0,xp)/100))+1);}
   function stats(historique=[]){
     const s={parties:historique.length,victoires:0,defaites:0,egalites:0,tempsMs:0,xp:0,serieActuelle:0,meilleureSerie:0,meilleurScore:0,parJeu:{},parUnivers:{}};
     let serie=0;
@@ -45,7 +45,9 @@ const QIDUEL_SOCIAL = (() => {
     etat.recents=etat.recents.slice(0,20);
     if(!moi)return{enregistre:false,raison:'profil absent de la partie'};
     const issue=r.egalite&&moi.rang===1?'egalite':(moi.rang===1?'victoire':'defaite');
-    const entree={id:r.id||('partie-'+Date.now()),jeuId:r.jeuId,jeuNom:r.jeuNom,univers:r.univers||'football',date:new Date().toISOString(),dureeMs:r.dureeMs||0,score:moi.score||0,rang:moi.rang,joueurs:r.classement.length,issue,xp:issue==='victoire'?60:issue==='egalite'?35:20};
+    const jour=new Date().toISOString().slice(0,10);
+    const xp=(typeof QIDUEL_PROG!=='undefined')?QIDUEL_PROG.calculerXP({issue,score:moi.score||0,difficulte:r.difficulte||1,dureeMs:r.dureeMs||0,decouverte:!etat.historique.some(h=>h.jeuId===r.jeuId),avecAmis:r.classement.length>2,serie:stats(etat.historique).serieActuelle,repetitionsJour:etat.historique.filter(h=>h.jeuId===r.jeuId&&String(h.date).slice(0,10)===jour).length,xpJour:etat.historique.filter(h=>String(h.date).slice(0,10)===jour).reduce((a,h)=>a+(h.xp||0),0)}):(issue==='victoire'?60:issue==='egalite'?35:20);
+    const entree={id:r.id||('partie-'+Date.now()),jeuId:r.jeuId,jeuNom:r.jeuNom,univers:r.univers||'football',date:new Date().toISOString(),dureeMs:r.dureeMs||0,score:moi.score||0,rang:moi.rang,joueurs:r.classement.length,issue,xp};
     if(etat.historique.some(h=>h.id===entree.id))return{enregistre:false,raison:'déjà enregistré'};
     etat.historique.unshift(entree);etat.historique=etat.historique.slice(0,100);
     return{enregistre:true,entree};
@@ -90,7 +92,7 @@ const QIDUEL_SOCIAL = (() => {
     const mins=Math.round(st.tempsMs/60000);
     f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${esc(p.couleur)}">${av.icone}</div><div><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité QIDUEL, aucun compte obligatoire.')}</p></div></div>
     <div class="profil-stats">${[['Parties',st.parties],['Victoires',st.victoires],['Défaites',st.defaites],['Égalités',st.egalites],['Taux victoire',st.tauxVictoire+' %'],['Temps',mins+' min'],['Meilleure série',st.meilleureSerie],['Meilleur score',st.meilleurScore]].map(x=>`<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>
-    <h3>Badges</h3><div class="chips">${bd.length?bd.map(b=>`<span class="chip">${b.icone} ${esc(b.nom)}</span>`).join(''):'<span class="chip">Joue une partie pour débloquer ton premier badge</span>'}</div>
+    <button class="btn-partie" type="button" data-ouvrir-progression>⭐ Progression, missions & collection</button><h3>Badges</h3><div class="chips">${bd.length?bd.map(b=>`<span class="chip">${b.icone} ${esc(b.nom)}</span>`).join(''):'<span class="chip">Joue une partie pour débloquer ton premier badge</span>'}</div>
     <h3>Jeux préférés · progression</h3><p class="salon-note">${st.jeuxPreferes.length?st.jeuxPreferes.map(j=>esc(j.jeuId)+' ('+j.parties+')').join(' · '):'Aucune partie validée pour l’instant.'}<br>Univers : ${Object.entries(st.parUnivers).map(([u,n])=>esc(u)+' '+n).join(' · ')||'—'}</p>
     <h3>Historique récent</h3>${etat.historique.length?etat.historique.slice(0,5).map(h=>`<p class="salon-note">${h.issue==='victoire'?'🏆':h.issue==='egalite'?'🤝':'⚔️'} ${esc(h.jeuNom)} · rang ${h.rang}/${h.joueurs} · ${h.score} pts</p>`).join(''):'<p class="salon-note">Termine un prototype local avec ton pseudo pour alimenter ton profil.</p>'}
     <form id="profil-form" class="salon-form"><label>Pseudo<input id="pf-pseudo" maxlength="20" value="${esc(p.pseudo)}"></label>
@@ -112,6 +114,7 @@ const QIDUEL_SOCIAL = (() => {
     <h3>Compte</h3><p class="salon-note">Tu joues en invité, découverte complète sans compte. Email, mot de passe, récupération et Google passeront par Supabase Auth quand le projet QIDUEL sera branché ; aucun mot de passe n’est géré ici.</p>
     <button class="fermer" type="button" data-fermer-profil>Fermer</button>`;
     if(window.ouvrirFeuille)window.ouvrirFeuille('feuille-profil');else{f.classList.add('ouvert');$('#fond')?.classList.add('ouvert');}
+    f.querySelector('[data-ouvrir-progression]').onclick=()=>window.QIDUEL_PROG?.ouvrirProgression();
     f.querySelector('[data-fermer-profil]').onclick=()=>{f.classList.remove('ouvert');$('#fond')?.classList.remove('ouvert');};
     f.querySelector('#profil-form').onsubmit=e=>{e.preventDefault();p.pseudo=$('#pf-pseudo').value.trim().slice(0,20)||p.pseudo;p.presentation=$('#pf-presentation').value.trim();p.statut=$('#pf-statut').value;p.visibilite=$('#pf-visibilite').value;p.invitations=$('#pf-invitations').value;p.couleur=$('#pf-couleur').value;p.banniere=$('#pf-banniere').value;p.cadre=$('#pf-cadre').value;p.masquerStats=$('#pf-masquer').checked;p.presenceVisible=$('#pf-presence').checked;sauver();ouvrirProfil();window.toast?.('Profil enregistré sur cet appareil');};
     f.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>{p.avatar=b.dataset.avatar;sauver();ouvrirProfil();});
@@ -136,10 +139,10 @@ const QIDUEL_SOCIAL = (() => {
     zone.querySelectorAll('[data-demander]').forEach(b=>b.onclick=()=>{const r=demanderAmi(etat,{pseudo:b.dataset.demander});sauver();rendreAmis();window.toast?.(r.ok?'Demande préparée, envoi online à brancher':r.raison);});
     zone.querySelectorAll('[data-inviter-local]').forEach(b=>b.onclick=()=>{let noms=[];try{noms=JSON.parse(localStorage.getItem('qiduel-joueurs-locaux')||'[]');}catch{}
       if(!noms.some(n=>norm(n)===norm(b.dataset.inviterLocal))&&noms.length<12)noms.push(b.dataset.inviterLocal);
-      localStorage.setItem('qiduel-joueurs-locaux',JSON.stringify(noms));window.toast?.(b.dataset.inviterLocal+' ajouté aux joueurs locaux');});
+      localStorage.setItem('qiduel-joueurs-locaux',JSON.stringify(noms));window.QIDUEL_PROG?.noterInvitation();window.toast?.(b.dataset.inviterLocal+' ajouté aux joueurs locaux');});
   }
   api.enregistrerResultatLocal=r=>{const avant=stats(etat.historique),badgesAvant=new Set(badges(avant).map(b=>b.id));
-    const res=enregistrerResultat(etat,r);sauver();
+    const res=enregistrerResultat(etat,r);sauver();if(res.enregistre)window.QIDUEL_PROG?.apresResultat();
     if(res.enregistre&&window.QIDUEL_NOTIFS){const apres=stats(etat.historique),N=window.QIDUEL_NOTIFS;
       if(apres.niveau>avant.niveau)N.recevoir({type:'niveau',cle:'niveau|'+apres.niveau,titre:'Niveau '+apres.niveau+' atteint !',texte:apres.xp+' XP au total.',action:{kind:'ouvrir-profil'}});
       badges(apres).filter(b=>!badgesAvant.has(b.id)).forEach(b=>N.recevoir({type:'badge',cle:'badge|'+b.id,titre:'Badge débloqué : '+b.nom,texte:b.icone+' Continue comme ça.',action:{kind:'voir-badge',cible:b.id}}));

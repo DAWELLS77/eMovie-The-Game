@@ -285,3 +285,10 @@
 .notif-vide{text-align:center;padding:26px 8px}
 body.anim-reduites .notif-item,body.anim-reduites .notif-compteur{animation:none}
 @media (prefers-reduced-motion:reduce){.notif-item,.notif-compteur{animation:none}}
+
+/* Progression PROMPT 009 */
+.prog-hero{background:var(--velours2);border:1px solid var(--bord);border-radius:16px;padding:16px;display:grid;gap:8px}
+.prog-barre{height:14px;border-radius:999px;background:var(--velours);overflow:hidden}
+.prog-barre i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--corail),var(--cyan));transition:width .6s ease}
+@media (prefers-reduced-motion:reduce){.prog-barre i{transition:none}}
+html[data-animations="reduites"] .prog-barre i{transition:none}
