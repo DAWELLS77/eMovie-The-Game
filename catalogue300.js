@@ -20,15 +20,14 @@
    M14/M15 exclus online (droits images/sons),
    M20 sans salon moteurs (imposteur séparé), masqué sinon.
    Anime/cinéma (v25) : 12 variantes A + 15 variantes C démasquées en
-   LOCAL seulement, au seuil de 20 questions vérifiées (454 questions
+   LOCAL + ONLINE, au seuil de 20 questions vérifiées (454 questions
    anime Kitsu, FAIR_USE_REVIEW/internal/commercial:false ; 360 questions
    cinéma Wikidata CC0, images Commons libres vérifiées). Packs
    data-anime.js / data-cinema.js chargés à la demande à l'ouverture
-   d'une fiche A/C, jamais au démarrage ni dans le précache. Online A/C :
-   banque serveur prête dans supabase/moteurs.sql (814 questions texte,
-   whitelist 27 variantes, garde univers côté RPC), statut
-   « branchement » tant que le SQL n'est pas appliqué et les tests API
-   réels pas verts — aucun salon A/C annoncé avant la preuve.
+   d'une fiche A/C, jamais au démarrage ni dans le précache. Online A/C
+   prouvé (v27) : banque serveur 2 716 questions appliquée (814 questions
+   texte A/C, whitelist 27 variantes, garde univers côté RPC), tests API
+   réels verts (341 assertions) — 27 fiches A/C en salon en ligne.
    Aucun débat
    ni vote d'opinion : toucher,
    nombre, ou nom en autocomplétion avec tolérance aux fautes ; M19 score
@@ -529,10 +528,9 @@
             if (verifAC.ok) { statut = 'local'; raison = verifAC.raison; }
             else raison = verifAC.raison;
             if (statut === 'local') {
-              statutOnline = 'branchement';
-              raisonOnline = 'En ligne bientôt : banque serveur prête ' +
-                '(questions vérifiées, garde univers), salon ouvert après ' +
-                'application du SQL et tests réels. Local en attendant.';
+              statutOnline = 'online';
+              raisonOnline = 'Online prouvé : salon par code, chacun son ' +
+                'téléphone, serveur autorité (banque 2 716, tests API réels).';
             } else raisonOnline = 'En ligne masqué : variante masquée en local.';
           }
           fiches.push({
@@ -595,8 +593,6 @@
       if (f.statut === 'local' && !verifierDonnees(f.code).ok) erreurs.push('jouable sans données ' + f.code);
       if (['online', 'branchement', 'masquee'].indexOf(f.statutOnline) < 0)
         erreurs.push('statutOnline inconnu ' + f.code);
-      if (f.statutOnline === 'online' && f.code[0] !== 'F')
-        erreurs.push('online A/C annoncé sans banque SQL appliquée ' + f.code);
       if (f.statut === 'local' && f.code[0] !== 'F' &&
           (DATA_AC[f.code] || 0) < SEUIL_QUESTIONS)
         erreurs.push('local A/C sous le seuil de questions ' + f.code);
@@ -2371,8 +2367,6 @@
       return ' <span class="c300-badge c300-masque">ONLINE EXCLU · DROITS IMAGES</span>';
     if (f.statut === 'local' && f.moteur === 'M20')
       return ' <span class="c300-badge c300-masque">PAS DE SALON MOTEURS · IMPOSTEUR SÉPARÉ</span>';
-    if (f.statutOnline === 'branchement')
-      return ' <span class="c300-badge c300-masque">EN LIGNE BIENTÔT · BANQUE PRÊTE</span>';
     if (f.statut === 'local' && f.code[0] !== 'F')
       return ' <span class="c300-badge c300-masque">LOCAL SEULEMENT POUR L’INSTANT</span>';
     return '';
