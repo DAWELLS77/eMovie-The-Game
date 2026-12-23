@@ -113,7 +113,8 @@ $$('nav.bas a[data-section]').forEach((a) => a.addEventListener('click', (e) => 
   e.preventDefault();
   if (a.dataset.section === 'accueil') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
   if (a.dataset.section === 'univers') { document.getElementById('t-univers').scrollIntoView({ behavior: 'smooth' }); return; }
-  if (a.dataset.section === 'Profil' || a.dataset.section === 'Classements') { if (window.QIDUEL_SOCIAL) QIDUEL_SOCIAL.ouvrirProfil(); return; }
+  if (a.dataset.section === 'Classements') { if (window.QIDUEL_COMP) QIDUEL_COMP.ouvrirCompetitif(); return; }
+  if (a.dataset.section === 'Profil') { if (window.QIDUEL_SOCIAL) QIDUEL_SOCIAL.ouvrirProfil(); return; }
   toast(a.dataset.section + ' : arrive dans une prochaine étape');
 }));
 

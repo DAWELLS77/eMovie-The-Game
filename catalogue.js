@@ -61,6 +61,8 @@ const QIDUEL_CATALOGUE = (() => {
     regles: 'Manches courtes, réponses simultanées ou tour par tour selon le mode. Le serveur reste autorité sur les scores en ligne ; en local, l’écran de passage protège les informations secrètes.',
     tutoriel: 'Guide intégré pas à pas avant la première partie : concept, exemple de manche, système de points. Aucune explication extérieure nécessaire.',
     illustration: null,
+    classe: b[14] !== 'bluff',
+    typeCompetitif: b[14] === 'bluff' ? 'occasionnel' : 'classé',
   }));
   const normaliser = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   function distance(a, b) {

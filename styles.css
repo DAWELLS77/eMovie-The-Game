@@ -292,3 +292,22 @@ body.anim-reduites .notif-item,body.anim-reduites .notif-compteur{animation:none
 .prog-barre i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--corail),var(--cyan));transition:width .6s ease}
 @media (prefers-reduced-motion:reduce){.prog-barre i{transition:none}}
 html[data-animations="reduites"] .prog-barre i{transition:none}
+
+/* Compétitif PROMPT 010 */
+.comp-onglets{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.comp-onglets button{min-height:44px;border-radius:999px;border:1px solid var(--bord);background:var(--velours2);color:var(--ivoire);font-weight:800;padding:0 16px}
+.comp-filtres{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.comp-filtres label{display:grid;gap:6px;font-weight:800;color:var(--lavande);font-size:14px}
+.comp-filtres select{min-height:50px;border-radius:14px;border:1px solid var(--bord);background:var(--velours2);color:var(--ivoire);font-size:16px;padding:0 10px;width:100%}
+.comp-table{display:grid;gap:8px;margin:12px 0}
+.comp-ligne{display:flex;align-items:center;gap:10px;background:var(--velours2);border:1px solid var(--bord);border-radius:16px;padding:10px 12px}
+.comp-ligne.moi{border-color:var(--cyan)}
+.comp-ava{font-size:24px}.comp-nom{flex:1;min-width:0;display:grid}.comp-nom small,.comp-pts small{color:var(--lavande)}
+.comp-pts{display:grid;text-align:right}.comp-evo{font-weight:900;min-width:52px;text-align:right}
+.comp-evo.plus{color:var(--lime)}.comp-evo.moins{color:var(--corail)}
+.comp-divisions{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:10px 0}
+.comp-divisions span{background:var(--velours2);border:1px solid var(--bord);border-radius:14px;padding:12px;font-weight:800;display:grid}
+.comp-divisions span.actuelle{border-color:var(--lime)}.comp-divisions small{color:var(--lavande)}
+.comp-tournoi{background:var(--velours2);border:1px solid var(--bord);border-radius:16px;padding:14px;margin:10px 0}
+@media(min-width:760px){.comp-filtres{grid-template-columns:repeat(4,1fr)}.comp-divisions{grid-template-columns:repeat(4,1fr)}}
+@media(max-width:480px){.comp-filtres{grid-template-columns:1fr}.comp-evo{display:none}}
