@@ -20,14 +20,14 @@ for (let i = 1; i <= 20; i++) {
 ok(C.MOTEURS.length === 20 && C.MOTEURS[0].code === 'M01' && C.MOTEURS[19].code === 'M20', 'M01–M20');
 ok(C.validerCatalogue().length === 0, 'catalogue valide : ' + C.validerCatalogue().join('; '));
 const jouables = C.FICHES.filter(f => f.statut === 'local').map(f => f.code);
-const JOUABLES_ATTENDUES = ['F001','F002','F003','F004','F005','F006','F007','F008','F009','F010','F011','F012','F013','F014','F015','F016','F017','F018','F019','F020','F021','F022','F023','F024','F025','F026','F027','F028','F029','F030','F031','F032','F033','F034','F035','F036','F037','F038','F040','F041','F042','F043','F044','F045','F046','F047','F048','F049','F050','F051','F052','F053','F054','F055','F056','F057','F058','F059','F060','F061','F062','F063','F064','F065','F066','F069','F070','F076','F077','F079','F080','F081','F082','F083','F084','F085','F086','F087','F088','F089','F090','F091','F092','F093','F094','F096','F097','F098','F099','F100','A001','A002','A006','A009','A010','A012','A015','A016','A017','A018','A020','A021','A022','A023','A024','A026','A029','A033','A041','A043','A046','A047','A049','A050','A051','A054','A061','A062','A063','A064','A081','A085','A086','A088','A089','A090','A096','A097','A098','C001','C002','C003','C004','C005','C006','C007','C008','C009','C010','C011','C012','C013','C014','C015','C016','C017','C018','C019','C020','C021','C022','C023','C024','C025','C026','C027','C028','C029','C030','C046','C047','C048','C050','C051','C052','C053','C054','C055','C061','C063','C064','C081','C082','C083','C086','C087','C088','C089','C090'];
+const JOUABLES_ATTENDUES = ['F001','F002','F003','F004','F005','F006','F007','F008','F009','F010','F011','F012','F013','F014','F015','F016','F017','F018','F019','F020','F021','F022','F023','F024','F025','F026','F027','F028','F029','F030','F031','F032','F033','F034','F035','F036','F037','F038','F039','F040','F041','F042','F043','F044','F045','F046','F047','F048','F049','F050','F051','F052','F053','F054','F055','F056','F057','F058','F059','F060','F061','F062','F063','F064','F065','F066','F067','F068','F069','F070','F074','F076','F077','F078','F079','F080','F081','F082','F083','F084','F085','F086','F087','F088','F089','F090','F091','F092','F093','F094','F095','F096','F097','F098','F099','F100','A001','A002','A003','A004','A005','A006','A007','A008','A009','A010','A011','A012','A013','A014','A015','A016','A017','A018','A019','A020','A021','A022','A023','A024','A025','A026','A027','A028','A029','A030','A031','A032','A033','A034','A036','A037','A038','A040','A041','A042','A043','A046','A047','A048','A049','A050','A051','A052','A053','A054','A055','A056','A057','A058','A059','A060','A061','A062','A063','A064','A065','A066','A067','A068','A069','A070','A076','A077','A078','A079','A080','A081','A082','A083','A084','A085','A086','A087','A088','A089','A090','A091','A092','A093','A094','A095','A096','A097','A098','A099','A100','C001','C002','C003','C004','C005','C006','C007','C008','C009','C010','C011','C012','C013','C014','C015','C016','C017','C018','C019','C020','C021','C022','C023','C024','C025','C026','C027','C028','C029','C030','C031','C032','C033','C034','C035','C036','C037','C038','C039','C040','C041','C042','C043','C044','C045','C046','C047','C048','C049','C050','C051','C052','C053','C054','C055','C056','C057','C058','C059','C060','C061','C062','C063','C064','C065','C066','C067','C068','C069','C070','C076','C077','C078','C079','C080','C081','C082','C083','C084','C085','C086','C087','C088','C089','C090','C091','C092','C093','C094','C095','C096','C097','C098','C099','C100'];
 ok(JSON.stringify(jouables) === JSON.stringify(JOUABLES_ATTENDUES),
-  '179 fiches locales jouables (90F+39A+50C), vu ' + jouables.join(','));
-ok(C.FICHES.filter(f => f.statut === 'masquee').length === 121, '121 masquées');
-ok(C.FICHES.filter(f => f.statutOnline === 'online').length === 83, '83 online prouvées (56F + 27A/C)');
-ok(C.FICHES.filter(f => f.statutOnline === 'branchement').length === 85,
-  '85 branchement : nouvelles variantes locales, online après SQL parent');
-ok(C.FICHES.filter(f => C.peutSalonOnline(f)).length === 83, '83 boutons salon online prouvés');
+  '282 fiches locales jouables (96F+91A+95C), vu ' + jouables.join(','));
+ok(C.FICHES.filter(f => f.statut === 'masquee').length === 18, '18 masquées');
+ok(C.FICHES.filter(f => f.statutOnline === 'online').length === 251, '251 online prouvées (85F + 81A + 85C)');
+ok(C.FICHES.filter(f => f.statutOnline === 'branchement').length === 0,
+  '0 branchement après lot v38 prouvé online');
+ok(C.FICHES.filter(f => C.peutSalonOnline(f)).length === 251, '251 boutons salon online prouvés');
 ok(C.FICHES.filter(f => ['M14', 'M15', 'M20'].includes(f.moteur))
   .every(f => !C.peutSalonOnline(f) && f.statutOnline === 'masquee'),
   'M14/M15 droits + M20 imposteur séparé : aucun bouton salon moteurs');
@@ -36,20 +36,20 @@ ok(C.PAR_CODE.F066.raisonOnline.includes('droits') && C.PAR_CODE.F071.raisonOnli
 ok(C.PAR_CODE.F096.raisonOnline.includes('imposteur séparé'), 'M20 raison imposteur séparé');
 ok(C.FICHES.filter(f => f.statutOnline === 'online')
   .every(f => f.raisonOnline.includes('Online prouvé')),
-  '83 online avec raison prouvée');
+  '251 online avec raison prouvée');
 ok(C.badgeOnline(C.PAR_CODE.F019).includes('En ligne'), 'badge online F019');
 ok(C.badgeOnline(C.PAR_CODE.F066) === '', 'badge M14 discret');
 ok(C.badgeOnline(C.PAR_CODE.F096) === '', 'badge M20 discret');
-ok(C.FICHES.filter(f => f.code[0] !== 'F' && f.statut === 'local').length === 89,
-  '89 fiches anime/cinéma démasquées en local au seuil');
+ok(C.FICHES.filter(f => f.code[0] !== 'F' && f.statut === 'local').length === 186,
+  '186 fiches anime/cinéma démasquées en local au seuil');
 ok(C.FICHES.filter(f => f.code[0] !== 'F' && f.statut === 'local' &&
-    C.ONLINE_PROUVE[f.code]).length === 27,
-  '27 A/C online prouvées (banque 2716, API verte), nouvelles en branchement');
+    C.ONLINE_PROUVE[f.code]).length === 166,
+  '166 A/C online prouvées (banque 6371, API verte dont A003/A007/A011/A027)');
 ok(C.FICHES.filter(f => f.code[0] !== 'F' && f.statut === 'masquee')
     .every(f => f.statutOnline === 'masquee'),
   'A/C masquées : online masqué aussi');
-ok(C.PAR_CODE.A003.statut === 'masquee' && C.PAR_CODE.A026.statut === 'local',
-  'A003 masquée, A026 démasquée lot 2');
+ok(C.PAR_CODE.A035.statut === 'masquee' && C.PAR_CODE.A026.statut === 'local',
+  'A035 masquée, A026 démasquée lot 2');
 ok(C.PAR_CODE.C015.statut === 'local' && C.PAR_CODE.C016.statut === 'local',
   'C001–C030 locales lot cinéma');
 for (const code of jouables) {
@@ -64,11 +64,11 @@ ok(C.rechercher('f11')[0].code === 'F011', 'recherche code sans zéro');
 ok(C.rechercher('stade mystère')[0].code === 'F004', 'recherche nom');
 ok(C.rechercher('vrai ou faux').length === 15, 'recherche vrai ou faux = M03 × 3 univers');
 ok(C.rechercher('indice progressif').length >= 15, 'recherche tolérante singulier/pluriel proche');
-ok(C.rechercher('', { statut: 'local' }).length === 179, 'filtre jouable local');
-ok(C.rechercher('', { statut: 'online' }).length === 83, 'filtre online prouvé = 83 fiches');
-ok(C.rechercher('', { statut: 'branchement' }).length === 85, 'filtre branchement = 85');
+ok(C.rechercher('', { statut: 'local' }).length === 282, 'filtre jouable local');
+ok(C.rechercher('', { statut: 'online' }).length === 251, 'filtre online prouvé = 251 fiches');
+ok(C.rechercher('', { statut: 'branchement' }).length === 0, 'filtre branchement = 0');
 ok(C.PAR_CODE.F005.nom === 'Sélection mystère' && C.verifierDonnees('F005').pool === 24, 'F005 Sélection mystère, 24 sélections');
-ok(C.rechercher('', { statut: 'masquee' }).length === 121, 'filtre masquées');
+ok(C.rechercher('', { statut: 'masquee' }).length === 18, 'filtre masquées');
 ok(C.rechercher('', { univers: 'anime' }).length === 100, 'filtre univers anime');
 ok(C.rechercher('', { moteur: 'M02' }).length === 15, 'filtre moteur M02');
 ok(C.rechercher('zzzzqq').length === 0, 'recherche sans résultat');
@@ -189,8 +189,8 @@ for (const code of jouables.slice(15)) {
 
 /* --- garde-fous : fiche masquée, joueurs insuffisants, code inconnu --- */
 for (const [cfg, motif] of [
-  [{ code: 'A003', mode: 'solo', joueurs: ['X'] }, 'masquée'],
-  [{ code: 'F039', mode: 'solo', joueurs: ['X'] }, 'masquée'],
+  [{ code: 'A035', mode: 'solo', joueurs: ['X'] }, 'masquée'],
+  [{ code: 'F071', mode: 'solo', joueurs: ['X'] }, 'masquée'],
   [{ code: 'F001', mode: 'tour', joueurs: ['Seul'] }, 'au moins 2'],
   [{ code: 'Z999', mode: 'solo', joueurs: ['X'] }, 'inconnu'],
 ]) {

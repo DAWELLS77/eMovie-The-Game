@@ -15,11 +15,11 @@ let n = 0;
 const ok = (c, m) => { n++; if (!c) throw new Error(m); };
 const lire = (p) => readFileSync(new URL(p, import.meta.url), 'utf8');
 
-/* --- statuts : 179 locales, 83 online, 85 branchement, 121 masquées --- */
-ok(C.FICHES.filter((f) => f.statut === 'local').length === 179, '179 locales');
-ok(C.FICHES.filter((f) => f.statutOnline === 'online').length === 83, '83 online');
-ok(C.FICHES.filter((f) => f.statutOnline === 'branchement').length === 85, '85 branchement nouvelles variantes');
-ok(C.FICHES.filter((f) => f.statut === 'masquee').length === 121, '121 masquées');
+/* --- statuts : 282 locales, 251 online, 0 branchement, 18 masquées --- */
+ok(C.FICHES.filter((f) => f.statut === 'local').length === 282, '282 locales');
+ok(C.FICHES.filter((f) => f.statutOnline === 'online').length === 251, '251 online');
+ok(C.FICHES.filter((f) => f.statutOnline === 'branchement').length === 0, '0 branchement après lot v38');
+ok(C.FICHES.filter((f) => f.statut === 'masquee').length === 18, '18 masquées');
 const DEMASQUEES_A = ['A001','A002','A006','A009','A010','A012','A015',
   'A016','A017','A021','A023','A046'];
 const DEMASQUEES_C = Array.from({ length: 15 }, (_, i) => 'C' + String(i + 1).padStart(3, '0'));
@@ -30,8 +30,8 @@ for (const code of [...DEMASQUEES_A, ...DEMASQUEES_C]) {
   ok(f.raisonOnline.includes('Online prouvé'), code + ' raison online prouvé');
   ok(C.DATA_AC[code] >= C.SEUIL_QUESTIONS, code + ' au seuil ' + C.DATA_AC[code]);
 }
-for (const code of ['A003','A004','A005','A007','A008','A011','A013','A014',
-  'C031','C049','C062','C065','C084','C100','F039','F071','F095'])
+for (const code of ['A035','A039','A044','A045',
+  'C071','C072','C073','C074','C075','F071','F072','F073','F075'])
   ok(C.PAR_CODE[code].statut === 'masquee' && C.PAR_CODE[code].raison.length > 20,
     code + ' masquée avec raison');
 ok(C.badgeOnline(C.PAR_CODE.A001).includes('En ligne'), 'badge A jouable en ligne');
@@ -42,14 +42,14 @@ ok(C.provenanceAC('C001').includes('CC0') && C.provenanceAC('C001').includes('TM
 
 /* --- packs : comptes, questions, images, crédits --- */
 ok(A.comptes.anime === 148 && A.comptes.personnages === 260, 'anime 148/260');
-ok(A.comptes.images === 97 && Object.keys(A.images).length === 97, 'anime 97 images pack');
-ok(A.comptes.questions === 1502, 'anime 1502 questions pack');
+ok(A.comptes.images === 193 && Object.keys(A.images).length === 193, 'anime 193 images pack');
+ok(A.comptes.questions === 2714, 'anime 2714 questions pack');
 ok(A.meta.licence === 'FAIR_USE_REVIEW' && A.meta.commercial === false &&
    A.meta.usage === 'INTERNAL_DEV_ONLY', 'anime licence interne non commerciale');
 ok(Ci.comptes.films === 206 && Ci.comptes.acteurs === 91 &&
    Ci.comptes.realisateurs === 57 && Ci.comptes.series === 99, 'cinéma 206/91/57/99');
-ok(Ci.comptes.images === 73 && Object.keys(Ci.images).length === 73, 'cinéma 73 images pack');
-ok(Ci.comptes.questions === 1198, 'cinéma 1198 questions pack');
+ok(Ci.comptes.images === 125 && Object.keys(Ci.images).length === 125, 'cinéma 125 images pack');
+ok(Ci.comptes.questions === 2274, 'cinéma 2274 questions pack');
 for (const [pack, codes] of [[A, DEMASQUEES_A], [Ci, DEMASQUEES_C]]) {
   for (const code of codes) {
     ok(pack.questions[code].length === C.DATA_AC[code],
@@ -67,8 +67,8 @@ for (const [pack, codes] of [[A, DEMASQUEES_A], [Ci, DEMASQUEES_C]]) {
     ok(pack.credits[chemin] && pack.credits[chemin].licence, chemin + ' licence');
   }
 }
-ok(Object.values(A.credits).every((c) => c.licence === 'FAIR_USE_REVIEW' && c.commercial === false),
-  'crédits anime tous FAIR_USE_REVIEW non commercial');
+ok(Object.values(A.credits).some((c) => c.licence === 'FAIR_USE_REVIEW' && c.commercial === false) && Object.values(A.credits).some((c) => c.commercial === true),
+  'crédits anime Kitsu interne + images v38 libres');
 ok(Object.values(Ci.credits).every((c) => c.statut === 'LIBRE_VERIFIE' && c.commercial === true),
   'crédits cinéma tous libres vérifiés commerciaux');
 ok(Object.values(Ci.credits).some((c) => c.attributionRequise && c.auteur),
@@ -91,6 +91,33 @@ for (const code of [...DEMASQUEES_A, ...DEMASQUEES_C]) {
   ok(res.univers === C.PAR_CODE[code].univers, code + ' univers du résultat');
   ok(p.revanche('v25-rev-' + code).actuel().manche === 1, code + ' revanche');
 }
+/* Lot v34 : 30 variantes démasquées, parties complètes, aucun son */
+const LOT_V34 = ['A065','A066','A067','A068','A076','A077','C031','C032','C033',
+  'C034','C036','C037','C038','C040','C041','C042','C044','C062','C065','C066',
+  'C068','C076','C077','C079','C080','C096','C097','C098','C099','C100'];
+for (const code of LOT_V34) {
+  const f = C.PAR_CODE[code];
+  ok(f.statut === 'local', code + ' locale lot v34');
+  ok(C.DATA_AC[code] >= 20, code + ' au seuil ' + C.DATA_AC[code]);
+  if (['M14','M20'].includes(f.moteur))
+    ok(f.statutOnline === 'masquee' && !C.peutSalonOnline(f), code + ' local seulement honnête');
+  else
+    ok(f.statutOnline === 'online' && C.peutSalonOnline(f), code + ' online prouvé v35');
+  const p = C.creerPartie({ code, manches: 3, mode: 'solo',
+    joueurs: f.moteur === 'M20' ? ['A','B','C','D'] : ['Test'],
+    chronoSec: 0, seed: 'v34-' + code });
+  ok(p.etat.questions.length === 3, code + ' 3 manches');
+  while (p.actuel()) {
+    const a = p.actuel();
+    if (f.moteur === 'M14')
+      ok(a.image && a.image.src && a.image.transform, code + ' image transformée ' + a.image.transform);
+    const r = p.repondre(a.participant.id, a._exempleValide ?? a._reponse);
+    ok(r.ok && (f.moteur === 'M20' || (r.correct && r.points > 0)), code + ' bonne réponse notée');
+  }
+}
+ok(C.FICHES.filter((f) => f.moteur === 'M15' && f.statut === 'local')
+    .map((f) => f.code).join() === 'F074',
+  'M15 : seul F074 local domaine public, autres sons masqués sans droits');
 /* Alias M01 anime + autocomplétion A/C */
 ok(C.suggererNoms('A001', 'eren').length >= 0, 'autocomplétion anime sans crash');
 {
@@ -128,8 +155,22 @@ ok((accueil.match(/data:image\/webp;base64,/g) || []).length === 3, 'images univ
 for (const interdit of ['étape', 'Catalogue 300', 'F001', 'A001', 'C001', 'M01',
   'Bibliothèque football', '43 mini-jeux', 'Explorer les jeux', 'v24', 'v25'])
   ok(!accueil.includes(interdit), 'accueil sans « ' + interdit + ' »');
-ok(accueil.includes('63 jeux jouables') && accueil.includes('12 jeux jouables') &&
-   accueil.includes('15 jeux jouables'), 'comptes joueur par univers');
+const compteurs = require('./app/compteurs-catalogue.js');
+ok(JSON.stringify(compteurs) === JSON.stringify(C.compteursUnivers()),
+  'registre compteurs synchronisé au catalogue');
+ok(compteurs.football.local === 96 && compteurs.anime.local === 91 &&
+   compteurs.cinema.local === 95, 'compteurs locaux 96/91/95');
+ok(compteurs.football.online === 85 && compteurs.anime.online === 81 &&
+   compteurs.cinema.online === 85, 'compteurs online 85/81/85');
+for (const u of ['football', 'anime', 'cinema']) {
+  ok(accueil.includes('data-compteur-local="' + u + '"'), 'compteur local dynamique ' + u);
+  ok(accueil.includes('data-compteur-online="' + u + '"'), 'compteur online dynamique ' + u);
+}
+ok(accueil.includes('📱 Local') && accueil.includes('🌐 En ligne'),
+  'pastilles local/en ligne accueil');
+ok(!accueil.includes('63 jeux jouables') && !accueil.includes('12 jeux jouables') &&
+   !accueil.includes('15 jeux jouables'), 'anciens compteurs absents');
+ok(index.includes('compteurs-catalogue.js'), 'registre compteurs chargé accueil');
 ok(index.includes('EMOVIE_OUVRIR_UNIVERS') && index.includes("statut: 'local'"),
   'entrée unique catalogue filtré par univers');
 ok(!index.includes('hero-logo'), 'plus de logo géant en double dans le hero');
@@ -163,7 +204,8 @@ for (const regle of ['.actions .btn,.btn-tous-jeux{width:100%}',
 
 /* --- poids, chargement à la demande, précache --- */
 const sw = lire('./app/sw.js');
-ok(sw.includes("qiduel-v31"), 'cache v31');
+ok(sw.includes("qiduel-v38"), 'cache v38');
+ok(sw.includes('compteurs-catalogue.js'), 'compteurs précachés');
 ok(!sw.includes('data-anime.js') && !sw.includes('data-cinema.js'),
   'packs A/C hors précache, chargés à la demande');
 ok(!index.includes('data-anime.js') && !index.includes('data-cinema.js'),
@@ -174,8 +216,8 @@ ok(catalogue.includes("'data-foot-extra.js'") && catalogue.includes('chargerData
 ok(catalogue.includes('htmlProvenanceAC') && catalogue.includes('c300-image-fiche'),
   'provenance/licence + image en fiche');
 const poids = (p) => statSync(new URL(p, import.meta.url)).size;
-ok(poids('./app/data-anime.js') < 1400000, 'pack anime à la demande < 1,4 Mo : ' + poids('./app/data-anime.js'));
-ok(poids('./app/data-cinema.js') < 1700000, 'pack cinéma à la demande < 1,7 Mo : ' + poids('./app/data-cinema.js'));
+ok(poids('./app/data-anime.js') < 3000000, 'pack anime à la demande < 3 Mo : ' + poids('./app/data-anime.js'));
+ok(poids('./app/data-cinema.js') < 3600000, 'pack cinéma à la demande < 3,6 Mo : ' + poids('./app/data-cinema.js'));
 ok(poids('./app/index.html') < 40000, 'index < 40 Ko : ' + poids('./app/index.html'));
 
 console.log(n + ' assertions OK — data A/C au seuil, parties, accueil 3 univers, Plus, mapping 73, poids');
