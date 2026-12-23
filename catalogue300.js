@@ -24,8 +24,11 @@
    anime Kitsu, FAIR_USE_REVIEW/internal/commercial:false ; 360 questions
    cinéma Wikidata CC0, images Commons libres vérifiées). Packs
    data-anime.js / data-cinema.js chargés à la demande à l'ouverture
-   d'une fiche A/C, jamais au démarrage ni dans le précache. Online A/C
-   masqué : la banque SQL architecture-data n'est pas appliquée.
+   d'une fiche A/C, jamais au démarrage ni dans le précache. Online A/C :
+   banque serveur prête dans supabase/moteurs.sql (814 questions texte,
+   whitelist 27 variantes, garde univers côté RPC), statut
+   « branchement » tant que le SQL n'est pas appliqué et les tests API
+   réels pas verts — aucun salon A/C annoncé avant la preuve.
    Aucun débat
    ni vote d'opinion : toucher,
    nombre, ou nom en autocomplétion avec tolérance aux fautes ; M19 score
@@ -525,10 +528,12 @@
             var verifAC = verifierDonnees(code);
             if (verifAC.ok) { statut = 'local'; raison = verifAC.raison; }
             else raison = verifAC.raison;
-            raisonOnline = statut === 'local'
-              ? 'En ligne pas encore : la banque serveur anime/cinéma n’est pas ' +
-                'appliquée, aucun salon inventé. Local seulement pour l’instant.'
-              : 'En ligne masqué : variante masquée en local.';
+            if (statut === 'local') {
+              statutOnline = 'branchement';
+              raisonOnline = 'En ligne bientôt : banque serveur prête ' +
+                '(questions vérifiées, garde univers), salon ouvert après ' +
+                'application du SQL et tests réels. Local en attendant.';
+            } else raisonOnline = 'En ligne masqué : variante masquée en local.';
           }
           fiches.push({
             code: code, nom: nom, univers: UNIVERS[lettre].cle, universNom: UNIVERS[lettre].nom,
@@ -600,9 +605,12 @@
         erreurs.push('online annoncé hors fiches locales prouvées ' + f.code);
       if (f.statutOnline === 'branchement' && f.statut !== 'local')
         erreurs.push('branchement sans local jouable ' + f.code);
-      if (f.statutOnline === 'branchement' &&
+      if (f.statutOnline === 'branchement' && f.code[0] === 'F' &&
           ['M01', 'M02', 'M03', 'M14', 'M15', 'M20'].indexOf(f.moteur) >= 0)
         erreurs.push('branchement sur moteur exclu ou déjà prouvé ' + f.code);
+      if (f.statutOnline === 'branchement' && f.code[0] !== 'F' &&
+          (DATA_AC[f.code] || 0) < SEUIL_QUESTIONS)
+        erreurs.push('branchement A/C sous le seuil de questions ' + f.code);
       if (['M14', 'M15', 'M20'].indexOf(f.moteur) >= 0 && f.statutOnline !== 'masquee')
         erreurs.push('moteur exclu online annoncé ' + f.code);
       if (f.statut === 'local' && f.statutOnline === 'masquee' && f.code[0] === 'F' &&
@@ -2363,6 +2371,8 @@
       return ' <span class="c300-badge c300-masque">ONLINE EXCLU · DROITS IMAGES</span>';
     if (f.statut === 'local' && f.moteur === 'M20')
       return ' <span class="c300-badge c300-masque">PAS DE SALON MOTEURS · IMPOSTEUR SÉPARÉ</span>';
+    if (f.statutOnline === 'branchement')
+      return ' <span class="c300-badge c300-masque">EN LIGNE BIENTÔT · BANQUE PRÊTE</span>';
     if (f.statut === 'local' && f.code[0] !== 'F')
       return ' <span class="c300-badge c300-masque">LOCAL SEULEMENT POUR L’INSTANT</span>';
     return '';
@@ -3416,6 +3426,9 @@
   function ouvrirOnline(code) {
     var fiche = PAR_CODE[code];
     if (!peutSalonOnline(fiche)) { ouvrirCatalogue(); return; }
+    /* Autocomplétion A/C online : pack chargé à la demande, jamais requis
+       pour répondre (le serveur valide, tolérance aux fautes incluse). */
+    if (fiche.code[0] !== 'F') chargerDataAC(fiche.code, function () {});
     arreterChrono();
     if (!brancheOnline()) {
       var f0 = montrer('<h2>🌐 ' + fiche.code + ' · ' + esc(fiche.nom) + ' en ligne</h2>' +
