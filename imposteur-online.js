@@ -94,8 +94,8 @@
     f.querySelector('#io-creer').onclick = async function () {
       var p = f.querySelector('#io-pseudo').value.trim(); if (!p) return erreur(new Error('Choisis un pseudo'));
       try {
-        var r = await rpc('qiduel_create_room', { p_pseudo: p, p_game: 'foot-imposteur', p_visibility: 'prive',
-          p_max: 12, p_teams: 'individuel', p_variant: 'imposteur', p_round_seconds: 60, p_difficulty: 2 });
+        var r = await rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'foot-imposteur', p_visibility: 'prive',
+          p_players_min: 4, p_players_max: 12, p_teams_mode: 'individuel', p_variant: 'imposteur', p_round_seconds: 60, p_difficulty: 2 });
         roomId = r.room_id; codeSalon = r.code; sauverSalon(); rendreSalon(f); demarrerPoll(f);
       } catch (e) { erreur(e); }
     };
@@ -120,6 +120,11 @@
     var snap, etat;
     try {
       snap = await rpc('qiduel_room_snapshot', { p_room: roomId });
+      if (snap && snap.room) { // schéma Supabase appliqué : { me, room, players, chat }
+        snap = { code: snap.room.code, statut: snap.room.status,
+          joueurs: (snap.players || []).map(function (j) { return { id: j.user_id, pseudo: j.pseudo,
+            avatar: j.avatar, role: j.role, pret: j.ready, connexion: j.connection, moi: j.user_id === snap.me }; }) };
+      }
       etat = await rpc('emovie_imposteur_etat', { p_room: roomId });
       rpc('qiduel_heartbeat', { p_room: roomId }).catch(function () {});
     } catch (e) {
@@ -209,6 +214,9 @@
       agir(rpc('qiduel_set_ready', { p_room: roomId, p_ready: !(moi && moi.pret) })); };
     if ((b = f.querySelector('#io-lancer'))) b.onclick = async function () {
       try {
+        if (snap.joueurs.length < 4) throw new Error('Imposteur Football : il faut 4 à 12 joueurs présents avant de lancer.');
+        if (!snap.joueurs.every(function (j) { return j.pret || j.role === 'hote'; }))
+          throw new Error('Tous les joueurs doivent être prêts avant de lancer.');
         if (snap.statut === 'lobby') await rpc('qiduel_start_game', { p_room: roomId });
         await rpc('emovie_imposteur_demarrer', { p_room: roomId });
         dernierEtat = null; rendreSalon(f);

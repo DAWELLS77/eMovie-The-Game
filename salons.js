@@ -127,7 +127,7 @@
     $('#form-chat').addEventListener('submit', async (e) => {
       e.preventDefault();
       const t = $('#chat-texte').value.trim(); if (!t) return;
-      try { await Online.rpc('qiduel_send_chat', { p_room: snap.id, p_text: t }); $('#chat-texte').value = ''; rafraichirLobby(); }
+      try { await Online.rpc('qiduel_send_chat', { p_room: snap.id, p_body: t }); $('#chat-texte').value = ''; rafraichirLobby(); }
       catch (err) { toast(err.message); }
     });
     const lancer = $('#s-lancer');
@@ -151,7 +151,16 @@
   async function rafraichirLobby() {
     if (!salonOnline) return;
     try {
-      const snap = await Online.rpc('qiduel_room_snapshot', { p_room: salonOnline });
+      let snap = await Online.rpc('qiduel_room_snapshot', { p_room: salonOnline });
+      if (snap && snap.room) { // schéma Supabase appliqué : { me, room, players, chat }
+        const r = snap.room;
+        snap = { id: r.id, code: r.code, statut: r.status,
+          parametres: { jeuId: r.game_id, visibilite: r.visibility, joueursMin: r.players_min,
+            joueursMax: r.players_max, variante: r.variant },
+          joueurs: (snap.players || []).map((j) => ({ id: j.user_id, pseudo: j.pseudo, avatar: j.avatar,
+            role: j.role, equipe: j.team, pret: j.ready, connexion: j.connection, moi: j.user_id === snap.me })),
+          chat: (snap.chat || []).map((m) => ({ type: m.kind, pseudo: m.pseudo, texte: m.body })) };
+      }
       rendreLobbyOnline(snap);
     } catch (err) { toast(err.message); }
   }
@@ -167,9 +176,11 @@
     e.preventDefault(); if (!exigerOnline()) return;
     const pseudo = $('#c-pseudo').value.trim(); if (!pseudo) { toast('Choisis un pseudo'); return; }
     try {
+      const jeuChoisi = QIDUEL_CATALOGUE.JEUX.find((j) => j.id === $('#c-jeu').value);
       const r = await Online.rpc('qiduel_create_room', {
-        p_pseudo: pseudo, p_game: $('#c-jeu').value, p_visibility: $('#c-visibilite').value,
-        p_max: Number($('#c-max').value), p_teams: $('#c-equipes').value, p_variant: $('#c-variante').value,
+        p_pseudo: pseudo, p_game_id: $('#c-jeu').value, p_visibility: $('#c-visibilite').value,
+        p_players_min: jeuChoisi ? jeuChoisi.joueursMin : 2,
+        p_players_max: Number($('#c-max').value), p_teams_mode: $('#c-equipes').value, p_variant: $('#c-variante').value,
         p_round_seconds: Number($('#c-duree').value), p_difficulty: Number($('#c-difficulte').value),
       });
       ouvrirLobbyOnline(r.room_id || r.id);
