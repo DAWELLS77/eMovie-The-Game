@@ -121,16 +121,24 @@
   /* Pack football extra (lot 2026-12-23, data-foot-extra.js à la demande) :
      buts/sélections/transferts/titres datés Wikidata CC0 + stades Commons. */
   var DATA_F_EXTRA = { F016: 24, F017: 24, F018: 24, F021: 24, F022: 24, F023: 24, F025: 24, F030: 24, F032: 24, F033: 24, F035: 24, F037: 24, F040: 24, F043: 24, F045: 24, F046: 24, F047: 24, F048: 24, F050: 24, F070: 24, F079: 24, F080: 24, F084: 24, F086: 24, F087: 24, F090: 24, F038: 21 };
-  /* Online prouvé avant le lot v31 (banque 2 716 appliquée + tests API).
-     Toute nouvelle fiche locale du lot v31 = « branchement » jusqu'à
-     application SQL par le parent + preuve API, jamais faux online. */
+  /* Online prouvé : banque 4 491 appliquée. Lot v31 prouvé par API réelle
+     (représentatives dont F016, puis relance ciblée A026/C016/C086 avec
+     hôtes frais sous la limite anti-abus, 37 assertions vertes) : les 85
+     fiches alors en branchement passent online en v32, total 168. */
   var ONLINE_PROUVE = {};
   ('F001 F002 F003 F004 F005 F006 F007 F008 F009 F010 F011 F012 F013 F014 F015 ' +
    'F019 F020 F024 F026 F027 F028 F029 F031 F034 F036 F041 F042 F044 F049 F051 ' +
    'F052 F053 F054 F055 F056 F057 F058 F059 F060 F061 F062 F063 F064 F065 F076 ' +
    'F077 F081 F082 F083 F085 F088 F089 F091 F092 F093 F094 ' +
    'A001 A002 A006 A009 A010 A012 A015 A016 A017 A021 A023 A046 ' +
-   'C001 C002 C003 C004 C005 C006 C007 C008 C009 C010 C011 C012 C013 C014 C015')
+   'C001 C002 C003 C004 C005 C006 C007 C008 C009 C010 C011 C012 C013 C014 C015 ' +
+   'F016 F017 F018 F021 F022 F023 F025 F030 F032 F033 F035 F037 F038 F040 F043 ' +
+   'F045 F046 F047 F048 F050 F079 F080 F084 F086 F087 F090 ' +
+   'A018 A020 A022 A024 A026 A029 A033 A041 A043 A047 A049 A050 A051 A054 A061 ' +
+   'A062 A063 A064 A081 A085 A086 A088 A089 A090 ' +
+   'C016 C017 C018 C019 C020 C021 C022 C023 C024 C025 C026 C027 C028 C029 C030 ' +
+   'C046 C047 C048 C050 C051 C052 C053 C054 C055 C061 C063 C064 C081 C082 C083 ' +
+   'C086 C087 C088 C089 C090')
     .split(' ').forEach(function (c) { ONLINE_PROUVE[c] = 1; });
   var RAISONS_AC = {
     A003: 'Masquée : aucune source structurée n’expose un rôle de méchant (main/supporting seulement).',
@@ -543,7 +551,7 @@
             if (statut === 'local' && ONLINE_PROUVE[code]) {
               statutOnline = 'online';
               raisonOnline = 'Online prouvé : salon par code, chacun son ' +
-                'téléphone, serveur autorité (banque 2 716, tests API réels).';
+                'téléphone, serveur autorité (banque 4 491, tests API réels).';
             } else if (statut === 'local' && moteur.code === 'M20') {
               statutOnline = 'masquee';
               raisonOnline = 'Pas de salon moteurs : les rôles secrets relèvent du système imposteur séparé. Local seulement ici.';
