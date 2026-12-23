@@ -15,10 +15,9 @@
    données vérifiées (buts en carrière, transferts, sélections, sons
    sans droits…) : masquées avec la raison précise affichée.
    Aucune base anime/cinéma vérifiée : A001–C100 masquées, aucun contenu
-   fabriqué. Online : client salon générique prêt pour les fiches locales
-   M04–M13/M16–M19 (« en branchement », badge honnête tant que le SQL
-   générique supabase/moteurs.sql n'est pas appliqué puis prouvé par
-   tests-moteurs-online.mjs) ; M14/M15 exclus online (droits images/sons),
+   fabriqué. Online : 56 fiches locales M01–M13/M16–M19 prouvées par
+   tests-moteurs-online.mjs (245 assertions API réelles, banque 1 902) ;
+   M14/M15 exclus online (droits images/sons),
    M20 sans salon moteurs (imposteur séparé), masqué sinon. Aucun débat
    ni vote d'opinion : toucher,
    nombre, ou nom en autocomplétion avec tolérance aux fautes ; M19 score
@@ -468,8 +467,8 @@
               statutOnline = 'masquee';
               raisonOnline = 'Pas de salon moteurs : les rôles secrets relèvent du système imposteur séparé. Local seulement ici.';
             } else if (statut === 'local') {
-              statutOnline = 'branchement';
-              raisonOnline = 'Online en branchement : client salon prêt et jouable en local, mais SQL générique M04–M19 pas encore appliqué/prouvé côté serveur.';
+              statutOnline = 'online';
+              raisonOnline = 'Online prouvé : salon par code, chacun son téléphone, serveur autorité (M04–M19, tests API réels).';
             } else {
               raisonOnline = 'Online masqué : la variante est masquée en local (' + raison + ')';
             }
@@ -539,8 +538,9 @@
       if (f.statut === 'local' && !verifierDonnees(f.code).ok) erreurs.push('jouable sans données ' + f.code);
       if (['online', 'branchement', 'masquee'].indexOf(f.statutOnline) < 0)
         erreurs.push('statutOnline inconnu ' + f.code);
-      if (f.statutOnline === 'online' && !/^F0(0[1-9]|1[0-5])$/.test(f.code))
-        erreurs.push('online annoncé hors F001–F015 prouvés ' + f.code);
+      if (f.statutOnline === 'online' && (f.statut !== 'local' ||
+          ['M14', 'M15', 'M20'].indexOf(f.moteur) >= 0))
+        erreurs.push('online annoncé hors fiches locales prouvées ' + f.code);
       if (f.statutOnline === 'branchement' && f.statut !== 'local')
         erreurs.push('branchement sans local jouable ' + f.code);
       if (f.statutOnline === 'branchement' &&
@@ -2195,19 +2195,17 @@
       ? '<span class="c300-badge c300-ok">JOUABLE EN LOCAL</span>'
       : '<span class="c300-badge c300-masque">MASQUÉE</span>';
   }
-  /* Bouton salon moteurs : uniquement fiches locales online prouvées ou
-     en branchement. M14/M15 (droits) et M20 (imposteur séparé) exclus,
+  /* Bouton salon moteurs : uniquement fiches locales online prouvées.
+     M14/M15 (droits) et M20 (imposteur séparé) exclus,
      même si une fiche locale existe. */
   function peutSalonOnline(f) {
     return !!f && f.statut === 'local' &&
-      (f.statutOnline === 'online' || f.statutOnline === 'branchement') &&
+      f.statutOnline === 'online' &&
       ['M14', 'M15', 'M20'].indexOf(f.moteur) < 0;
   }
   function badgeOnline(f) {
     if (f.statutOnline === 'online')
       return ' <span class="c300-badge c300-ok">JOUABLE EN LIGNE</span>';
-    if (f.statutOnline === 'branchement')
-      return ' <span class="c300-badge c300-online">ONLINE EN BRANCHEMENT</span>';
     if (f.statut === 'local' && f.moteur === 'M14')
       return ' <span class="c300-badge c300-masque">ONLINE EXCLU · DROITS IMAGES</span>';
     if (f.statut === 'local' && f.moteur === 'M20')
@@ -2230,8 +2228,7 @@
       (f.statut === 'local'
         ? '<button class="btn btn-local" type="button" data-c300-jouer="' + f.code + '">Jouer en local</button> ' +
           (peutSalonOnline(f)
-            ? '<button class="btn" type="button" data-c300-online="' + f.code + '">🌐 Salon en ligne' +
-              (f.statutOnline === 'branchement' ? ' (branchement)' : '') + '</button>'
+            ? '<button class="btn" type="button" data-c300-online="' + f.code + '">🌐 Salon en ligne</button>'
             : '')
         : '<button class="btn" type="button" disabled title="' + esc(f.raison) + '">Masquée</button>') +
       '</article>';
@@ -2240,15 +2237,12 @@
     if (typeof arreterOnline === 'function') arreterOnline();
     var jouables = FICHES.filter(function (f) { return f.statut === 'local'; }).length;
     var enLigne = FICHES.filter(function (f) { return f.statutOnline === 'online'; }).length;
-    var branchement = FICHES.filter(function (f) { return f.statutOnline === 'branchement'; }).length;
     var masquees = FICHES.filter(function (f) { return f.statut === 'masquee'; }).length;
     var f = montrer(
       '<h2>🎮 Catalogue 300 jeux</h2>' +
       '<p>3 univers × 20 moteurs (M01–M20) × 5 variantes. <b>' + jouables +
       ' fiches football jouables en local</b> (M01–M20 selon les données vérifiées), dont <b>' +
-      enLigne + ' jouables en ligne</b> (F001–F015, salon par code prouvé, serveur autorité) et ' +
-      branchement + ' en branchement online (client salon prêt, SQL générique M04–M19 pas encore ' +
-      'appliqué/prouvé : le lancement peut échouer honnêtement côté serveur). ' +
+      enLigne + ' jouables en ligne</b> (M01–M13/M16–M19, salon par code prouvé, serveur autorité). ' +
       'M14/M15 sont exclus online (droits images/sons) et M20 n’a pas de salon moteurs ' +
       '(imposteur séparé). Les ' + masquees +
       ' autres sont masquées avec la raison précise affichée : aucun contenu fabriqué, ' +
@@ -2264,7 +2258,6 @@
       '</select></label>' +
       '<label>Statut<select id="c300-statut"><option value="">Tous</option>' +
       '<option value="local">Jouable en local</option><option value="online">Jouable en ligne</option>' +
-      '<option value="branchement">Online en branchement</option>' +
       '<option value="masquee">Masquée (avec raison)</option></select></label></div>' +
       '<p id="c300-compte" role="status"></p><div id="c300-liste"></div>' +
       '<button class="suggestion" type="button" id="c300-plus">Afficher plus</button> ' +
@@ -2278,8 +2271,7 @@
       var res = rechercher(ui.filtres.q, ui.filtres);
       var compte = f.querySelector('#c300-compte');
       compte.textContent = res.length + ' fiche(s)' +
-        (ui.filtres.statut === 'online' ? ' — F001–F015, online prouvé par salon à code.' : '') +
-        (ui.filtres.statut === 'branchement' ? ' — jouables en local, client salon prêt, SQL générique pas encore appliqué/prouvé.' : '') +
+        (ui.filtres.statut === 'online' ? ' — M01–M13/M16–M19, online prouvé par salon à code.' : '') +
         (res.length > ui.affiches ? ' · ' + ui.affiches + ' affichées' : '');
       f.querySelector('#c300-liste').innerHTML = res.length
         ? res.slice(0, ui.affiches).map(carteFiche).join('')
@@ -2392,8 +2384,7 @@
       '<p class="c300-erreur" id="c300-erreur" role="alert"></p>' +
       '<button class="btn btn-local" type="button" id="c300-commencer">Commencer la partie locale</button> ' +
       (peutSalonOnline(fiche)
-        ? '<button class="btn" type="button" id="c300-online">🌐 Salon en ligne (chacun son téléphone' +
-          (fiche.statutOnline === 'branchement' ? ', branchement' : '') + ')</button> '
+        ? '<button class="btn" type="button" id="c300-online">🌐 Salon en ligne (chacun son téléphone)</button> '
         : '') +
       '<button class="suggestion" type="button" id="c300-retour">Retour au catalogue</button> ' +
       '<button class="fermer" type="button" id="c300-fermer">Fermer</button>');
@@ -2908,12 +2899,9 @@
      snapshot/set_ready/start_game/heartbeat/leave_room) et les RPC moteurs
      de supabase/moteurs.sql. Le client n'envoie que des intentions :
      question, réponse, chrono et scores viennent du serveur, la réponse
-     n'arrive qu'en phase revelation/fini. F001–F015 (M01–M03) : online
-     prouvé, badge « JOUABLE EN LIGNE ». Fiches locales M04–M13/M16–M19 :
-     client générique prêt (type_reponse + donnees_publiques), badge
-     « ONLINE EN BRANCHEMENT » tant que le SQL générique n'est pas appliqué
-     puis prouvé par tests-moteurs-online.mjs — le lancement peut échouer
-     honnêtement côté serveur (banque vide), aucune fausse partie.
+     n'arrive qu'en phase revelation/fini. 56 fiches locales
+     M01–M13/M16–M19 : online prouvé par tests-moteurs-online.mjs
+     (245 assertions API réelles), badge « JOUABLE EN LIGNE ».
      M14/M15 exclus online (droits), M20 sans salon moteurs. */
   var online = { roomId: null, codeSalon: null, fiche: null, timer: null,
     chronoTimer: null, signature: null, session: null, reglages: null,
@@ -3225,11 +3213,6 @@
       '<p>2 à 12 joueurs, chacun son téléphone, même question en simultané. ' +
       'Le serveur tire la question, tient le chrono et les scores ; la réponse ' +
       'n’est révélée qu’une fois que tout le monde a répondu (ou chrono fini).</p>' +
-      (fiche.statutOnline === 'branchement'
-        ? '<p class="salon-alerte">Branchement honnête : le client salon est prêt, mais le SQL ' +
-          'générique M04–M19 n’est pas encore appliqué/prouvé côté serveur. Tu peux créer/rejoindre ' +
-          'le salon ; si le lancement échoue (banque vide), aucune fausse partie ne démarrera.</p>'
-        : '') +
       '<p class="c300-raison">' + esc(fiche.raisonOnline) + '</p>' + autreSalon +
       '<label>Ton pseudo<input class="rech-input" id="c300-on-pseudo" maxlength="20" autocomplete="off" value="' + esc(pseudo) + '"></label>' +
       '<button class="btn btn-creer" type="button" id="c300-on-creer">Créer un salon</button>' +
@@ -3366,10 +3349,6 @@
       snap.joueurs.length + '/12 joueurs · partage le code, chacun son téléphone.</p>';
     if (etat.phase === 'attente') {
       var reg = online.reglages || reglagesDefaut(fiche);
-      if (fiche.statutOnline === 'branchement')
-        corps += '<p class="salon-alerte">Branchement : SQL générique M04–M19 pas encore ' +
-          'appliqué/prouvé. Si le lancement échoue (banque vide), c’est le serveur qui le dit, ' +
-          'aucune fausse partie.</p>';
       corps += joueursOnlineHtml(snap.joueurs, false) +
         '<div class="salon-actions"><button class="btn btn-local" type="button" id="c300-on-pret">' +
         (moiSnap && moiSnap.pret ? '✅ Prêt' : 'Je suis prêt') + '</button></div>';
@@ -3471,11 +3450,7 @@
           p_manches: reg2.manches, p_niveau: reg2.niveau, p_chrono_sec: reg2.chronoSec });
         online.signature = null; rendreOnline(false);
       } catch (e) {
-        erreur(fiche.statutOnline === 'branchement' &&
-          /banque vide|appliquer|emovie_moteur_|function|schema cache/i.test(e.message)
-          ? new Error(e.message + ' — branchement : SQL générique M04–M19 pas encore ' +
-              'appliqué/prouvé côté serveur, aucune fausse partie.')
-          : e);
+        erreur(e);
       }
     };
     if ((b = f.querySelector('#c300-on-revanche'))) b.onclick = function () {
