@@ -25,7 +25,7 @@
   
 
   header{display:flex; align-items:center; gap:12px; padding:16px 0 8px}
-  .logo{display:flex; align-items:center; gap:10px; font-weight:900; font-size:26px; letter-spacing:.02em}
+  .logo{display:flex;align-items:center;flex:0 1 auto;min-width:0}.logo img{display:block;width:min(190px,44vw);height:auto;max-height:58px;object-fit:contain}
   .logo .qi{color:var(--ivoire)}
   .logo .thegame{font-size:.52em; font-weight:800; letter-spacing:.04em; white-space:nowrap}
   .logo .duel{background:linear-gradient(90deg,var(--corail),var(--cyan)); -webkit-background-clip:text; background-clip:text; color:transparent}
@@ -46,6 +46,7 @@
     padding:24px 20px; text-align:center;
     animation:monte .35s ease both;
   }
+  .hero-logo{display:block;width:min(680px,100%);height:auto;margin:0 auto 10px;filter:drop-shadow(0 10px 24px rgba(0,0,0,.45))}
   .hero h1{font-size:clamp(28px,7vw,44px); line-height:1.12; font-weight:900}
   .hero h1 .c{color:var(--corail)} .hero h1 .y{color:var(--cyan)}
   .hero p{color:var(--lavande); margin:10px auto 20px; max-width:520px; font-size:16px; line-height:1.45}
@@ -147,8 +148,7 @@
 
   @media (max-width:480px){
     header{gap:8px}
-    .logo{font-size:21px; gap:7px; white-space:nowrap}
-    .logo svg{width:34px; height:34px}
+    .logo img{width:min(150px,42vw)}
     .icon-btn,.avatar{width:40px; height:40px}
     .btn-recherche{display:none}
   }
