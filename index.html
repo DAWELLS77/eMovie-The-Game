@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>QIDUEL — Football, anime, cinéma entre amis</title>
+<meta name="description" content="QIDUEL : mini-jeux multijoueurs football, anime et cinéma, en ligne chacun son téléphone ou en local.">
+<meta name="theme-color" content="#160B2E">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<div class="wrap">
+  <header>
+    <a class="logo" href="#" aria-label="QIDUEL, accueil">
+      <svg width="40" height="40" viewBox="0 0 64 64" role="img" aria-label="Logo Q duel">
+        <path d="M30 6a26 26 0 0 0 0 52" fill="none" stroke="#FF5A5F" stroke-width="9" stroke-linecap="round"/>
+        <path d="M34 6a26 26 0 0 1 0 52" fill="none" stroke="#22D3EE" stroke-width="9" stroke-linecap="round"/>
+        <path d="M40 42 L56 58" stroke="#A3E635" stroke-width="9" stroke-linecap="round"/>
+      </svg>
+      <span><span class="qi">QI</span><span class="duel">DUEL</span></span>
+    </a>
+    <div class="spacer"></div>
+    <button class="icon-btn btn-recherche" type="button" aria-label="Rechercher un jeu" data-ouvrir="feuille-recherche">⌕</button>
+    <button class="icon-btn" type="button" aria-label="Notifications" data-ouvrir="feuille-notifs">🔔</button>
+    <button class="icon-btn" type="button" aria-label="Paramètres" data-ouvrir="feuille-reglages">⚙</button>
+    <div class="avatar" aria-label="Profil de Dawells">D</div>
+  </header>
+
+  <div class="hero">
+    <h1>Prêt pour le <span class="c">duel</span> <span class="y">?</span></h1>
+    <p>Football, anime, cinéma : affronte tes amis en ligne, chacun son téléphone, ou passez-vous le même appareil.</p>
+    <div class="actions">
+      <button class="btn btn-creer" type="button" data-ouvrir="feuille-creer">＋ Créer une partie</button>
+      <button class="btn btn-rejoindre" type="button" data-ouvrir="feuille-rejoindre">→ Rejoindre une partie</button>
+      <button class="btn btn-local" type="button" data-ouvrir="feuille-local">📱 Mode local, un seul téléphone</button>
+    </div>
+    <form class="code-row" id="form-code">
+      <label class="sr" for="code" hidden>Code de la salle</label>
+      <input id="code" inputmode="text" autocomplete="off" maxlength="6" placeholder="CODE DE SALLE">
+      <button type="submit">Entrer</button>
+    </form>
+  </div>
+
+  <section aria-labelledby="t-univers">
+    <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-univers">Les trois univers</h2></div>
+    <div class="univers">
+      <article class="univ univ-foot">
+        <span class="pastille">FOOTBALL</span>
+        <h3>Le stade</h3>
+        <p>Joueurs, clubs, légendes et statistiques. Qui connaît vraiment le foot ?</p>
+        <p class="go">Entrer dans l'univers →</p>
+      </article>
+      <article class="univ univ-anime">
+        <span class="pastille">ANIME &amp; MANGA</span>
+        <h3>L'arène shōnen</h3>
+        <p>Personnages, pouvoirs, transformations et arcs légendaires.</p>
+        <p class="go">Entrer dans l'univers →</p>
+      </article>
+      <article class="univ univ-cine">
+        <span class="pastille">CINÉMA &amp; SÉRIES</span>
+        <h3>La salle obscure</h3>
+        <p>Films, séries, acteurs et répliques cultes, façon affiche de cinéma.</p>
+        <p class="go">Entrer dans l'univers →</p>
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-pop">
+    <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-pop">Jeux populaires</h2><a href="#">Tout voir</a></div>
+    <div class="jeux">
+      <article class="jeu indispo">
+        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">⚽</div>
+          <div><h3>Meilleur trio</h3><p class="desc">Compose le trio de légende, tes amis votent le meilleur.</p></div></div>
+        <div class="badges"><span class="badge b-pop">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Football</span></div>
+        <p class="meta"><span>👥 2–8 joueurs</span><span>En ligne · Local</span><span>Difficulté ●●○</span></p>
+        <button class="jouer" type="button" disabled>Bientôt disponible</button>
+        
+      </article>
+      <article class="jeu indispo">
+        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">★</div>
+          <div><h3>Qui suis-je ?</h3><p class="desc">Indices progressifs : moins tu en demandes, plus tu marques.</p></div></div>
+        <div class="badges"><span class="badge b-pop">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Anime &amp; Manga</span></div>
+        <p class="meta"><span>👥 2–12 joueurs</span><span>En ligne · Local · Équipes</span><span>Difficulté ●○○</span></p>
+        <button class="jouer" type="button" disabled>Bientôt disponible</button>
+        
+      </article>
+      <article class="jeu indispo">
+        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🎬</div>
+          <div><h3>Réplique culte</h3><p class="desc">Une citation, quatre films. Le plus rapide rafle la manche.</p></div></div>
+        <div class="badges"><span class="badge b-nouveau">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Cinéma &amp; Séries</span></div>
+        <p class="meta"><span>👥 2–8 joueurs</span><span>En ligne · Local</span><span>Difficulté ●●○</span></p>
+        <button class="jouer" type="button" disabled>Bientôt disponible</button>
+        
+      </article>
+    </div>
+  </section>
+
+  <section aria-labelledby="t-nouv">
+    <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-nouv">Nouveautés</h2><a href="#">Tout voir</a></div>
+    <div class="jeux">
+      <article class="jeu indispo">
+        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🏆</div>
+          <div><h3>Meilleur five</h3><p class="desc">Cinq noms, une équipe de rêve, un seul vainqueur du vote.</p></div></div>
+        <div class="badges"><span class="badge b-nouveau">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Football</span></div>
+        <p class="meta"><span>👥 3–10 joueurs</span><span>En ligne · Équipes</span><span>Difficulté ●●●</span></p>
+        <button class="jouer" type="button" disabled>Bientôt disponible</button>
+        
+      </article>
+      <article class="jeu indispo">
+        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🕵️</div>
+          <div><h3>L'imposteur</h3><p class="desc">Un rôle secret parmi vous. Démasquez-le avant la fin.</p></div></div>
+        <div class="badges"><span class="badge b-bientot">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Anime &amp; Manga</span></div>
+        <p class="meta"><span>👥 4–12 joueurs</span><span>En ligne · Local</span><span>Difficulté ●●○</span></p>
+        <button class="jouer" type="button" disabled>Bientôt disponible</button>
+        
+      </article>
+      <article class="jeu indispo">
+        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🎞️</div>
+          <div><h3>Affiche floue</h3><p class="desc">L'affiche se dévoile peu à peu. Sauras-tu la reconnaître ?</p></div></div>
+        <div class="badges"><span class="badge b-off">INDISPONIBLE</span><span class="badge b-univ">Cinéma &amp; Séries</span></div>
+        <p class="meta"><span>👥 2–8 joueurs</span><span>En ligne · Local</span><span>Arrive dans une prochaine étape</span></p>
+        <button class="jouer" type="button" disabled>Indisponible</button>
+        
+      </article>
+    </div>
+  </section>
+</div>
+
+<nav class="bas" aria-label="Navigation principale">
+  <a href="#" data-section="accueil" class="actif" aria-current="page"><span class="ic">⌂</span>Accueil</a>
+  <a href="#" data-section="univers"><span class="ic">◈</span>Univers</a>
+  <a href="#" data-section="Classements"><span class="ic">🏆</span>Classements</a>
+  <a href="#" data-section="Profil"><span class="ic">👤</span>Profil</a>
+  <a href="#" data-section="Plus"><span class="ic">•••</span>Plus</a>
+</nav>
+
+<div class="feuille-fond" id="fond"></div>
+<section class="feuille" id="feuille-creer" aria-labelledby="t-creer">
+  <h2 id="t-creer">Créer une partie en ligne</h2>
+  <p>Les salons privés avec code d'invitation arrivent à l'étape « Salons en ligne ». La coquille de QIDUEL est en place : identité, univers et navigation. Aucun faux salon ici, on construit le vrai, serveur autorité sur les scores et les rôles secrets.</p>
+  <button class="fermer" type="button" data-fermer>Compris</button>
+</section>
+<section class="feuille" id="feuille-rejoindre" aria-labelledby="t-rejoindre">
+  <h2 id="t-rejoindre">Rejoindre une partie</h2>
+  <p>Rejoindre par code arrive avec les salons en ligne, à la même étape que la création. Ton code sera court, unique, et partageable par lien WhatsApp.</p>
+  <button class="fermer" type="button" data-fermer>Compris</button>
+</section>
+<section class="feuille" id="feuille-local" aria-labelledby="t-local">
+  <h2 id="t-local">Mode local, un seul téléphone</h2>
+  <p>Ajoute les joueurs qui se passeront le téléphone. La liste est sauvegardée sur cet appareil. Le premier jeu local arrive à l'étape suivante.</p>
+  <form class="joueur-ligne" id="form-joueur">
+    <label class="sr" for="nom-joueur">Pseudo du joueur</label>
+    <input id="nom-joueur" maxlength="20" autocomplete="off" placeholder="Pseudo du joueur">
+    <button type="submit">Ajouter</button>
+  </form>
+  <p id="compteur-joueurs"></p>
+  <ul class="liste-joueurs" id="liste-joueurs"></ul>
+  <button class="fermer" type="button" data-fermer>Fermer</button>
+</section>
+<section class="feuille" id="feuille-reglages" aria-labelledby="t-reglages">
+  <h2 id="t-reglages">Réglages</h2>
+  <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
+  <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
+  <p>QIDUEL v1 · coquille et identité. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
+  <button class="fermer" type="button" data-fermer>Fermer</button>
+</section>
+<section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs">
+  <h2 id="t-notifs">Notifications</h2>
+  <p>Rien pour l'instant. Les invitations de tes amis arriveront ici avec les salons en ligne.</p>
+  <button class="fermer" type="button" data-fermer>Fermer</button>
+</section>
+<section class="feuille" id="feuille-recherche" aria-labelledby="t-recherche">
+  <h2 id="t-recherche">Rechercher un jeu</h2>
+  <p>La recherche arrive avec la bibliothèque de jeux. Pour l'instant, explore les trois univers sur l'accueil.</p>
+  <button class="fermer" type="button" data-fermer>Fermer</button>
+</section>
+<p class="toast" id="toast" role="status"></p>
+<script src="app.js" defer></script>
+</body>
+</html>
