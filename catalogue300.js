@@ -117,10 +117,10 @@
      charger les packs. Démasquage local seulement si >= 20 questions.
      Le pack (questions + images + crédits) arrive à la demande. */
   var SEUIL_QUESTIONS = 20;
-  var DATA_AC = { A001: 40, A002: 40, A006: 40, A009: 40, A010: 40, A012: 40, A015: 40, A016: 40, A017: 40, A018: 40, A020: 40, A021: 40, A022: 40, A023: 40, A024: 40, A026: 40, A029: 26, A033: 40, A041: 40, A043: 40, A046: 40, A047: 32, A049: 32, A050: 32, A051: 40, A054: 40, A061: 36, A062: 33, A063: 40, A064: 40, A065: 24, A066: 24, A067: 24, A068: 24, A076: 24, A077: 24, A081: 40, A085: 40, A086: 40, A088: 40, A089: 40, A090: 40, A096: 40, A097: 40, A098: 31, C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24, C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24, C015: 24, C016: 24, C017: 24, C018: 24, C019: 24, C020: 24, C021: 24, C022: 24, C023: 24, C024: 24, C025: 24, C026: 24, C027: 24, C028: 24, C029: 24, C030: 24, C031: 24, C032: 24, C033: 24, C034: 24, C036: 24, C037: 24, C038: 24, C040: 24, C041: 24, C042: 24, C044: 24, C046: 24, C047: 24, C048: 24, C050: 22, C051: 24, C052: 24, C053: 24, C054: 24, C055: 24, C061: 24, C062: 24, C063: 24, C064: 24, C065: 24, C066: 24, C068: 24, C076: 24, C077: 20, C079: 24, C080: 24, C081: 24, C082: 24, C083: 24, C086: 24, C087: 24, C088: 24, C089: 24, C090: 24, C096: 24, C097: 24, C098: 24, C099: 24, C100: 24 };
+  var DATA_AC = { A001: 40, A002: 40, A006: 40, A009: 40, A010: 40, A012: 40, A015: 40, A016: 40, A017: 40, A018: 40, A020: 40, A021: 40, A022: 40, A023: 40, A024: 40, A026: 40, A029: 26, A033: 40, A041: 40, A043: 40, A046: 40, A047: 32, A049: 32, A050: 32, A051: 40, A054: 40, A061: 36, A062: 33, A063: 40, A064: 40, A065: 24, A066: 24, A067: 24, A068: 24, A076: 24, A077: 24, A081: 40, A085: 40, A086: 40, A088: 40, A089: 40, A090: 40, A096: 40, A097: 40, A098: 31, A014: 24, A019: 24, A025: 20, A030: 24, A031: 24, A048: 24, A056: 24, A057: 24, A058: 24, A060: 24, A080: 24, A087: 24, A091: 20, A092: 20, A093: 20, A094: 20, A095: 20, C001: 24, C002: 24, C003: 24, C004: 24, C005: 24, C006: 24, C007: 24, C008: 24, C009: 24, C010: 24, C011: 24, C012: 24, C013: 24, C014: 24, C015: 24, C016: 24, C017: 24, C018: 24, C019: 24, C020: 24, C021: 24, C022: 24, C023: 24, C024: 24, C025: 24, C026: 24, C027: 24, C028: 24, C029: 24, C030: 24, C031: 24, C032: 24, C033: 24, C034: 24, C036: 24, C037: 24, C038: 24, C040: 24, C041: 24, C042: 24, C044: 24, C046: 24, C047: 24, C048: 24, C050: 22, C051: 24, C052: 24, C053: 24, C054: 24, C055: 24, C061: 24, C062: 24, C063: 24, C064: 24, C065: 24, C066: 24, C068: 24, C076: 24, C077: 20, C079: 24, C080: 24, C081: 24, C082: 24, C083: 24, C086: 24, C087: 24, C088: 24, C089: 24, C090: 24, C096: 24, C097: 24, C098: 24, C099: 24, C100: 24, C035: 24, C039: 24, C043: 24, C045: 24, C049: 24, C056: 24, C057: 24, C058: 24, C059: 24, C060: 24, C067: 24, C069: 24, C070: 24, C078: 24, C084: 24, C085: 24, C091: 24, C092: 24, C093: 24, C094: 24, C095: 24 };
   /* Pack football extra (lot 2026-12-23, data-foot-extra.js à la demande) :
      buts/sélections/transferts/titres datés Wikidata CC0 + stades Commons. */
-  var DATA_F_EXTRA = { F016: 24, F017: 24, F018: 24, F021: 24, F022: 24, F023: 24, F025: 24, F030: 24, F032: 24, F033: 24, F035: 24, F037: 24, F040: 24, F043: 24, F045: 24, F046: 24, F047: 24, F048: 24, F050: 24, F070: 24, F079: 24, F080: 24, F084: 24, F086: 24, F087: 24, F090: 24, F038: 21 };
+  var DATA_F_EXTRA = { F016: 24, F017: 24, F018: 24, F021: 24, F022: 24, F023: 24, F025: 24, F030: 24, F032: 24, F033: 24, F035: 24, F037: 24, F040: 24, F043: 24, F045: 24, F046: 24, F047: 24, F048: 24, F050: 24, F070: 24, F079: 24, F080: 24, F084: 24, F086: 24, F087: 24, F090: 24, F038: 21, F039: 24, F067: 24, F068: 24, F074: 24, F078: 23, F095: 24 };
   /* Online prouvé : banque 4 967 appliquée. Lot v31 prouvé par API réelle
      (85 fiches en v32, total 168), puis lot v34 prouvé par API réelle
      (représentatives A065/C031/C076, rotation des hôtes, 34 assertions
@@ -154,7 +154,18 @@
     A014: 'Masquée : aucune donnée arcs structurée vérifiée.',
     A026: 'Masquée : 18 questions vérifiées seulement, sous le seuil de 20.',
     A029: 'Masquée : 6 questions vérifiées seulement, sous le seuil de 20.',
-    A049: 'Masquée : 6 questions vérifiées seulement, sous le seuil de 20.'
+    A049: 'Masquée : 6 questions vérifiées seulement, sous le seuil de 20.',
+    A099: 'Masquée : aucun équipage fictif structuré vérifié (proxy distribution refusé).',
+    A071: 'Masquée : aucun extrait audio avec droits d’utilisation (opening).',
+    A072: 'Masquée : aucun extrait audio avec droits d’utilisation (ending).',
+    A073: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VF).',
+    A074: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VO).',
+    A075: 'Masquée : aucun extrait audio avec droits d’utilisation (cri d’attaque).',
+    C071: 'Masquée : aucun générique avec droits d’utilisation vérifiés.',
+    C072: 'Masquée : aucune musique de film avec droits d’utilisation vérifiés.',
+    C073: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VF).',
+    C074: 'Masquée : aucun extrait audio avec droits d’utilisation (réplique VO).',
+    C075: 'Masquée : aucun bruitage célèbre avec droits vérifiés au seuil.'
   };
   function provenanceAC(code) {
     return code[0] === 'A'
@@ -274,7 +285,7 @@
     F036: ['Une suite de clubs s’affiche dans l’ordre : de quelle légende s’agit-il ?', null],
     F037: ['Parcours des bancs d’un entraîneur.', 'Masquée : aucun parcours de clubs vérifié par entraîneur dans football.js.'],
     F038: ['Parcours des numéros portés.', 'Masquée : seul le numéro au snapshot 2026/27 existe, aucun historique de numéros.'],
-    F039: ['Route vers un titre.', 'Masquée : aucun parcours de compétition vérifié (adversaires, scores) dans football.js.'],
+    F039: ['Parcours en phase à élimination directe de la Ligue des champions, tour par tour : quel club a suivi cette route vers le titre ?', null],
     F040: ['Coéquipiers successifs.', 'Masquée : aucun historique de coéquipiers vérifié ; seuls les effectifs au snapshot existent.'],
     F041: ['Cite une légende de la bibliothèque ayant joué dans les deux clubs annoncés.', null],
     F042: ['Cite un joueur du club annoncé et de la nationalité annoncée, au snapshot 2026/27.', null],
@@ -302,18 +313,18 @@
     F064: ['Des initiales s’affichent, avec un indice de poste et de club : cite le joueur qui porte ces initiales.', null],
     F065: ['Petit bac foot : un joueur, un club, une nationalité et un stade commençant par la lettre imposée.', null],
     F066: ['Portrait existant pixelisé puis dévoilé par étapes (droits fan assumés) : qui est ce joueur ?', null],
-    F067: ['Maillot zoomé en image.', 'Masquée : aucun visuel de maillot réel dans la base visuelle, seulement des replis dessinés aux couleurs ; pas d’image à zoomer.'],
-    F068: ['Silhouette de célébration en image.', 'Masquée : aucune image de célébration dans la base visuelle.'],
+    F067: ['Photo libre d’un maillot, dévoilée par étapes : à quelle équipe appartient-il ?', null],
+    F068: ['Photo libre d’une célébration en silhouette, dévoilée par étapes, avec l’indice du match : qui célèbre ?', null],
     F069: ['Logo de club existant masqué puis dévoilé par étapes (droits fan assumés) : quel est ce club ?', null],
     F070: ['Stade flouté en image.', 'Masquée : aucune photo de stade dans la base visuelle, seulement des replis dessinés.'],
     F071: ['Blind test : hymne de compétition.', 'Masquée : aucun extrait audio avec droits d’utilisation (hymne de compétition).'],
     F072: ['Blind test : chant de supporters.', 'Masquée : aucun extrait audio avec droits d’utilisation (chant de supporters).'],
     F073: ['Blind test : commentaire de but.', 'Masquée : aucun extrait audio avec droits d’utilisation (commentaire de but).'],
-    F074: ['Blind test : hymne national.', 'Masquée : aucun enregistrement d’hymne avec droits d’utilisation dans l’app.'],
+    F074: ['Blind test : hymne national instrumental du domaine public (United States Navy Band), extrait de 15 secondes : de quel pays ?', null],
     F075: ['Blind test : nom de joueur scandé.', 'Masquée : aucun extrait audio avec droits d’utilisation (nom scandé).'],
     F076: ['Décode les emojis : drapeau de la nationalité, ligne de poste et numéro au snapshot désignent un joueur parmi quatre.', null],
     F077: ['Décode les emojis : drapeau du pays, couleur du club et titres de champion désignent un club parmi quatre.', null],
-    F078: ['Code emojis d’un match célèbre.', 'Masquée : aucun match célèbre vérifié (affiche, score, date) dans football.js.'],
+    F078: ['Décode les emojis d’une finale de Coupe du monde : affiche, score et année vérifiés.', null],
     F079: ['Code emojis d’un surnom.', 'Masquée : aucun surnom vérifié par joueur ou club dans football.js.'],
     F080: ['Code emojis d’un transfert.', 'Masquée : aucun transfert vérifié dans football.js.'],
     F081: ['Associe chaque joueur à son club au snapshot 2026/27, quatre paires.', null],
@@ -330,7 +341,7 @@
     F092: ['Enchères : mise tes points sur la star proposée ; si ta mise atteint son coût caché, tu marques sa force étiquetée moins ta mise.', null],
     F093: ['Draft à liens communs : 5 joueurs dont au moins trois partagent un club ou une nationalité ; score sur la force étiquetée et les liens.', null],
     F094: ['Draft 5 contre 5 : compose ton cinq, l’équipe tirée au sort est cachée ; la somme des forces étiquetées tranche.', null],
-    F095: ['Meilleur XI d’une époque.', 'Masquée : aucune note ni force historique vérifiée par époque dans football.js.'],
+    F095: ['XI FIFPRO World 11 officiel d’une année : quel joueur complète le onze ? Valeur de jeu étiquetée = sélections FIFPRO cumulées.', null],
     F096: ['Un joueur secret pour tous, sauf l’imposteur qui ne le connaît pas ; votez pour le démasquer. 3 joueurs minimum.', null],
     F097: ['Un club secret pour tous, sauf l’imposteur qui ne le connaît pas ; votez pour le démasquer. 3 joueurs minimum.', null],
     F098: ['Undercover : presque tous ont le même joueur secret, un joueur a un joueur proche mais différent ; votez. 3 joueurs minimum.', null],
@@ -467,7 +478,9 @@
       return { ok: true, pool: DATA_F_EXTRA[code], raison: DATA_F_EXTRA[code] +
         ' questions vérifiées (seuil ' + SEUIL_QUESTIONS + '), jouable en local. ' +
         'Source : Wikidata (CC0) et listes citées, vérifié le 2026-12-23' +
-        (code === 'F070' ? ' · photos de stades Wikimedia Commons libres vérifiées, attribution dans la fiche.' : '.') };
+        (code === 'F070' ? ' · photos de stades Wikimedia Commons libres vérifiées, attribution dans la fiche.'
+        : code === 'F074' ? ' · hymnes du domaine public (United States Navy Band), extraits 15 s.'
+        : code === 'F067' || code === 'F068' ? ' · photos Wikimedia Commons libres vérifiées, attribution dans la fiche.' : '.') };
     if (!F) return { ok: false, pool: 0, raison: 'Bibliothèque football non chargée.' };
     var def = DEFINITIONS_F[code];
     if (def && def[1]) return { ok: false, pool: 0, raison: def[1] };
@@ -537,7 +550,7 @@
               raisonOnline = 'Online exclu : droits images non détenus, aucune banque serveur inventée. Local seulement.';
             } else if (moteur.code === 'M15') {
               statutOnline = 'masquee';
-              raisonOnline = 'Online exclu : droits sons non détenus, aucun extrait audio avec droits d’utilisation.';
+              raisonOnline = code === 'F074' ? 'Online exclu : hymnes du domaine public jouables en local seulement, aucune banque serveur audio.' : 'Online exclu : droits sons non détenus, aucun extrait audio avec droits d’utilisation.';
             } else if (moteur.code === 'M20') {
               statutOnline = 'masquee';
               raisonOnline = 'Pas de salon moteurs : les rôles secrets relèvent du système imposteur séparé. Local seulement ici.';
@@ -560,7 +573,7 @@
               raisonOnline = 'Online exclu : droits images non détenus, aucune banque serveur inventée. Local seulement.';
             } else if (statut === 'local' && moteur.code === 'M15') {
               statutOnline = 'masquee';
-              raisonOnline = 'Online exclu : droits sons non détenus, aucun extrait audio avec droits d’utilisation.';
+              raisonOnline = code === 'F074' ? 'Online exclu : hymnes du domaine public jouables en local seulement, aucune banque serveur audio.' : 'Online exclu : droits sons non détenus, aucun extrait audio avec droits d’utilisation.';
             } else if (statut === 'local' && moteur.code === 'M20') {
               statutOnline = 'masquee';
               raisonOnline = 'Pas de salon moteurs : les rôles secrets relèvent du système imposteur séparé. Local seulement ici.';
@@ -661,7 +674,7 @@
       if (['M14', 'M15', 'M20'].indexOf(f.moteur) >= 0 && f.statutOnline !== 'masquee')
         erreurs.push('moteur exclu online annoncé ' + f.code);
       if (f.statut === 'local' && f.statutOnline === 'masquee' &&
-          ['M14', 'M20'].indexOf(f.moteur) < 0)
+          ['M14', 'M15', 'M20'].indexOf(f.moteur) < 0)
         erreurs.push('local jouable sans statut online honnête ' + f.code);
       if (!f.raisonOnline) erreurs.push('raisonOnline manquante ' + f.code);
     });
@@ -860,6 +873,7 @@
       q.format = 'choix';
       q.choix = melanger((brut.choix || []).slice(), rng);
       q.reponse = brut.reponse;
+      if (brut.indices && brut.indices.length) q.indicesChoix = brut.indices.slice();
       if (!q.explication) q.explication = 'Bonne réponse : ' + brut.reponse + '.';
     } else if (fiche.moteur === 'M03') {
       q.reponse = brut.reponse;
@@ -880,6 +894,70 @@
       q.reponse = q.valides.join(', ');
       q.question = brut.question + ' Cite-les un par un, trois erreurs maximum.';
       if (!q.explication) q.explication = 'Liste vérifiée : ' + q.reponse + '.';
+    } else if (fiche.moteur === 'M12') {
+      /* Chaîne pack : maillons valides du départ vérifié, sans répétition
+         (rafale sur le pool du départ, lien dynamique non recalculé). */
+      q.format = 'nom';
+      q.valides = (Array.isArray(brut.valides) ? brut.valides
+        : Array.isArray(brut.reponse) ? brut.reponse : [brut.reponse]).slice();
+      q.reponse = q.valides[0];
+      q.rafale = q.valides.length >= 4;
+      if (!q.explication) q.explication = 'Maillons valides : ' + q.valides.join(', ') + '.';
+    } else if (fiche.moteur === 'M15') {
+      /* Blind test audio : seulement extraits libres vérifiés du pack. */
+      var packAudio = global.EMOVIE_DATA_AUDIO_FOOT || packAC(code[0]);
+      if (!brut.audio || !packAudio.audios || !packAudio.audios[brut.audio]) {
+        if (typeof require !== 'undefined') {
+          try { packAudio = require('./data-audio-foot.js'); } catch (e) {}
+        }
+      }
+      if (!brut.audio || !packAudio.audios || !packAudio.audios[brut.audio]) return null;
+      q.format = 'audio';
+      q.audioSrc = packAudio.audios[brut.audio];
+      q.choix = melanger((brut.choix || []).slice(), rng);
+      q.reponse = brut.reponse;
+      q.indices = (brut.indices || []).slice();
+      if (!q.explication) q.explication = 'C’était : ' + brut.reponse + '.';
+    } else if (fiche.moteur === 'M19' && brut.choix && brut.choix.length) {
+      q.format = 'choix';
+      q.choix = melanger(brut.choix.slice(), rng);
+      q.reponse = brut.reponse;
+      if (brut.indices && brut.indices.length) q.indicesChoix = brut.indices.slice();
+      if (!q.explication) q.explication = 'Bonne réponse : ' + brut.reponse + '.';
+    } else if (fiche.moteur === 'M19') {
+      var propsBrutes = brut.propositions || brut.elements || [];
+      if (propsBrutes.length < 5) return null;
+      if (brut.format === 'encheres' || code === 'A092') {
+        var star = brut.star || propsBrutes[0];
+        q.format = 'encheres';
+        q.star = { nom: star.nom, poste: star.role || star.poste || '',
+          club: star.anime || star.club || '', nationalite: '',
+          force: star.force, cout: star.cout };
+        q.miseMax = brut.miseMax || 60;
+        q.seuil = brut.seuil != null ? brut.seuil : star.cout;
+        q.reponse = star.nom;
+        if (!q.explication) q.explication = 'Coût caché : ' + q.seuil + ' points (valeur de jeu étiquetée).';
+      } else {
+        q.format = 'draft';
+        q.propositions = propsBrutes.map(function (pr) {
+          return { nom: pr.nom, poste: pr.poste || pr.role || '',
+            ligne: pr.ligne || pr.poste || 'libre',
+            club: pr.anime || (pr.sagas && pr.sagas[0]) || '',
+            nationalite: '', role: pr.role || null,
+            sagas: pr.sagas || null, force: pr.force, cout: pr.cout };
+        });
+        q.budget = brut.budget || null;
+        q.liensRequis = code === 'A093' || code === 'C093';
+        q.lignesRequises = (brut.postes || []).filter(function (x) {
+          return x !== 'libre' && x !== 'affiche'; });
+        if (code === 'A095') q.regleRoles = { main: 2, supporting: 2 };
+        q.forceAdversaire = code === 'A094'
+          ? Math.round(((brut.valeurs && brut.valeurs.forceExemple) || 45) * 0.92 * 10) / 10
+          : null;
+        q.exemple = (brut.exemple || brut.reponse || []).slice();
+        q.reponse = q.exemple.join(', ');
+        if (!q.explication) q.explication = 'Score sur les valeurs de jeu étiquetées, aucun vote.';
+      }
     } else if (['M09', 'M11', 'M13'].indexOf(fiche.moteur) >= 0) {
       q.format = 'nom';
       q.valides = (Array.isArray(brut.valides) ? brut.valides
@@ -1984,7 +2062,7 @@
           explication: q.explication };
       }
       switch (format) {
-        case 'choix': {
+        case 'choix': case 'audio': {
           var okChoix = valeur != null && norm(valeur) === norm(q.reponse);
           return { correct: okChoix, points: pointsChoix(okChoix, opts.tempsRestantMs, chronoSec),
             detail: okChoix ? rapide : '0 pt', explication: q.explication };
@@ -2124,19 +2202,31 @@
           var coutTotal = choisis.reduce(function (tt, x) { return tt + x.cout; }, 0);
           var sommeForce = choisis.reduce(function (tt, x) { return tt + x.force; }, 0);
           var probleme = null;
-          if (choisis.length !== 5) probleme = 'il faut exactement 5 joueurs';
-          else if (!lignesDraft['Gardiens'] || !lignesDraft['Défense'] ||
-                   !lignesDraft['Milieu'] || !lignesDraft['Attaque'])
-            probleme = 'il faut un gardien, un défenseur, un milieu et un attaquant';
+          var lignesReq = q.lignesRequises && q.lignesRequises.length
+            ? q.lignesRequises : (q.propositions.some(function (x) {
+                return x.ligne === 'Gardiens'; })
+              ? ['Gardiens', 'Défense', 'Milieu', 'Attaque'] : []);
+          if (choisis.length !== 5) probleme = 'il faut exactement 5 choix';
+          else if (lignesReq.some(function (l) { return !lignesDraft[l]; }))
+            probleme = 'il faut un choix par poste : ' + lignesReq.join(', ');
+          else if (q.regleRoles && Object.keys(q.regleRoles).some(function (r) {
+              return choisis.filter(function (x) { return x.role === r; }).length
+                < q.regleRoles[r]; }))
+            probleme = 'il faut au moins 2 principaux et 2 secondaires';
           else if (q.budget && coutTotal > q.budget)
             probleme = 'budget dépassé (' + coutTotal + '/' + q.budget + ')';
           else if (q.liensRequis) {
             var parClub = groupesPar(choisis, function (x) { return x.club; });
             var parPays = groupesPar(choisis, function (x) { return x.nationalite; });
-            var maxGroupe = Math.max.apply(null,
-              Object.keys(parClub).map(function (k) { return parClub[k].length; })
-                .concat(Object.keys(parPays).map(function (k) { return parPays[k].length; })));
-            if (maxGroupe < 3) probleme = 'au moins trois joueurs doivent partager un club ou une nationalité';
+            var maxGroupe = Math.max.apply(null, [0].concat(
+              Object.keys(parClub).map(function (k) { return parClub[k].length; }),
+              Object.keys(parPays).map(function (k) { return parPays[k].length; })));
+            var parSaga = {};
+            choisis.forEach(function (x) { (x.sagas || []).forEach(function (sg) {
+              parSaga[sg] = (parSaga[sg] || 0) + 1; }); });
+            Object.keys(parSaga).forEach(function (sg) {
+              if (parSaga[sg] > maxGroupe) maxGroupe = parSaga[sg]; });
+            if (maxGroupe < 3) probleme = 'au moins trois choix doivent partager un lien vérifié';
           }
           if (probleme)
             return { correct: false, points: 0, detail: '0 pt, draft invalide : ' + probleme,
@@ -2626,6 +2716,15 @@
   var dataACChargement = {};
   function chargerDataAC(code, suite) {
     var lettre = code[0];
+    if (code === 'F074' && !global.EMOVIE_DATA_AUDIO_FOOT &&
+        typeof document !== 'undefined') {
+      var scriptAudio = document.createElement('script');
+      scriptAudio.src = 'data-audio-foot.js';
+      scriptAudio.onload = function () { chargerDataAC(code, suite); };
+      scriptAudio.onerror = function () { suite(false); };
+      document.body.appendChild(scriptAudio);
+      return;
+    }
     if ((lettre === 'F' && !DATA_F_EXTRA[code]) || packAC(lettre)) { suite(true); return; }
     if (typeof document === 'undefined') { suite(false); return; }
     if (dataACChargement[lettre]) { dataACChargement[lettre].push(suite); return; }
@@ -2813,8 +2912,14 @@
         '<div class="c300-vf"><button class="btn c300-faux" type="button" id="c300-faux">✗ FAUX</button>' +
         '<button class="btn c300-vrai" type="button" id="c300-vrai">✓ VRAI</button></div>' +
         '<button class="suggestion" type="button" id="c300-passer">Passer (série perdue)</button>';
-    } else if (format === 'choix' || format === 'image') {
-      corps = (format === 'image'
+    } else if (format === 'choix' || format === 'image' || format === 'audio') {
+      corps = (format === 'audio'
+        ? '<p class="c300-indice">🎧 Écoute l’extrait (15 secondes, domaine public), puis touche le pays.</p>' +
+          '<audio controls preload="auto" src="' + actuel.audioSrc + '" style="width:100%"></audio>'
+        : '') +
+        (actuel.indicesChoix ? actuel.indicesChoix.map(function (i) {
+          return '<p class="c300-indice">💡 ' + esc(i) + '</p>'; }).join('') : '') +
+        (format === 'image'
         ? '<div id="c300-image-zone"><p class="c300-meta">Chargement de l’image existante…</p></div>' +
           '<p class="c300-meta">Répondre maintenant : <b>' + actuel.pointsSiReponse + ' pts</b>' +
           (actuel.indicesRestants ? ' · dévoilement suivant : ' + pointsImage(actuel.indicesReveles + 1) + ' pts' : ' · image entièrement dévoilée') + '</p>'
@@ -2877,12 +2982,11 @@
         '<button class="btn btn-local" type="button" id="c300-valider">Valider</button> ' +
         '<button class="suggestion" type="button" id="c300-passer">Passer</button>';
     } else if (format === 'draft') {
-      corps = '<p class="c300-meta">Touche 5 joueurs (gardien, défenseur, milieu, attaquant + un libre). ' +
-        'Force = valeur de jeu étiquetée (force du club). <b id="c300-draft-compteur">0/5 choisis' +
+      corps = '<p class="c300-meta">Touche 5 choix. Force = valeur de jeu étiquetée. <b id="c300-draft-compteur">0/5 choisis' +
         (actuel.budget ? ' · coût 0/' + actuel.budget : '') + '</b></p>' +
         '<div class="choix-partie" id="c300-propositions">' + actuel.propositions.map(function (pr) {
           return '<button type="button" data-c300-draft="' + esc(pr.nom) + '">' + esc(pr.nom) +
-            '<br><small>' + esc(pr.poste) + ' · ' + esc(pr.club) + ' · ' + esc(pr.nationalite) +
+            '<br><small>' + esc(pr.poste) + (pr.club ? ' · ' + esc(pr.club) : '') + (pr.nationalite ? ' · ' + esc(pr.nationalite) : '') +
             ' · force ' + String(pr.force).replace('.', ',') + ' · coût ' + pr.cout + '</small></button>';
         }).join('') + '</div>' +
         '<button class="btn btn-local" type="button" id="c300-valider" disabled>Valider mon cinq</button> ' +
@@ -2954,7 +3058,7 @@
         if (dx > 60) repondre('vrai'); else if (dx < -60) repondre('faux');
       });
       carteSwipe.addEventListener('pointercancel', function () { x0 = null; carteSwipe.style.transform = ''; });
-    } else if (format === 'choix' || format === 'image' || format === 'roles') {
+    } else if (format === 'choix' || format === 'image' || format === 'audio' || format === 'roles') {
       f.querySelectorAll('[data-c300-choix]').forEach(function (b) {
         b.onclick = function () { repondre(b.dataset.c300Choix); };
       });
