@@ -47,7 +47,7 @@ const QIDUEL_SOCIAL = (() => {
     const issue=r.egalite&&moi.rang===1?'egalite':(moi.rang===1?'victoire':'defaite');
     const jour=new Date().toISOString().slice(0,10);
     const xp=(typeof QIDUEL_PROG!=='undefined')?QIDUEL_PROG.calculerXP({issue,score:moi.score||0,difficulte:r.difficulte||1,dureeMs:r.dureeMs||0,decouverte:!etat.historique.some(h=>h.jeuId===r.jeuId),avecAmis:r.classement.length>2,serie:stats(etat.historique).serieActuelle,repetitionsJour:etat.historique.filter(h=>h.jeuId===r.jeuId&&String(h.date).slice(0,10)===jour).length,xpJour:etat.historique.filter(h=>String(h.date).slice(0,10)===jour).reduce((a,h)=>a+(h.xp||0),0)}):(issue==='victoire'?60:issue==='egalite'?35:20);
-    const entree={id:r.id||('partie-'+Date.now()),jeuId:r.jeuId,jeuNom:r.jeuNom,univers:r.univers||'football',date:new Date().toISOString(),dureeMs:r.dureeMs||0,score:moi.score||0,rang:moi.rang,joueurs:r.classement.length,issue,xp};
+    const entree={id:r.id||('partie-'+Date.now()),jeuId:r.jeuId,jeuNom:r.jeuNom,univers:r.univers||'football',date:r.date||new Date().toISOString(),dureeMs:r.dureeMs||0,score:moi.score||0,rang:moi.rang,joueurs:r.classement.length,issue,xp,adversaires:r.classement.filter(c=>norm(c.pseudo)!==norm(etat.profil.pseudo)).map(c=>c.pseudo),mode:r.mode||'local',competition:r.competition||null,source:r.source||'local',details:r.details||{}};
     if(etat.historique.some(h=>h.id===entree.id))return{enregistre:false,raison:'déjà enregistré'};
     etat.historique.unshift(entree);etat.historique=etat.historique.slice(0,100);
     return{enregistre:true,entree};

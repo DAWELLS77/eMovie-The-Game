@@ -79,6 +79,7 @@
     <button class="btn btn-local" type="button" id="btn-competitions">🏆 Tournois &amp; championnats</button>
     <button class="btn btn-local" type="button" id="btn-cartes">🃏 Cartes football &amp; collection</button>
     <button class="btn btn-local" type="button" id="btn-missions">🎯 Missions &amp; événements football</button>
+    <button class="btn btn-local" type="button" id="btn-carriere">🏅 Ma carrière football &amp; Hall of Fame</button>
   </section>
 
   <section aria-labelledby="t-explorer">
@@ -123,7 +124,7 @@
   <h2 id="t-reglages">Réglages</h2>
   <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
   <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
-  <p>eMovie : The Game v15 · ex-QIDUEL, local réel, online à brancher. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
+  <p>eMovie : The Game v18 · ex-QIDUEL, local réel, online à brancher. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
 <section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs">
@@ -214,6 +215,12 @@ document.getElementById('btn-visuels-foot').addEventListener('click', function (
   var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
   var suite = function () { charger('visuels-data.js', function () { charger('visuels.js', ouvrir); }); };
   if (window.QIDUEL_FOOT) suite(); else charger('football.js', suite);
+});
+document.getElementById('btn-carriere').addEventListener('click', function () {
+  var ouvrir = function () { window.EMOVIE_CARRIERE.ouvrir(); };
+  if (window.EMOVIE_CARRIERE) { ouvrir(); return; }
+  var s = document.createElement('script'); s.src = 'carriere.js'; s.onload = ouvrir;
+  document.body.appendChild(s);
 });
 document.getElementById('btn-missions').addEventListener('click', function () {
   var ouvrir = function () { window.EMOVIE_MISSIONS.ouvrir(); };
