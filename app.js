@@ -119,3 +119,78 @@ $$('nav.bas a[data-section]').forEach((a) => a.addEventListener('click', (e) => 
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
 }
+
+/* Catalogue PROMPT 004 : registre central, exploration, recherche tolérante. */
+const CAT = QIDUEL_CATALOGUE;
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LIB_MODES = { online: 'En ligne', local: 'Local', equipes: 'Équipes', individuel: 'Individuel' };
+const LIB_VAR = { classique:'Classique', chronometre:'Chronométré', elimination:'Élimination', inverse:'Inversé', difficile:'Difficile', expert:'Expert', equipes:'Équipes', individuel:'Individuel', imposteur:'Imposteur', 'sans-indices':'Sans indices', survie:'Survie', 'classement-aveugle':'Classement à l’aveugle' };
+function badgeStatut(j) {
+  const cls = { disponible:'b-dispo', nouveau:'b-nouveau', bientot:'b-bientot', developpement:'b-dev', indisponible:'b-off' }[j.statut];
+  return '<span class="badge ' + cls + '">' + esc(CAT.STATUTS[j.statut].libelle.toUpperCase()) + '</span>';
+}
+function carteJeu(j) {
+  const lancable = CAT.estLancable(j);
+  return '<article class="jeu' + (lancable ? '' : ' indispo') + '" data-jeu="' + j.id + '" tabindex="0" role="button" aria-label="Fiche de ' + esc(j.nom) + '">' +
+    '<div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">' + esc(j.icone) + '</div><div><h3>' + esc(j.nom) + '</h3><p class="desc">' + esc(j.descriptionCourte) + '</p></div></div>' +
+    '<div class="badges">' + badgeStatut(j) + '<span class="badge b-univ">' + esc(CAT.UNIVERS[j.univers].nom) + '</span><span class="badge b-univ">' + esc(j.categorie) + '</span></div>' +
+    '<p class="meta"><span>👥 ' + j.joueursMin + '–' + j.joueursMax + ' joueurs</span><span>⏱ ' + j.dureeMin + ' min</span><span>' + j.modes.map((m) => LIB_MODES[m]).join(' · ') + '</span><span>Difficulté ' + '●'.repeat(j.difficulte) + '○'.repeat(3 - j.difficulte) + '</span></p>' +
+    '<button class="jouer" type="button" ' + (lancable ? '' : 'disabled') + '>' + (lancable ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle)) + '</button></article>';
+}
+const TITRES_SECTIONS = { populaires:'🔥 Jeux populaires', recents:'✨ Récemment ajoutés', recommandes:'💡 Recommandés pour débuter', rapides:'⚡ Jeux rapides', competitifs:'🥊 Jeux compétitifs', equipe:'👥 Jeux en équipe', decouvrir:'🧭 À découvrir' };
+function rendreExploration() {
+  const sec = CAT.sections();
+  $('#note-catalogue').textContent = CAT.JEUX.length + ' jeux au catalogue · aucun n’est jouable avant son étape moteur, les statuts le disent honnêtement.';
+  $('#exploration').innerHTML = Object.keys(TITRES_SECTIONS).map((k) =>
+    '<h3 class="expl-titre">' + TITRES_SECTIONS[k] + '</h3><div class="jeux">' + sec[k].slice(0, 3).map(carteJeu).join('') + '</div>').join('');
+}
+function ouvrirDetail(id) {
+  const j = CAT.JEUX.find((x) => x.id === id); if (!j) return;
+  $('#detail-jeu').innerHTML = '<h2 id="t-jeu">' + esc(j.icone) + ' ' + esc(j.nom) + '</h2>' +
+    '<div class="badges">' + badgeStatut(j) + '<span class="badge b-univ">' + esc(CAT.UNIVERS[j.univers].nom) + '</span><span class="badge b-univ">' + esc(j.categorie) + '</span></div>' +
+    '<p style="margin-top:12px">' + esc(j.descriptionDetaillee) + '</p>' +
+    '<div class="detail-meta">' +
+    '<div><b>Joueurs</b>' + j.joueursMin + ' à ' + j.joueursMax + '</div><div><b>Durée moyenne</b>' + j.dureeMin + ' min</div>' +
+    '<div><b>Difficulté</b>' + '●'.repeat(j.difficulte) + '○'.repeat(3 - j.difficulte) + '</div><div><b>Popularité</b>' + j.popularite + '/100 · ' + j.partiesJouees + ' parties</div>' +
+    '<div><b>Modes</b>' + j.modes.map((m) => LIB_MODES[m]).join(', ') + '</div><div><b>Ajouté le</b>' + esc(j.dateAjout) + '</div></div>' +
+    '<b>Variantes</b><div class="chips">' + j.variantes.map((v) => '<span class="chip">' + esc(LIB_VAR[v] || v) + '</span>').join('') + '</div>' +
+    '<b>Règles</b><p>' + esc(j.regles) + '</p><b>Tutoriel</b><p>' + esc(j.tutoriel) + '</p>' +
+    '<button class="jouer" type="button" style="width:100%" ' + (CAT.estLancable(j) ? '' : 'disabled') + '>' + (CAT.estLancable(j) ? 'Jouer' : esc(CAT.STATUTS[j.statut].libelle) + ' — pas encore lançable') + '</button><p></p>';
+  ouvrirFeuille('feuille-jeu');
+}
+document.addEventListener('click', (e) => {
+  const c = e.target.closest('[data-jeu]'); if (c) ouvrirDetail(c.dataset.jeu);
+  const u = e.target.closest('[data-univers]');
+  if (u) { $('#f-univers').value = u.dataset.univers; majCategories(); lancerRecherche(); ouvrirFeuille('feuille-recherche'); }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter') return;
+  const c = e.target.closest && e.target.closest('[data-jeu],[data-univers]');
+  if (c) c.click();
+});
+/* Recherche + filtres, débouncée, résultats plafonnés. */
+const selUnivers = $('#f-univers'), selCategorie = $('#f-categorie');
+Object.entries(CAT.UNIVERS).forEach(([id, u]) => selUnivers.insertAdjacentHTML('beforeend', '<option value="' + id + '">' + esc(u.nom) + '</option>'));
+function majCategories() {
+  const u = selUnivers.value;
+  const cats = u ? CAT.UNIVERS[u].categories : [...new Set(Object.values(CAT.UNIVERS).flatMap((x) => x.categories))];
+  selCategorie.innerHTML = '<option value="">Toutes</option>' + cats.map((c) => '<option>' + esc(c) + '</option>').join('');
+}
+function lancerRecherche() {
+  const f = { univers: selUnivers.value, categorie: selCategorie.value, joueurs: Number($('#f-joueurs').value) || 0,
+    difficulte: $('#f-difficulte').value, dureeMax: $('#f-duree').value, mode: $('#f-mode').value,
+    nouveautes: $('#f-nouveautes').checked, disponibles: $('#f-disponibles').checked };
+  const { resultats, suggestions } = CAT.rechercher($('#rech').value, f);
+  $('#rech-compte').textContent = resultats.length + ' jeu' + (resultats.length > 1 ? 'x' : '') + ' trouvé' + (resultats.length > 1 ? 's' : '') +
+    (resultats.length > 24 ? ' · 24 affichés, affine ta recherche' : '');
+  $('#rech-resultats').innerHTML = resultats.slice(0, 24).map(carteJeu).join('');
+  $('#rech-suggestions').innerHTML = suggestions.length
+    ? '<p>Aucun résultat exact. Tu cherchais peut-être :</p>' + suggestions.map((j) => '<button class="suggestion" type="button" data-jeu="' + j.id + '">' + esc(j.nom) + '</button>').join('') : '';
+}
+let rechTimer = null;
+const rechDebounce = () => { clearTimeout(rechTimer); rechTimer = setTimeout(lancerRecherche, 160); };
+$('#rech').addEventListener('input', rechDebounce);
+['f-joueurs','f-difficulte','f-duree','f-mode','f-nouveautes','f-disponibles'].forEach((id) => $('#' + id).addEventListener('change', lancerRecherche));
+selUnivers.addEventListener('change', () => { majCategories(); lancerRecherche(); });
+selCategorie.addEventListener('change', lancerRecherche);
+majCategories(); lancerRecherche(); rendreExploration();

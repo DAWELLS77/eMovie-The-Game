@@ -191,3 +191,24 @@
   .toast.visible{display:block}
   body.anim-reduites *,body.anim-reduites *::before,body.anim-reduites *::after{animation:none !important;transition:none !important}
   @media (min-width:1024px){.feuille{left:50%;right:auto;transform:translateX(-50%);width:min(560px,92vw);border-radius:24px;bottom:24px}}
+
+  .lien-btn{margin-left:auto;background:none;border:0;color:var(--cyan);font-weight:800;font-size:14px;min-height:44px}
+  .note-catalogue{color:var(--lavande);font-size:14px;margin-bottom:6px}
+  .expl-titre{font-size:17px;font-weight:900;margin:22px 0 10px}
+  .univ{cursor:pointer}
+  .jeu{cursor:pointer;text-align:left;color:inherit;width:100%}
+  .b-dev{background:var(--cyan)} .b-dispo{background:var(--lime)}
+  .rech-input{width:100%;min-height:54px;border-radius:14px;border:1px solid var(--bord);background:var(--velours2);color:var(--ivoire);font-size:16px;padding:0 16px;margin-bottom:12px}
+  .filtres{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+  .filtres label{color:var(--lavande);font-size:13px;font-weight:800;display:grid;gap:5px}
+  .filtres select,.filtres input[type=number]{min-height:48px;border-radius:12px;border:1px solid var(--bord);background:var(--velours2);color:var(--ivoire);font-size:16px;padding:0 10px;width:100%}
+  .filtres .case{display:flex;align-items:center;gap:8px;min-height:48px}
+  .filtres .case input{width:24px;height:24px;accent-color:var(--violet)}
+  #rech-compte{font-weight:800}
+  .suggestion{display:inline-block;margin:0 8px 8px 0;min-height:44px;border-radius:999px;border:1px solid var(--cyan);background:none;color:var(--cyan);font-weight:800;padding:0 16px}
+  .detail-meta{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+  .detail-meta div{background:var(--velours2);border:1px solid var(--bord);border-radius:14px;padding:12px}
+  .detail-meta b{display:block;font-size:12px;color:var(--lavande);text-transform:uppercase;letter-spacing:.05em}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px}
+  .chip{border:1px solid var(--bord);border-radius:999px;padding:5px 11px;font-size:13px;font-weight:700;color:var(--lavande)}
+  @media (min-width:1024px){.feuille-large{width:min(760px,94vw)}}

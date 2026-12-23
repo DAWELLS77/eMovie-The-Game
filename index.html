@@ -47,13 +47,13 @@
   <section aria-labelledby="t-univers">
     <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-univers">Les trois univers</h2></div>
     <div class="univers">
-      <article class="univ univ-foot">
+      <article class="univ univ-foot" data-univers="football" tabindex="0" role="button" aria-label="Voir les jeux football">
         <span class="pastille">FOOTBALL</span>
         <h3>Le stade</h3>
         <p>Joueurs, clubs, légendes et statistiques. Qui connaît vraiment le foot ?</p>
         <p class="go">Entrer dans l'univers →</p>
       </article>
-      <article class="univ univ-anime">
+      <article class="univ univ-anime" data-univers="anime" tabindex="0" role="button" aria-label="Voir les jeux anime">
         <span class="pastille">ANIME &amp; MANGA</span>
         <h3>L'arène shōnen</h3>
         <p>Personnages, pouvoirs, transformations et arcs légendaires.</p>
@@ -68,64 +68,10 @@
     </div>
   </section>
 
-  <section aria-labelledby="t-pop">
-    <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-pop">Jeux populaires</h2><a href="#">Tout voir</a></div>
-    <div class="jeux">
-      <article class="jeu indispo">
-        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">⚽</div>
-          <div><h3>Meilleur trio</h3><p class="desc">Compose le trio de légende, tes amis votent le meilleur.</p></div></div>
-        <div class="badges"><span class="badge b-pop">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Football</span></div>
-        <p class="meta"><span>👥 2–8 joueurs</span><span>En ligne · Local</span><span>Difficulté ●●○</span></p>
-        <button class="jouer" type="button" disabled>Bientôt disponible</button>
-        
-      </article>
-      <article class="jeu indispo">
-        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">★</div>
-          <div><h3>Qui suis-je ?</h3><p class="desc">Indices progressifs : moins tu en demandes, plus tu marques.</p></div></div>
-        <div class="badges"><span class="badge b-pop">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Anime &amp; Manga</span></div>
-        <p class="meta"><span>👥 2–12 joueurs</span><span>En ligne · Local · Équipes</span><span>Difficulté ●○○</span></p>
-        <button class="jouer" type="button" disabled>Bientôt disponible</button>
-        
-      </article>
-      <article class="jeu indispo">
-        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🎬</div>
-          <div><h3>Réplique culte</h3><p class="desc">Une citation, quatre films. Le plus rapide rafle la manche.</p></div></div>
-        <div class="badges"><span class="badge b-nouveau">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Cinéma &amp; Séries</span></div>
-        <p class="meta"><span>👥 2–8 joueurs</span><span>En ligne · Local</span><span>Difficulté ●●○</span></p>
-        <button class="jouer" type="button" disabled>Bientôt disponible</button>
-        
-      </article>
-    </div>
-  </section>
-
-  <section aria-labelledby="t-nouv">
-    <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-nouv">Nouveautés</h2><a href="#">Tout voir</a></div>
-    <div class="jeux">
-      <article class="jeu indispo">
-        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🏆</div>
-          <div><h3>Meilleur five</h3><p class="desc">Cinq noms, une équipe de rêve, un seul vainqueur du vote.</p></div></div>
-        <div class="badges"><span class="badge b-nouveau">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Football</span></div>
-        <p class="meta"><span>👥 3–10 joueurs</span><span>En ligne · Équipes</span><span>Difficulté ●●●</span></p>
-        <button class="jouer" type="button" disabled>Bientôt disponible</button>
-        
-      </article>
-      <article class="jeu indispo">
-        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🕵️</div>
-          <div><h3>L'imposteur</h3><p class="desc">Un rôle secret parmi vous. Démasquez-le avant la fin.</p></div></div>
-        <div class="badges"><span class="badge b-bientot">BIENTÔT DISPONIBLE</span><span class="badge b-univ">Anime &amp; Manga</span></div>
-        <p class="meta"><span>👥 4–12 joueurs</span><span>En ligne · Local</span><span>Difficulté ●●○</span></p>
-        <button class="jouer" type="button" disabled>Bientôt disponible</button>
-        
-      </article>
-      <article class="jeu indispo">
-        <div class="jeu-top"><div class="jeu-visuel" aria-hidden="true">🎞️</div>
-          <div><h3>Affiche floue</h3><p class="desc">L'affiche se dévoile peu à peu. Sauras-tu la reconnaître ?</p></div></div>
-        <div class="badges"><span class="badge b-off">INDISPONIBLE</span><span class="badge b-univ">Cinéma &amp; Séries</span></div>
-        <p class="meta"><span>👥 2–8 joueurs</span><span>En ligne · Local</span><span>Arrive dans une prochaine étape</span></p>
-        <button class="jouer" type="button" disabled>Indisponible</button>
-        
-      </article>
-    </div>
+  <section aria-labelledby="t-explorer">
+    <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-explorer">Explorer les jeux</h2><button class="lien-btn" type="button" data-ouvrir="feuille-recherche">Rechercher · Filtrer</button></div>
+    <p class="note-catalogue" id="note-catalogue"></p>
+    <div id="exploration"></div>
   </section>
 </div>
 
@@ -164,7 +110,7 @@
   <h2 id="t-reglages">Réglages</h2>
   <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
   <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
-  <p>QIDUEL v1 · coquille et identité. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
+  <p>QIDUEL v2 · catalogue de jeux. Football, anime, cinéma : les jeux arrivent étape par étape.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
 <section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs">
@@ -172,12 +118,31 @@
   <p>Rien pour l'instant. Les invitations de tes amis arriveront ici avec les salons en ligne.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
-<section class="feuille" id="feuille-recherche" aria-labelledby="t-recherche">
+<section class="feuille feuille-large" id="feuille-recherche" aria-labelledby="t-recherche">
   <h2 id="t-recherche">Rechercher un jeu</h2>
-  <p>La recherche arrive avec la bibliothèque de jeux. Pour l'instant, explore les trois univers sur l'accueil.</p>
+  <label class="sr" for="rech">Nom, thème ou mot-clé</label>
+  <input class="rech-input" id="rech" type="search" autocomplete="off" placeholder="Ex. trio, imposteur, réplique…">
+  <div class="filtres">
+    <label>Univers<select id="f-univers"><option value="">Tous</option></select></label>
+    <label>Catégorie<select id="f-categorie"><option value="">Toutes</option></select></label>
+    <label>Joueurs<input id="f-joueurs" type="number" min="2" max="12" placeholder="Nb"></label>
+    <label>Difficulté<select id="f-difficulte"><option value="">Toutes</option><option value="1">Facile</option><option value="2">Moyenne</option><option value="3">Expert</option></select></label>
+    <label>Durée max<select id="f-duree"><option value="">Toutes</option><option value="6">6 min</option><option value="8">8 min</option><option value="10">10 min</option></select></label>
+    <label>Mode<select id="f-mode"><option value="">Tous</option><option value="online">En ligne</option><option value="local">Local</option><option value="equipes">Équipes</option><option value="individuel">Individuel</option></select></label>
+    <label class="case"><input type="checkbox" id="f-nouveautes"> Nouveautés</label>
+    <label class="case"><input type="checkbox" id="f-disponibles"> Disponibles seulement</label>
+  </div>
+  <p id="rech-compte" role="status"></p>
+  <div class="jeux" id="rech-resultats"></div>
+  <div id="rech-suggestions"></div>
+  <button class="fermer" type="button" data-fermer>Fermer</button>
+</section>
+<section class="feuille feuille-large" id="feuille-jeu" aria-labelledby="t-jeu">
+  <div id="detail-jeu"></div>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
 <p class="toast" id="toast" role="status"></p>
+<script src="catalogue.js" defer></script>
 <script src="app.js" defer></script>
 </body>
 </html>
