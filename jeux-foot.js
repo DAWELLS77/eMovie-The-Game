@@ -164,14 +164,18 @@
   };
 
   /* --- secret / bluff --- */
-  function etapesSecret(ctx, secretParJoueur, consigneIndice, questionVote, scoreVote) {
+  function etapesSecret(ctx, secretParJoueur, consigneIndice, questionVote, scoreVote, options) {
+    options = options || {};
     var etapes = [];
     ctx.joueurs.forEach(function (_, ji) {
       etapes.push({ type: 'secret', joueur: ji, titre: 'Ton secret', texte: secretParJoueur(ji) });
     });
     ctx.joueurs.forEach(function (_, ji) {
-      etapes.push({ type: 'texte', joueur: ji, titre: 'Ton indice', texte: consigneIndice, champ: 'indice', max: 80 });
+      etapes.push({ type: 'texte', joueur: ji, titre: 'Ton indice', texte: consigneIndice, champ: 'indice', max: 80,
+        nomInterdit: options.nomInterdit || null });
     });
+    if (options.discussion) etapes.push({ type: 'discussion', joueur: -1, titre: 'Discussion',
+      texte: 'Lisez les indices à voix haute, posez des questions et défendez-vous. Ne dites jamais le nom du joueur secret. Quand tout le monde a parlé, touchez Continuer pour voter en secret.' });
     ctx.joueurs.forEach(function (_, ji) {
       etapes.push({ type: 'vote', joueur: ji, titre: 'Vote', texte: questionVote, cible: 'joueur',
         groupeVote: 'secret', resoudreApres: ji === ctx.joueurs.length - 1, scoreVote: scoreVote });
@@ -195,8 +199,8 @@
     return etapesSecret(ctx, function (ji) { return ji === imposteur
       ? 'Tu es l’imposteur : tu ne connais pas le joueur secret. Bluffe !'
       : 'Joueur secret : ' + sujet.nom + ' (' + clubNom(sujet) + '). Ne dis jamais son nom.'; },
-      'Donne un indice sur le joueur secret, sans son nom.', 'Qui est l’imposteur ?',
-      { ciblePoints: 0, bonVote: 100, cibleSurvit: 150 });
+      'Donne un indice sur le joueur secret, sans son nom ni son prénom.', 'Qui est l’imposteur ?',
+      { ciblePoints: 0, bonVote: 100, cibleSurvit: 150 }, { discussion: true, nomInterdit: sujet.nom });
   };
   GENERATEURS['foot-joueur-fantome'] = function (ctx) {
     var j = choix(ACTUELS, ctx.rng);
@@ -648,6 +652,23 @@
     }
     var totaux = {};
     entrees.forEach(function (v) { if (v.cible !== v.votant) totaux[v.cible] = (totaux[v.cible] || 0) + 1; });
+    if (p.secret && p.secret.infiltré != null && groupe === 'secret') {
+      /* Règle unique, sans double formule : démasqué seulement si les votes
+         contre l'imposteur dépassent la moitié des joueurs. Bon vote +100,
+         imposteur non démasqué +150, indice écrit +10 (déjà donné). */
+      var contre = totaux[p.secret.infiltré] || 0;
+      var demasque = contre > p.joueurs.length / 2;
+      if (!demasque) ajouter(p, p.secret.infiltré, sv.cibleSurvit || 150, true);
+      entrees.forEach(function (v) {
+        if (v.cible === p.secret.infiltré) ajouter(p, v.votant, sv.bonVote || 100, true);
+        else ajouter(p, v.votant, 0, false);
+      });
+      p.revelation = { imposteur: p.secret.infiltré, sujet: p.secret.sujet || p.secret.mot || null,
+        demasque: demasque, votesContre: contre, joueurs: p.joueurs.length,
+        seuil: Math.floor(p.joueurs.length / 2) + 1,
+        votes: entrees.map(function (v) { return { votant: v.votant, cible: v.cible }; }) };
+      return;
+    }
     var max = Math.max.apply(null, [0].concat(Object.values(totaux)));
     Object.keys(totaux).forEach(function (cible) {
       ajouter(p, +cible, totaux[cible] * (sv.ciblePoints != null ? sv.ciblePoints : 100), totaux[cible] === max && max > 0);
@@ -655,12 +676,6 @@
     entrees.forEach(function (v) {
       if (v.cible !== v.votant && totaux[v.cible] === max && max > 0) ajouter(p, v.votant, sv.bonVote || 25, null);
     });
-    if (p.secret && p.secret.infiltré != null && groupe === 'secret') {
-      var contre = totaux[p.secret.infiltré] || 0;
-      var demasque = contre > p.joueurs.length / 2;
-      if (!demasque) ajouter(p, p.secret.infiltré, sv.cibleSurvit || 150, true);
-      entrees.forEach(function (v) { if (v.cible === p.secret.infiltré) ajouter(p, v.votant, sv.bonVote || 100, true); });
-    }
   }
   function resoudreEncheres(p, groupe) {
     var mises = p.encheres[groupe] || {};
@@ -698,10 +713,15 @@
       return { ok: true, message: message, correct: correct, termine: p.termine };
     }
     switch (e.type) {
-      case 'info': case 'secret': return avancer('Noté.');
+      case 'info': case 'secret': case 'discussion': return avancer('Noté.');
       case 'texte': case 'proposition': {
         var texte = String(valeur || '').trim();
         if (!texte) return { ok: false, raison: 'texte vide' };
+        if (e.nomInterdit) {
+          var morceaux = norm(e.nomInterdit).split(' ').filter(function (m) { return m.length > 2; });
+          if (morceaux.some(function (m) { return norm(texte).split(' ').indexOf(m) >= 0; }))
+            return { ok: false, raison: 'indice refusé : il contient le nom du joueur secret. Reformule sans le nommer.' };
+        }
         if (e.interdits && e.interdits.some(function (m) { return norm(texte).indexOf(norm(m)) >= 0; }))
           return avancer('Mot interdit utilisé : 0 point pour l’indice.', false);
         (e.type === 'proposition' ? p.propositions : p.propositions)[ji] = texte;
@@ -862,7 +882,11 @@
     }
     return { jeuId: p.jeu.id, jeuNom: p.jeu.nom, univers: 'football', variante: p.variante,
       classement: classement, vainqueur: egalite ? null : classement[0], egalite: egalite,
-      equipes: equipes, dureeMs: Date.now() - p.debut, etapes: p.etapes.length, journal: p.journal };
+      equipes: equipes, dureeMs: Date.now() - p.debut, etapes: p.etapes.length, journal: p.journal,
+      revelation: p.revelation ? { imposteur: p.joueurs[p.revelation.imposteur].nom, sujet: p.revelation.sujet,
+        demasque: p.revelation.demasque, votesContre: p.revelation.votesContre, seuil: p.revelation.seuil,
+        joueurs: p.revelation.joueurs,
+        votes: p.revelation.votes.map(function (v) { return { votant: p.joueurs[v.votant].nom, cible: p.joueurs[v.cible].nom }; }) } : null };
   }
   function etatPublic(p) {
     var e = etapeCourante(p);
@@ -915,8 +939,19 @@
     });
     f.scrollTop = 0;
   }
+  var CLE_REPRISE = 'emovie-imposteur-en-cours';
+  function sauverReprise(p) {
+    if (!p || p.jeu.id !== 'foot-imposteur' || typeof localStorage === 'undefined') return;
+    try { if (p.termine) localStorage.removeItem(CLE_REPRISE); else localStorage.setItem(CLE_REPRISE, JSON.stringify(p)); } catch (e) {}
+  }
+  function lireReprise() {
+    try { var p = JSON.parse(localStorage.getItem(CLE_REPRISE) || 'null');
+      return p && p.jeu && p.jeu.id === 'foot-imposteur' && !p.termine ? p : null; } catch (e) { return null; }
+    return null;
+  }
   function ecranConfig(f, jeu) {
     var noms = joueursLocaux();
+    var reprise = jeu.id === 'foot-imposteur' ? lireReprise() : null;
     f.innerHTML = '<p class="partie-etape" style="color:' + ACCENTS[jeu.categorie] + '">' + esc(jeu.categorie) + ' · jeu ' + jeu.numeroFoot + '/43 · ' + esc(jeu.nature) + '</p>' +
       '<h2>' + esc(jeu.icone) + ' ' + esc(jeu.nom) + '</h2><p>' + esc(jeu.descriptionCourte) + '</p>' +
       '<p><b>Règles.</b> ' + esc(jeu.regles) + '</p><p><b>Victoire.</b> ' + esc(jeu.victoire) + '</p><p><b>Points.</b> ' + esc(jeu.points) + '</p>' +
@@ -925,11 +960,27 @@
       '<p>Joueurs locaux : ' + (noms.length ? noms.map(esc).join(', ') : 'aucun, ajoute-les via Mode local') + '</p>' +
       '<div class="filtres"><label>Variante<select id="jf-variante">' + jeu.variantes.map(function (v) { return '<option value="' + v + '">' + v + '</option>'; }).join('') + '</select></label>' +
       '<label>Difficulté<select id="jf-diff"><option value="">Auto</option><option value="1">1 Débutant</option><option value="2">2 Facile</option><option value="3">3 Intermédiaire</option><option value="4">4 Difficile</option><option value="5">5 Expert</option></select></label></div>' +
+      (jeu.id === 'foot-imposteur' ? '<p><b>Règle exacte.</b> 4 à 12 joueurs, un seul téléphone. Tous voient le même footballeur secret sauf l’imposteur. Chacun écrit un indice sans nommer le joueur (+10 pts), discussion à voix haute, puis vote secret. L’imposteur est démasqué seulement si les votes contre lui dépassent la moitié des joueurs. Bon vote : +100 pts. Imposteur non démasqué : +150 pts.</p>' : '') +
+      (reprise ? '<p class="salon-note">Partie interrompue retrouvée : ' + reprise.joueurs.map(function (j) { return esc(j.nom); }).join(', ') +
+        ' · étape ' + (reprise.index + 1) + '/' + reprise.etapes.length + '.</p>' +
+        '<button class="btn btn-local" type="button" id="jf-reprendre">Reprendre la partie</button> ' +
+        '<button class="suggestion" type="button" id="jf-abandonner">Abandonner cette partie</button> ' : '') +
       '<button class="btn btn-local" type="button" id="jf-lancer">Jouer en local</button> ' +
+      (jeu.id === 'foot-imposteur' ? '<button class="btn btn-creer" type="button" id="jf-online">Jouer en ligne, chacun son téléphone</button> ' : '') +
       '<button class="suggestion" type="button" id="jf-retour">Les 43 jeux</button>' +
       '<p id="jf-erreur" role="status"></p><button class="fermer" type="button" id="jf-fermer">Fermer</button>';
     f.querySelector('#jf-fermer').onclick = function () { fermer(f); };
     f.querySelector('#jf-retour').onclick = function () { ecranCatalogue(f); };
+    var bRep = f.querySelector('#jf-reprendre');
+    if (bRep) bRep.onclick = function () { var p = lireReprise(); if (!p) return;
+      var e = etapeCourante(p); if (e) delete e._pret; ecranEtape(f, p, 'Partie reprise.'); };
+    var bAb = f.querySelector('#jf-abandonner');
+    if (bAb) bAb.onclick = function () { try { localStorage.removeItem(CLE_REPRISE); } catch (e) {} ecranConfig(f, jeu); };
+    var bOn = f.querySelector('#jf-online');
+    if (bOn) bOn.onclick = function () {
+      if (global.EMOVIE_IMPOSTEUR_ONLINE) global.EMOVIE_IMPOSTEUR_ONLINE.ouvrir();
+      else f.querySelector('#jf-erreur').textContent = 'Module online non chargé.';
+    };
     f.querySelector('#jf-lancer').onclick = function () {
       var p = creerPartie(jeu.id, noms, { variante: f.querySelector('#jf-variante').value,
         difficulte: f.querySelector('#jf-diff').value ? +f.querySelector('#jf-diff').value : null });
@@ -943,6 +994,7 @@
       .map(function (j) { return '<span><b>' + esc(j.nom) + '</b> ' + j.score + ' pts' + (j.elimine ? ' 💀' : '') + '</span>'; }).join('') + '</div>';
   }
   function ecranEtape(f, p, message) {
+    sauverReprise(p);
     var e = etapeCourante(p);
     if (!e || p.termine) return ecranFin(f, p);
     var joueur = e.joueur >= 0 ? p.joueurs[e.joueur] : null;
@@ -1000,6 +1052,8 @@
       f.innerHTML = '<p class="partie-etape" style="color:' + ACCENTS[p.jeu.categorie] + '">' + esc(p.jeu.icone) + ' ' + esc(p.jeu.nom) +
         ' · variante ' + esc(p.variante) + ' · étape ' + (p.index + 1) + '/' + p.etapes.length + (joueur ? ' · ' + esc(joueur.nom) : ' · tous ensemble') + '</p>' +
         '<h2>' + esc(e.titre) + '</h2><p class="partie-note">' + esc(e.texte) + '</p>' +
+        (e.type === 'discussion' ? '<ol class="classement-partie">' + p.joueurs.map(function (j, ji) {
+          return '<li><span><b>' + esc(j.nom) + '</b></span><small>' + esc(p.propositions[ji] || '—') + '</small></li>'; }).join('') + '</ol>' : '') +
         (e.indices && indicesVus ? e.indices.slice(0, indicesVus).map(function (i) { return '<p>💡 ' + esc(i) + '</p>'; }).join('') : '') +
         (message ? '<p role="status">' + esc(message) + '</p>' : '') + (extra || '') + corps +
         (e.indices && indicesVus < e.indices.length ? '<button class="suggestion" type="button" id="jf-indice">Indice suivant (−15 pts)</button>' : '') +
@@ -1055,6 +1109,7 @@
     f.scrollTop = 0;
   }
   function ecranFin(f, p) {
+    sauverReprise(p);
     var r = resultat(p);
     if (global.QIDUEL_SOCIAL) {
       var res = { id: p.id, jeuId: p.jeu.id, jeuNom: p.jeu.nom, univers: 'football',
@@ -1067,6 +1122,11 @@
       (r.equipes ? '<p>Équipes : ' + Object.keys(r.equipes).map(function (k) { return k + ' ' + r.equipes[k] + ' pts'; }).join(' · ') + '</p>' : '') +
       '<ol class="classement-partie">' + r.classement.map(function (c) {
         return '<li><span>' + c.rang + '. ' + esc(c.pseudo) + (c.elimine ? ' 💀' : '') + '</span><b>' + c.score + ' pts</b><small>' + c.bonnes + ' ✓ · ' + c.mauvaises + ' ✗</small></li>'; }).join('') + '</ol>' +
+      (r.revelation ? '<p class="partie-note">' + (r.revelation.demasque ? '🎯 Imposteur démasqué !' : '🎭 L’imposteur s’en sort !') +
+        ' C’était <b>' + esc(r.revelation.imposteur) + '</b>. Joueur secret : <b>' + esc(r.revelation.sujet || '—') + '</b>. ' +
+        r.revelation.votesContre + ' vote(s) contre lui, il en fallait ' + r.revelation.seuil + ' sur ' + r.revelation.joueurs + ' joueurs.</p>' +
+        '<ol class="classement-partie">' + r.revelation.votes.map(function (v) {
+          return '<li><span>' + esc(v.votant) + '</span><small>a voté ' + esc(v.cible) + '</small></li>'; }).join('') + '</ol>' : '') +
       '<p class="partie-note">' + r.etapes + ' étapes · ' + Math.round(r.dureeMs / 1000) + ' s · ' + esc(p.jeu.nature) + '</p>' +
       '<button class="btn-partie" type="button" id="jf-revanche">Revanche</button> ' +
       '<button class="suggestion" type="button" id="jf-retour">Les 43 jeux</button>' +

@@ -15,9 +15,20 @@
 
   /* ---------- Client online Supabase (REST + RPC d'autorité) ---------- */
   const Online = {
-    session: null,
+    session: (() => { try { return JSON.parse(localStorage.getItem('emovie-online-session') || 'null'); } catch { return null; } })(),
     async auth() {
-      if (this.session) return this.session;
+      if (this.session && this.session.access_token && this.session.expires_at &&
+          this.session.expires_at * 1000 > Date.now() + 60000) return this.session;
+      if (this.session && this.session.refresh_token) {
+        const rr = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
+          method: 'POST',
+          headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: this.session.refresh_token }),
+        });
+        if (rr.ok) { this.session = await rr.json();
+          try { localStorage.setItem('emovie-online-session', JSON.stringify(this.session)); } catch {}
+          return this.session; }
+      }
       const r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', {
         method: 'POST',
         headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
@@ -25,6 +36,7 @@
       });
       if (!r.ok) throw new Error('Connexion invité refusée par Supabase');
       this.session = await r.json();
+      try { localStorage.setItem('emovie-online-session', JSON.stringify(this.session)); } catch {}
       return this.session;
     },
     async rpc(nom, args = {}) {
@@ -123,6 +135,13 @@
       try { await Online.rpc('qiduel_start_game', { p_room: snap.id }); toast('Partie lancée côté serveur'); rafraichirLobby(); }
       catch (err) { toast(err.message); }
     });
+    if (snap.parametres.jeuId === 'foot-imposteur' && window.EMOVIE_IMPOSTEUR_ONLINE) {
+      const b = document.createElement('button');
+      b.className = 'btn btn-creer'; b.type = 'button';
+      b.textContent = '🕵️ Ouvrir l’Imposteur Football';
+      b.addEventListener('click', () => window.EMOVIE_IMPOSTEUR_ONLINE.ouvrir());
+      $('#salon-contenu').appendChild(b);
+    }
     $('#s-quitter').addEventListener('click', async () => {
       clearInterval(pollTimer);
       try { await Online.rpc('qiduel_leave_room', { p_room: snap.id }); } catch {}
