@@ -235,6 +235,11 @@
   }
 
   function lancer(id) {
+    if (id === 'joueur-mystere-foot') {
+      if (window.QIDUEL_DEFIS_FOOT) { window.QIDUEL_DEFIS_FOOT.ouvrir(); return true; }
+      if (window.QIDUEL_CHARGER_DEFIS_FOOT) { window.QIDUEL_CHARGER_DEFIS_FOOT(function () { window.QIDUEL_DEFIS_FOOT.ouvrir(); }); return true; }
+      return false;
+    }
     proto = QIDUEL_PROTOTYPES.PAR_ID[id];
     if (!proto) return false;
     const noms = nomsLocaux();

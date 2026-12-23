@@ -72,6 +72,7 @@
     <div class="sec-head"><span class="slash" aria-hidden="true"><i class="a"></i><i class="b"></i></span><h2 id="t-biblio-foot">Bibliothèque football</h2></div>
     <p class="note-catalogue">1 607 fiches réelles vérifiées : joueurs, clubs, sélections, compétitions, entraîneurs, stades, maillots et records, reliés entre eux pour alimenter les mini-jeux.</p>
     <button class="btn btn-local" type="button" id="btn-biblio-foot">⚽ Explorer la bibliothèque football</button>
+    <button class="btn btn-local" type="button" id="btn-defis-foot">🕵️ Défis foot générés</button>
   </section>
 
   <section aria-labelledby="t-explorer">
@@ -162,12 +163,22 @@
 <script src="social.js" defer></script>
 <script src="competitif.js" defer></script>
 <script>
+function chargerFootDefis(suite) {
+  if (window.QIDUEL_DEFIS_FOOT) { suite(); return; }
+  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
+  if (window.QIDUEL_FOOT) charger('defis-foot.js', suite);
+  else charger('football.js', function () { charger('defis-foot.js', suite); });
+}
 document.getElementById('btn-biblio-foot').addEventListener('click', function () {
   if (window.QIDUEL_FOOT) { window.QIDUEL_FOOT.ouvrir(); return; }
   var s = document.createElement('script'); s.src = 'football.js';
   s.onload = function () { window.QIDUEL_FOOT.ouvrir(); };
   document.body.appendChild(s);
 });
+document.getElementById('btn-defis-foot').addEventListener('click', function () {
+  chargerFootDefis(function () { window.QIDUEL_DEFIS_FOOT.ouvrir(); });
+});
+window.QIDUEL_CHARGER_DEFIS_FOOT = chargerFootDefis;
 </script>
 </body>
 </html>
