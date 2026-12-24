@@ -568,14 +568,18 @@
     if (univers === 'football') {
       var suiteFoot = function () {
         if (!global.EMOVIE_VISUELS_DATA) return charger('visuels-data.js', suiteFoot);
+        if (!global.EMOVIE_FOOT_PORTRAITS_V48) return charger('images-football-v48.js', suiteFoot);
         if (!global.EMOVIE_DATA_FOOT_EXTRA) return charger('data-foot-extra.js', suiteFoot);
         suite(); };
       if (global.QIDUEL_FOOT) return suiteFoot();
       return charger('football.js', suiteFoot);
     }
     var cle = univers === 'anime' ? 'EMOVIE_DATA_ANIME' : 'EMOVIE_DATA_CINEMA';
-    if (global[cle]) return suite();
-    charger(univers === 'anime' ? 'data-anime.js' : 'data-cinema.js', suite);
+    var cleImg = univers === 'anime' ? 'EMOVIE_ANIME_IMAGES_V48' : 'EMOVIE_IMAGES_CINEMA_V48';
+    var suiteImg = function () { if (!global[cleImg]) return charger(
+      univers === 'anime' ? 'images-anime-v48.js' : 'images-cinema-v48.js', suiteImg); suite(); };
+    if (global[cle]) return suiteImg();
+    charger(univers === 'anime' ? 'data-anime.js' : 'data-cinema.js', suiteImg);
   }
   function ouvrir() {
     var f = montrer('<h2>🎉 Mode Soirée</h2>' +
@@ -685,7 +689,18 @@
       .join('').slice(0, 2).toUpperCase();
     var pack = ui.univers === 'anime' ? global.EMOVIE_DATA_ANIME
       : ui.univers === 'cinema' ? global.EMOVIE_DATA_CINEMA : null;
-    if (e.image && pack && pack.images && pack.images[e.image])
+    if (e.imageSrc)
+      return '<span class="compose-visuel' + (grand ? ' grand' : '') + '"><img src="' +
+        e.imageSrc + '" alt="' + esc(e.label) + '" loading="lazy"></span>';
+    if (e.imageV48 && global.EMOVIE_FOOT_PORTRAITS_V48) {
+      var at = global.EMOVIE_FOOT_PORTRAITS_V48.atlases[e.imageV48[0]];
+      if (at) { var cx = e.imageV48[1] % at.cols, cy = Math.floor(e.imageV48[1] / at.cols);
+        return '<span class="compose-visuel atlas' + (grand ? ' grand' : '') +
+          '" style="background-image:url(' + at.src + ');background-size:' + (at.cols * 100) +
+          '% ' + (at.rows * 100) + '%;background-position:' + (cx * 100 / (at.cols - 1)) + '% ' +
+          (at.rows > 1 ? cy * 100 / (at.rows - 1) : 0) + '%" role="img" aria-label="' +
+          esc(e.label) + '"></span>'; } }
+    if (e.image && pack && pack.images && pack.images[e.image] && ui.univers !== 'anime')
       return '<span class="compose-visuel' + (grand ? ' grand' : '') + '"><img src="' +
         pack.images[e.image] + '" alt=""></span>';
     if (e.imageAtlas != null && global.EMOVIE_VISUELS_DATA) {
