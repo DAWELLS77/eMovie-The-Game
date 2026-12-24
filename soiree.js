@@ -54,13 +54,13 @@
 
   var FORMATS = [
     { id: 'trio-encheres', nom: 'Compose ton Trio', icone: '🔱', priorite: 1,
-      univers: ['football'], min: 1, max: 2, duree: '3 min', compose: 3,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 2, duree: '3 min', compose: 3,
       scoring: 'debat', catalogue: ['F091', 'F092'],
-      regle: 'Trois joueurs à composer, seul ou en duel. Modes : aveugle, draft croisé, budget, thème-prime ou joker imposé. Tu règles tout avant de jouer.' },
+      regle: 'Trois noms à composer, seul ou en duel. Modes : aveugle, draft croisé, budget, thème-prime ou joker imposé. Tu règles tout avant de jouer.' },
     { id: 'compose5-stats', nom: 'Compose ton Five', icone: '🖐️', priorite: 1,
-      univers: ['football'], min: 1, max: 2, duree: '4 min', compose: 5,
+      univers: ['football', 'anime', 'cinema'], min: 1, max: 2, duree: '4 min', compose: 5,
       scoring: 'debat', catalogue: ['F091', 'F093'],
-      regle: 'Cinq joueurs à composer, seul ou en duel. Modes : aveugle, draft croisé, budget, thème-prime ou joker imposé. Tu règles tout avant de jouer.' },
+      regle: 'Cinq noms à composer, seul ou en duel. Modes : aveugle, draft croisé, budget, thème-prime ou joker imposé. Tu règles tout avant de jouer.' },
     { id: 'xi-aveugle', nom: 'XI à l’aveugle', icone: '🧩', priorite: 1,
       univers: ['football'], min: 1, max: 6, duree: '5 min', scoring: 'objectif',
       catalogue: ['F091', 'F093'],
@@ -650,9 +650,9 @@
   }
   /* ---------- Compose ton Five / Trio : réglages + partie ---------- */
   function composeApi() { return global.EMOVIE_COMPOSE; }
-  function htmlGuideCompose(taille, pool) {
-    var C = composeApi(), g = C.guide(taille);
-    var ex = pool ? C.exemples(pool).map(function (e) {
+  function htmlGuideCompose(taille, pool, univers) {
+    var C = composeApi(), g = C.guide(taille, univers);
+    var ex = pool ? C.exemples(pool, univers).map(function (e) {
       return '<article class="compose-exemple"><h4>' + esc(e.titre) + '</h4><p>' +
         e.joueurs.map(function (j) { return esc(j.label) + ' (' + esc(j.posteLabel) + ', ' +
           esc(j.club) + ')'; }).join(' · ') + '</p><p>' + esc(e.faille) + '</p></article>';
@@ -666,18 +666,26 @@
   function ecranLobbyCompose(fmt) {
     var C = composeApi();
     if (!C) { montrer('<h2>' + esc(fmt.nom) + '</h2><p>Chargement…</p>'); return; }
-    montrer('<h2>' + fmt.icone + ' ' + esc(fmt.nom) + '</h2><p>Chargement de la base football…</p>');
-    chargerPack('football', function () {
+    montrer('<h2>' + fmt.icone + ' ' + esc(fmt.nom) + '</h2><p>Chargement de la base…</p>');
+    chargerPack(ui.univers, function () {
       var pool;
-      try { pool = C.construirePool(global.QIDUEL_FOOT); }
+      try { pool = C.construirePoolUnivers(ui.univers); }
       catch (e) { montrer('<h2>' + esc(fmt.nom) + '</h2><p role="alert">⚠️ ' + esc(e.message) + '</p>' +
         '<button class="suggestion" type="button" id="compose-retour">Retour</button>');
         document.querySelector('#compose-retour').onclick = ouvrir; return; }
       ui.composePool = pool;
       var noms = joueursLocaux();
       var ligues = C.liguesDisponibles(pool);
+      var universNom = ui.univers === 'anime' ? '★ L’arène shōnen'
+        : ui.univers === 'cinema' ? '🎬 La salle obscure' : '⚽ Le stade';
+      var categorieNom = ui.univers === 'anime' ? 'Genre' : ui.univers === 'cinema' ? 'Nationalité' : 'Championnat';
+      var groupeNom = ui.univers === 'anime' ? 'œuvre' : ui.univers === 'cinema' ? 'poste de braquage' : 'club';
+      var socleNom = ui.univers === 'anime' ? 'Au moins un personnage secondaire, antagoniste ou de soutien'
+        : ui.univers === 'cinema' ? 'Au moins un spécialiste, pilote ou négociateur'
+        : fmt.compose === 5 ? 'Au moins un défenseur par Five' : 'Au moins un profil défensif ou milieu par Trio';
+      var themes = C.THEMES_PAR_UNIVERS[ui.univers];
       var f = montrer(
-        '<p class="c300-meta">⚽ Le stade · 📱 Local, 1 ou 2 joueurs sur ce téléphone</p>' +
+        '<p class="c300-meta">' + universNom + ' · 📱 Local, 1 ou 2 joueurs sur ce téléphone</p>' +
         '<h2>' + fmt.icone + ' ' + esc(fmt.nom) + '</h2><p>' + esc(fmt.regle) + '</p>' +
         '<label>Nombre de joueurs<select class="rech-input" id="compose-nb">' +
         '<option value="1">1 joueur, je compose seul</option>' +
@@ -690,25 +698,25 @@
         C.MODES.map(function (m) { return '<option value="' + m.id + '">' + esc(m.nom) + '</option>'; }).join('') +
         '</select></label><p class="c300-indice" id="compose-mode-aide"></p>' +
         '<label id="compose-theme-zone">Thème<select class="rech-input" id="compose-theme">' +
-        C.THEMES.map(function (t) { return '<option value="' + t.id + '">' + esc(t.nom) + ' — ' + esc(t.aide) + '</option>'; }).join('') +
+        themes.map(function (t) { return '<option value="' + t.id + '">' + esc(t.nom) + ' — ' + esc(t.aide) + '</option>'; }).join('') +
         '</select></label>' +
         '<label>Critère de victoire<select class="rech-input" id="compose-critere">' +
         C.CRITERES.map(function (c) { return '<option value="' + c.id + '">' + esc(c.nom) + '</option>'; }).join('') +
         '</select></label>' +
-        '<label>Championnat<select class="rech-input" id="compose-ligue">' +
-        '<option value="toutes">Tous les championnats de la base</option>' +
+        '<label>' + categorieNom + '<select class="rech-input" id="compose-ligue">' +
+        '<option value="toutes">Toutes les catégories de la base</option>' +
         ligues.map(function (l) { return '<option value="' + esc(l) + '">' + esc(l) + ' seulement</option>'; }).join('') +
         '</select></label>' +
-        '<label>Époque<select class="rech-input" id="compose-epoque">' +
+        (ui.univers === 'football' ? '<label>Époque<select class="rech-input" id="compose-epoque">' +
         '<option value="actifs">Joueurs actifs de la base</option>' +
         '<option value="legendes">Légendes seulement</option>' +
-        '<option value="mixte">Mixte : actifs + légendes</option></select></label>' +
+        '<option value="mixte">Mixte : actifs + légendes</option></select></label>' : '<select id="compose-epoque" hidden><option value="actifs">actifs</option></select>') +
         '<label class="compose-check"><input type="checkbox" id="compose-defenseur" checked> ' +
-        (fmt.compose === 5 ? 'Au moins un défenseur par Five' : 'Au moins un profil défensif ou milieu par Trio') + '</label>' +
-        '<label class="compose-check"><input type="checkbox" id="compose-club"> Sans doublon de club dans une composition</label>' +
+        socleNom + '</label>' +
+        '<label class="compose-check"><input type="checkbox" id="compose-club"> Sans doublon de ' + groupeNom + ' dans une composition</label>' +
         '<label class="compose-check"><input type="checkbox" id="compose-surenchere" checked> 🔥 Surenchère en duel : l’autre peut contester ton joueur (+10 / +25) ou laisser</label>' +
         '<p class="c300-meta">Surenchère active à 2 joueurs en Duel draft croisé et Budget-Cap. Le gagnant paie le prix final, le perdant choisit un autre joueur.</p>' +
-        htmlGuideCompose(fmt.compose, pool) +
+        htmlGuideCompose(fmt.compose, pool, ui.univers) +
         '<p class="c300-erreur" id="compose-erreur" role="alert"></p>' +
         '<button class="btn btn-creer" type="button" id="compose-lancer">▶ Jouer ' + esc(fmt.nom) + '</button>' +
         '<button class="suggestion" type="button" id="compose-retour">Retour aux formats</button>');
@@ -733,7 +741,7 @@
         var joueurs = [f.querySelector('#compose-nom1').value.trim() || 'Joueur 1'];
         if (nb === 2) joueurs.push(f.querySelector('#compose-nom2').value.trim() || 'Joueur 2');
         try {
-          ui.compose = C.creerPartie({ taille: fmt.compose, joueurs: joueurs, pool: pool,
+          ui.compose = C.creerPartie({ taille: fmt.compose, joueurs: joueurs, pool: pool, univers: ui.univers,
             mode: f.querySelector('#compose-mode').value,
             critere: f.querySelector('#compose-critere').value,
             ligue: f.querySelector('#compose-ligue').value,
@@ -822,7 +830,7 @@
     if (s.phase === 'fini') {
       if (!s._historique) { s._historique = true;
         try { var h = JSON.parse(global.localStorage.getItem('emovie-soiree-historique') || '[]');
-          h.unshift({ date: new Date().toISOString(), format: fmt.id, univers: 'football',
+          h.unshift({ date: new Date().toISOString(), format: fmt.id, univers: cfg.univers,
             classement: cfg.joueurs.map(function (nom, j) {
               return { pseudo: nom, score: s.notes[j].total }; }) });
           global.localStorage.setItem('emovie-soiree-historique', JSON.stringify(h.slice(0, 30))); } catch (e) {} }
@@ -831,12 +839,12 @@
         esc(C.CRITERES.filter(function (c) { return c.id === cfg.critere; })[0].nom) + '</p>' +
         '<h2>🏆 ' + esc(s.verdict.texte) + '</h2>' +
         htmlCompositionsCompose(s) + htmlGrilleCompose(s) +
-        htmlGuideCompose(cfg.taille, ui.composePool) +
+        htmlGuideCompose(cfg.taille, ui.composePool, cfg.univers) +
         '<button class="btn btn-creer" type="button" id="compose-revanche">Revanche, mêmes réglages</button>' +
         '<button class="suggestion" type="button" id="compose-reglages">Changer les réglages</button>' +
         '<button class="suggestion" type="button" id="compose-autre">Autre format</button>');
       ff.querySelector('#compose-revanche').onclick = function () {
-        ui.compose = C.creerPartie({ taille: cfg.taille, joueurs: cfg.joueurs, pool: ui.composePool,
+        ui.compose = C.creerPartie({ taille: cfg.taille, joueurs: cfg.joueurs, pool: ui.composePool, univers: cfg.univers,
           mode: cfg.mode, critere: cfg.critere, ligue: cfg.ligue, epoque: cfg.epoque,
           theme: cfg.theme, defenseurMin: cfg.defenseurMin, pasDoublonClub: cfg.pasDoublonClub,
           surenchere: cfg.surenchere });
@@ -861,8 +869,8 @@
             '<br><small>' + C.indicesAveugle(e).map(esc).join(' · ') + '</small></button>'; }).join('') +
         '</div><p class="c300-meta">Le nom se révèle après ton choix, dans ta composition.</p>';
     } else {
-      corps += '<label>Chercher un joueur, un club ou un poste' +
-        '<input class="rech-input" id="compose-recherche" autocomplete="off" placeholder="Ex. Mbappé, Arsenal, défenseur…"></label>' +
+      corps += '<label>Chercher un nom' +
+        '<input class="rech-input" id="compose-recherche" autocomplete="off" placeholder="Cherche un nom…"></label>' +
         '<div id="compose-suggestions"></div>';
     }
     corps += '<p class="c300-erreur" id="compose-erreur" role="alert"></p>' +

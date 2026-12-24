@@ -55,7 +55,8 @@
       return { id: j.id, label: j.nom, poste: j.poste, posteLabel: j.posteLabel || j.poste,
         ligne: LIGNES[j.poste] || 'Milieu', club: club.nom, ligue: LIGUES[ligueId] || club.pays || '—',
         nationalite: j.nationalite || '—', age: j.age || null, epoque: 'actuel',
-        forceJeu: force, cout: Math.round(force * 1.2), _norm: norm(j.nom + ' ' + club.nom + ' ' + (j.posteLabel || j.poste)) };
+        forceJeu: force, cout: Math.round(force * 1.2), socle5: LIGNES[j.poste] === 'Défense',
+        socle3: ['Défense', 'Milieu', 'Gardiens'].indexOf(LIGNES[j.poste]) >= 0, _norm: norm(j.nom + ' ' + club.nom + ' ' + (j.posteLabel || j.poste)) };
     });
     (F.LEGENDES || []).forEach(function (j) {
       pool.push({ id: j.id, label: j.nom, poste: j.poste,
@@ -65,12 +66,99 @@
         club: (j.clubsHistoriques || ['Légende'])[0] + ' (historique)',
         ligue: 'Légendes', nationalite: j.nationalite || '—', age: null,
         epoque: 'legende', periode: j.epoque, palmares: j.palmares,
-        forceJeu: 90, cout: 75, _norm: norm(j.nom + ' ' + (j.clubsHistoriques || [''])[0] + ' ' + j.poste) });
+        forceJeu: 90, cout: 75, socle5: LIGNES[j.poste] === 'Défense',
+        socle3: ['Défense', 'Milieu', 'Gardiens'].indexOf(LIGNES[j.poste]) >= 0, _norm: norm(j.nom + ' ' + (j.clubsHistoriques || [''])[0] + ' ' + j.poste) });
     });
     return pool;
   }
+
+  var THEMES_PAR_UNIVERS = {
+    football: THEMES,
+    anime: [
+      { id: 'groupe', nom: 'Même œuvre', aide: 'Prime si tes personnages viennent de la même œuvre que ton premier choix.' },
+      { id: 'categorie', nom: 'Même genre', aide: 'Prime si tes personnages partagent le genre de ton premier choix.' },
+      { id: 'heros', nom: 'Que des héros', aide: 'Prime pour chaque personnage principal.' },
+      { id: 'soutien', nom: 'Force du soutien', aide: 'Prime pour chaque personnage secondaire ou antagoniste.' },
+    ],
+    cinema: [
+      { id: 'nationalite', nom: 'Même nationalité', aide: 'Prime si tes acteurs partagent la nationalité de ton premier choix.' },
+      { id: 'poste', nom: 'Même poste de braquage', aide: 'Prime si tes acteurs partagent le poste de ton premier choix.' },
+      { id: 'experience', nom: 'Expérience', aide: 'Prime pour chaque acteur né avant 1975 dans la base.' },
+      { id: 'jeunesse', nom: 'Nouvelle génération', aide: 'Prime pour chaque acteur né en 1990 ou après dans la base.' },
+    ],
+  };
+  function hashNom(nom) { var h = 0; for (var i = 0; i < nom.length; i++) h = (h * 31 + nom.charCodeAt(i)) >>> 0; return h; }
+  function construirePoolAnime(pack) {
+    if (!pack || !pack.questions) throw new Error('Base anime non chargée');
+    var genres = {};
+    (pack.questions.A002 || []).forEach(function (q) {
+      var g = (q.indices || []).filter(function (i) { return i.indexOf('Genres :') === 0; })[0];
+      if (g) genres[q.reponse] = g.replace('Genres : ', '').split(',')[0].trim();
+    });
+    var parNom = {};
+    function ajouter(nom, oeuvre, ligne, force) {
+      if (!nom || parNom[nom]) { if (parNom[nom] && ligne) parNom[nom].ligne = ligne; return; }
+      var f = force || 68 + hashNom(nom) % 18;
+      parNom[nom] = { id: 'anime-' + norm(nom).replace(/ /g, '-'), label: nom,
+        poste: ligne || 'personnage',
+        posteLabel: ligne === 'principal' ? 'Personnage principal'
+          : ligne === 'secondaire' ? 'Personnage secondaire'
+          : ligne === 'antagoniste' ? 'Antagoniste' : 'Personnage',
+        ligne: ligne || 'personnage', club: oeuvre || 'Anime du lot',
+        ligue: genres[oeuvre] || 'Genre non précisé', nationalite: '—', age: null,
+        epoque: 'actuel', forceJeu: Math.round(f), cout: Math.round(f * 1.1),
+        socle5: ligne !== 'principal', socle3: ligne !== 'principal',
+        _norm: norm(nom + ' ' + (oeuvre || '') + ' ' + (ligne || '')) };
+    }
+    (pack.questions.A091 || []).forEach(function (q) {
+      (q.propositions || []).forEach(function (p) {
+        ajouter(p.nom, p.anime, p.ligne, p.force * 10); });
+    });
+    (pack.questions.A003 || []).forEach(function (q) {
+      var m = String(q.explication || '').match(/présent dans ([^.]+)/);
+      ajouter(q.reponse, m ? m[1].replace(/ \(Wikidata.*$/, '') : null, 'antagoniste', 88);
+    });
+    (pack.questions.A046 || []).forEach(function (q) {
+      var m = String(q.question || '').match(/personnages de (.+)\./);
+      (q.reponse || []).forEach(function (nom) { ajouter(nom, m ? m[1] : null, null, null); });
+    });
+    return Object.keys(parNom).map(function (k) { return parNom[k]; });
+  }
+  function construirePoolCinema(pack) {
+    if (!pack || !pack.questions) throw new Error('Base cinéma non chargée');
+    var infos = {};
+    (pack.questions.C001 || []).forEach(function (q) {
+      var nat = (q.indices || []).filter(function (i) { return i.indexOf('Nationalité :') === 0; })[0];
+      var nai = (q.indices || []).filter(function (i) { return i.indexOf('Naissance :') === 0; })[0];
+      infos[q.reponse] = { nationalite: nat ? nat.replace('Nationalité : ', '') : '—',
+        naissance: nai ? Number(nai.replace('Naissance : ', '')) : null };
+    });
+    var parNom = {};
+    (pack.questions.C091 || []).forEach(function (q) {
+      (q.elements || []).forEach(function (p) {
+        if (!p.nom || parNom[p.nom]) return;
+        var info = infos[p.nom] || {};
+        parNom[p.nom] = { id: 'cinema-' + norm(p.nom).replace(/ /g, '-'), label: p.nom,
+          poste: p.poste, posteLabel: 'Poste de braquage : ' + p.poste,
+          ligne: p.poste, club: p.poste, ligue: info.nationalite || 'Nationalité non précisée',
+          nationalite: info.nationalite || '—',
+          age: info.naissance ? 2026 - info.naissance : null, naissance: info.naissance || null,
+          epoque: 'actuel', forceJeu: Math.round(p.force), cout: Math.round(p.cout * 2),
+          socle5: ['spécialiste', 'pilote', 'négociateur'].indexOf(p.poste) >= 0,
+          socle3: ['spécialiste', 'pilote', 'négociateur'].indexOf(p.poste) >= 0,
+          _norm: norm(p.nom + ' ' + p.poste + ' ' + (info.nationalite || '')) };
+      });
+    });
+    return Object.keys(parNom).map(function (k) { return parNom[k]; });
+  }
+  function construirePoolUnivers(univers, sources) {
+    sources = sources || {};
+    if (univers === 'anime') return construirePoolAnime(sources.anime || global.EMOVIE_DATA_ANIME);
+    if (univers === 'cinema') return construirePoolCinema(sources.cinema || global.EMOVIE_DATA_CINEMA);
+    return construirePool(sources.football || global.QIDUEL_FOOT);
+  }
   function liguesDisponibles(pool) {
-    var vues = {}; pool.forEach(function (e) { if (e.epoque === 'actuel') vues[e.ligue] = 1; });
+    var vues = {}; pool.forEach(function (e) { if (e.ligue && e.ligue !== 'Légendes' && e.ligue.indexOf('non précisé') < 0) vues[e.ligue] = 1; });
     return Object.keys(vues).sort();
   }
   function estDefenseur(e) { return e.ligne === 'Défense'; }
@@ -88,12 +176,14 @@
       throw new Error('Le vote public demande 2 compositions : choisis 2 joueurs ou un autre critère');
     if (critere === 'duel' && joueurs.length < 2)
       throw new Error('Le duel direct demande 2 joueurs');
-    return { taille: taille, joueurs: joueurs, mode: mode, critere: critere,
+    var univers = ['football', 'anime', 'cinema'].indexOf(opts.univers) >= 0 ? opts.univers : 'football';
+    return { taille: taille, joueurs: joueurs, mode: mode, critere: critere, univers: univers,
       ligue: opts.ligue || 'toutes',
       epoque: ['actifs', 'legendes', 'mixte'].indexOf(opts.epoque) >= 0 ? opts.epoque : 'actifs',
       defenseurMin: opts.defenseurMin !== false,
       pasDoublonClub: !!opts.pasDoublonClub,
-      theme: THEMES.some(function (t) { return t.id === opts.theme; }) ? opts.theme : 'ligue',
+      theme: (THEMES_PAR_UNIVERS[univers] || THEMES).some(function (t) { return t.id === opts.theme; })
+        ? opts.theme : (THEMES_PAR_UNIVERS[univers] || THEMES)[0].id,
       surenchere: opts.surenchere !== false && joueurs.length === 2 &&
         (mode === 'draft' || mode === 'budget'),
       budget: mode === 'draft' ? (taille === 5 ? 560 : 340) : (taille === 5 ? 460 : 280) };
@@ -112,7 +202,7 @@
       throw new Error('Pas assez de joueurs dans ce pool (' + pool.length + ' pour ' + besoin +
         ' places) : élargis le championnat ou l’époque');
     if (cfg.defenseurMin) {
-      var ok = cfg.taille === 5 ? pool.filter(estDefenseur) : pool.filter(aSocle);
+      var ok = pool.filter(function (e) { return cfg.taille === 5 ? e.socle5 : e.socle3; });
       if (ok.length < cfg.joueurs.length)
         throw new Error('Pas assez de ' + (cfg.taille === 5 ? 'défenseurs' : 'profils défensifs/milieux') +
           ' dans ce pool : élargis les contraintes');
@@ -178,11 +268,10 @@
       return 'Doublon de club interdit : ' + e.club + ' est déjà dans ta composition';
     var restantesApres = cfg.taille - comp.length - 1;
     if (cfg.defenseurMin) {
-      var test = cfg.taille === 5 ? estDefenseur : aSocle;
+      var test = function (e) { return cfg.taille === 5 ? e.socle5 : e.socle3; };
       var deja = comp.some(test);
       if (!deja && !test(e) && restantesApres === 0)
-        return cfg.taille === 5 ? 'Il te faut au moins un défenseur : dernier slot réservé'
-          : 'Il te faut au moins un profil défensif ou milieu : dernier slot réservé';
+        return 'Il te faut au moins un profil de socle : dernier slot réservé';
       /* Ne pas voler le dernier défenseur dont l’autre a encore besoin. */
       if (test(e) && deja) {
         var libres = s.pool.filter(function (x) { return test(x) && s.pris[x.id] == null && x.id !== e.id; }).length;
@@ -190,7 +279,7 @@
           return jj !== j && !composition(s, jj).some(test) &&
             s.compositions[jj].length < cfg.taille; }).length;
         if (libres < besoins)
-          return 'Défenseur réservé : l’autre composition en a encore besoin pour son socle';
+          return 'Profil de socle réservé : l’autre composition en a encore besoin';
       }
     }
     if (budgetActif(s)) {
@@ -224,9 +313,10 @@
     if (!s.candidats.length) throw new Error('Aucun profil valide pour ce slot : recommence avec des contraintes plus larges');
   }
   function indicesAveugle(e) {
-    return ['Poste : ' + e.posteLabel, 'Nationalité : ' + e.nationalite,
-      e.age ? 'Âge dans la base : ' + e.age + ' ans' : 'Époque : ' + (e.periode || 'légende'),
-      'Championnat : ' + e.ligue];
+    return ['Profil : ' + e.posteLabel,
+      e.nationalite && e.nationalite !== '—' ? 'Nationalité : ' + e.nationalite : 'Catégorie : ' + e.ligue,
+      e.age ? 'Âge dans la base : ' + e.age + ' ans' : 'Époque : ' + (e.periode || 'base eMovie'),
+      'Catégorie : ' + e.ligue];
   }
   function avancerTour(s) {
     while (s.tour < s.ordre.length &&
@@ -290,9 +380,8 @@
     var lignes = {}; comp.forEach(function (e) { lignes[e.ligne] = 1; });
     var nbLignes = Object.keys(lignes).length;
     var coherence = clamp(Math.round(nbLignes / Math.min(cfg.taille, 4) * 6 +
-      (comp.some(estDefenseur) || comp.some(function (e) { return e.ligne === 'Gardiens'; }) ? 2 : 0) +
-      (comp.some(function (e) { return e.ligne === 'Milieu'; }) ? 1 : 0) +
-      (comp.some(function (e) { return e.ligne === 'Attaque'; }) ? 1 : 0)), 0, 10);
+      (comp.some(function (e) { return cfg.taille === 5 ? e.socle5 : e.socle3; }) ? 2 : 0) +
+      (nbLignes >= 3 ? 1 : 0) + (nbLignes >= 2 ? 1 : 0)), 0, 10);
     var force = comp.reduce(function (t, e) { return t + e.forceJeu; }, 0);
     var niveau = clamp(Math.round(force / comp.length / 10), 0, 10);
     var cout = comp.reduce(function (t, e) { return t + e.cout; }, 0);
@@ -300,9 +389,14 @@
     if (cfg.mode === 'theme') {
       var ref = comp[0];
       comp.forEach(function (e) {
-        var ok = cfg.theme === 'ligue' ? e.ligue === ref.ligue
-          : cfg.theme === 'nationalite' ? e.nationalite === ref.nationalite
-          : cfg.theme === 'jeunesse' ? (e.age != null && e.age <= 23)
+        var ok = cfg.theme === 'ligue' || cfg.theme === 'categorie' ? e.ligue === ref.ligue
+          : cfg.theme === 'groupe' || cfg.theme === 'poste' ? e.club === ref.club
+          : cfg.theme === 'nationalite' ? e.nationalite === ref.nationalite && e.nationalite !== '—'
+          : cfg.theme === 'heros' ? e.ligne === 'principal'
+          : cfg.theme === 'soutien' ? e.ligne !== 'principal'
+          : cfg.theme === 'jeunesse' ? (cfg.univers === 'cinema'
+              ? (e.naissance != null && e.naissance >= 1990) : (e.age != null && e.age <= 23))
+          : cfg.univers === 'cinema' ? (e.naissance != null && e.naissance < 1975)
           : (e.epoque === 'legende' || (e.age != null && e.age >= 30));
         if (ok) prime++;
       });
@@ -375,28 +469,52 @@
       ' gagne au vote public. La grille reste affichée : le public tranche, les chiffres parlent.' };
     return s;
   }
-  function exemples(pool) {
+  function exemples(pool, univers) {
+    if (univers === 'anime' || univers === 'cinema') {
+      var parGroupe = {};
+      pool.forEach(function (e) { (parGroupe[e.club] = parGroupe[e.club] || []).push(e); });
+      var groupe = Object.keys(parGroupe).sort(function (a, b) {
+        return parGroupe[b].length - parGroupe[a].length; })[0];
+      var synergie = (parGroupe[groupe] || []).slice(0, 5);
+      var stars = pool.slice().sort(function (a, b) { return b.forceJeu - a.forceJeu; }).slice(0, 5);
+      return [
+        { titre: univers === 'anime' ? 'Synergie collective, même œuvre' : 'Casting équilibré, postes variés',
+          joueurs: univers === 'anime' ? synergie
+            : ['cerveau', 'bras droit', 'spécialiste', 'pilote', 'négociateur'].map(function (poste) {
+                return pool.filter(function (e) { return e.ligne === poste; })
+                  .sort(function (a, b) { return b.forceJeu - a.forceJeu; })[0]; }).filter(Boolean),
+          faille: univers === 'anime'
+            ? 'Faille : même œuvre partout, donc interdite si « sans doublon d’œuvre » est activé, et débat sur le manque de variété.'
+            : 'Faille : équilibre propre, mais aucun poste doublé pour couvrir une absence, et niveau brut inférieur aux stars.' },
+        { titre: 'Empilement de stars', joueurs: stars,
+          faille: 'Faille : niveau brut énorme en valeurs de jeu, mais budget qui explose en Budget-Cap et cohérence à prouver.' },
+      ];
+    }
     function trouver(nom) { return pool.filter(function (e) { return e.label === nom; })[0] || null; }
-    var synergie = ['William Saliba', 'Declan Rice', 'Martin Ødegaard', 'Bukayo Saka', 'Gabriel Martinelli']
+    var synergieF = ['William Saliba', 'Declan Rice', 'Martin Ødegaard', 'Bukayo Saka', 'Gabriel Martinelli']
       .map(trouver).filter(Boolean);
-    var stars = ['Virgil van Dijk', 'Jude Bellingham', 'Lamine Yamal', 'Kylian Mbappé', 'Erling Haaland']
+    var starsF = ['Virgil van Dijk', 'Jude Bellingham', 'Lamine Yamal', 'Kylian Mbappé', 'Erling Haaland']
       .map(trouver).filter(Boolean);
     return [
-      { titre: 'Synergie collective', joueurs: synergie,
+      { titre: 'Synergie collective', joueurs: synergieF,
         faille: 'Faille : même club partout, donc interdite si « sans doublon de club » est activé, et aucun avant-centre pur dans ce Five.' },
-      { titre: 'Empilement de stars', joueurs: stars,
+      { titre: 'Empilement de stars', joueurs: starsF,
         faille: 'Faille : niveau brut énorme en valeurs de jeu, mais deux finisseurs axiaux à faire coexister et un budget qui explose en Budget-Cap.' },
     ];
   }
-  function guide(taille) {
+  function guide(taille, univers) {
     var nom = taille === 5 ? 'Five' : 'Trio';
     return {
       titre: 'Compose ton ' + nom + ' — règles exactes',
       lignes: [
-        'Pool : joueurs de la base football eMovie. Actifs = effectifs du snapshot de la base ; Légendes = les 20 légendes curées ; Mixte = les deux. Un championnat choisi ne garde que les actifs de ce championnat.',
+        univers === 'anime' ? 'Pool : personnages anime de la base eMovie vérifiée, avec œuvre, rôle et genre quand la base les donne.'
+          : univers === 'cinema' ? 'Pool : acteurs et actrices de la base cinéma eMovie, avec poste de braquage de jeu, nationalité et naissance quand la base les donne.'
+          : 'Pool : joueurs de la base football eMovie. Actifs = effectifs du snapshot de la base ; Légendes = les 20 légendes curées ; Mixte = les deux. Un championnat choisi ne garde que les actifs de ce championnat.',
         'Tours : 1 joueur compose seul ; à 2, on alterne un slot chacun. En Duel draft croisé, ordre serpent J1, J2, J2, J1… pour compenser le premier choix.',
         'Doublons : un même joueur ne peut jamais apparaître deux fois dans la partie. « Sans doublon de club » interdit en plus deux joueurs du même club dans une même composition (club historique pour une légende).',
-        taille === 5 ? 'Socle : au moins un défenseur (DG, DC ou DD) par Five si la contrainte est activée. Le dernier slot se verrouille pour lui si besoin.'
+        univers === 'anime' ? 'Socle : au moins un personnage secondaire, antagoniste ou de soutien si la contrainte est activée. Pas que des héros.'
+          : univers === 'cinema' ? 'Socle : au moins un spécialiste, pilote ou négociateur si la contrainte est activée. Pas que des cerveaux.'
+          : taille === 5 ? 'Socle : au moins un défenseur (DG, DC ou DD) par Five si la contrainte est activée. Le dernier slot se verrouille pour lui si besoin.'
           : 'Socle : au moins un profil défensif ou milieu par Trio si la contrainte est activée. Le dernier slot se verrouille pour lui si besoin.',
         'À l’aveugle : trois profils cachés par slot, indices poste, nationalité, âge ou époque, championnat — jamais le nom ni le club avant le choix.',
         'Budget-Cap : plafond ' + (taille === 5 ? '460' : '280') + ' points de jeu. Coûts et forces sont des valeurs de jeu eMovie, pas des prix ni des notes officielles. Un choix qui empêcherait de finir est refusé.',
@@ -421,7 +539,8 @@
   }
 
   var api = { MODES: MODES, CRITERES: CRITERES, THEMES: THEMES,
-    construirePool: construirePool, liguesDisponibles: liguesDisponibles,
+    construirePool: construirePool,
+    construirePoolUnivers: construirePoolUnivers, THEMES_PAR_UNIVERS: THEMES_PAR_UNIVERS, liguesDisponibles: liguesDisponibles,
     creerPartie: creerPartie, choixPossibles: choixPossibles, choisir: choisir,
     voter: voter, surencherir: surencherir,
     passerSurenchere: passerSurenchere, raisonSurenchere: raisonSurenchere, noter: noter, composition: composition, joueurActuel: joueurActuel,
