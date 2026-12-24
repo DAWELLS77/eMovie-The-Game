@@ -868,9 +868,33 @@
   }
   function imageAC(code, q) {
     var pack = packAC(code[0]);
-    if (!pack || !q.image || !pack.images[q.image]) return null;
-    var credit = pack.credits[q.image] || {};
-    return { chemin: q.image, src: pack.images[q.image], nom: credit.nom || '',
+    if (!pack) return null;
+    var chemin = q.image && pack.images[q.image] ? q.image : null;
+    if (!chemin && typeof q.reponse === 'string') {
+      if (code[0] === 'C' && global.EMOVIE_IMAGES_CINEMA_V48 &&
+          global.EMOVIE_IMAGES_CINEMA_V48.parNom[q.reponse])
+        chemin = global.EMOVIE_IMAGES_CINEMA_V48.parNom[q.reponse];
+      else if (code[0] === 'A' && global.EMOVIE_ANIME_IMAGES_V48) {
+        var prefixe = norm(q.reponse) + '|';
+        Object.keys(global.EMOVIE_ANIME_IMAGES_V48.parNomOeuvre || {}).some(function (c) {
+          if (c.indexOf(prefixe) === 0) { chemin = global.EMOVIE_ANIME_IMAGES_V48.parNomOeuvre[c]; return true; }
+          return false; });
+        if (chemin && global.EMOVIE_ANIME_IMAGES_V48.images[chemin])
+          return { chemin: chemin, src: global.EMOVIE_ANIME_IMAGES_V48.images[chemin],
+            nom: q.reponse, licence: '', auteur: '', credit: '', page: '' };
+        chemin = null;
+      }
+      if (!chemin) Object.keys(pack.credits || {}).some(function (c) {
+        if (pack.credits[c].nom === q.reponse && pack.images[c]) { chemin = c; return true; }
+        return false; });
+    }
+    if (!chemin) return null;
+    var src = pack.images[chemin] ||
+      (global.EMOVIE_IMAGES_CINEMA_V48 && global.EMOVIE_IMAGES_CINEMA_V48.images[chemin]);
+    if (!src) return null;
+    var credit = pack.credits[chemin] ||
+      (global.EMOVIE_IMAGES_CINEMA_V48 && global.EMOVIE_IMAGES_CINEMA_V48.credits[chemin]) || {};
+    return { chemin: chemin, src: src, nom: credit.nom || q.reponse || '',
       licence: credit.licence || '', auteur: credit.auteur || '',
       credit: credit.credit || '', page: credit.pageCommons || credit.sourceUrl || '',
       attributionRequise: !!credit.attributionRequise };
@@ -1612,7 +1636,13 @@
         var V = visuels();
         var categorie = code === 'F066' ? 'joueur' : 'club';
         var ressources = V && V.utilisables ? V.utilisables(categorie) : [];
-        var nomCible, ressourceId = null, sourceImage;
+        var nomCible, ressourceId = null, sourceImage, joueurIdV48 = null;
+        if (code === 'F066' && global.EMOVIE_FOOT_PORTRAITS_V48 && joueurs.length >= 12) {
+          cible = choix(joueurs, rng); nomCible = cible.nom; joueurIdV48 = cible.id;
+          sourceImage = { nom: 'Portrait joueur', date: '2026-12-24' };
+          autres = distincts(joueurs.filter(function (j) { return j.nom !== nomCible; }),
+            3, rng, function (j) { return j.nom; }).map(function (j) { return j.nom; });
+        } else
         if (ressources.length >= 12) {
           var ressource = choix(ressources, rng);
           nomCible = ressource.entiteNom;
@@ -1638,7 +1668,7 @@
             : 'Logo de club masqué qui se dévoile : quel est ce club ?',
           nomCible, autres, rng,
           { format: 'image',
-            image: { categorie: categorie, ressourceId: ressourceId, entiteNom: nomCible },
+            image: { categorie: categorie, ressourceId: ressourceId, entiteNom: nomCible, joueurId: joueurIdV48 },
             explication: 'C’est ' + nomCible + '. Image existante de la base visuelle, droits fan assumés.',
             source: sourceImage });
       }
@@ -2404,7 +2434,7 @@
           budget: q.budget || null, liensRequis: !!q.liensRequis,
           star: q.star || null, miseMax: q.miseMax || null,
           image: q.image ? { categorie: q.image.categorie,
-            ressourceId: q.image.ressourceId, etape: etat.indicesReveles,
+            ressourceId: q.image.ressourceId, joueurId: q.image.joueurId || null, etape: etat.indicesReveles,
             src: q.imageAC ? q.imageAC.src : null,
             transform: q.image.transform || 'floue',
             licence: q.imageAC ? q.imageAC.licence : null } : null,
@@ -2716,7 +2746,11 @@
     };
     chargerScript('visuels-data.js', function () {
       chargerScript('visuels.js', function () {
-        finir(!!(global.EMOVIE_VISUELS && global.EMOVIE_VISUELS_DATA));
+        if (!global.EMOVIE_FOOT_PORTRAITS_V48)
+          chargerScript('images-football-v48.js', function () {
+            finir(!!(global.EMOVIE_VISUELS && global.EMOVIE_VISUELS_DATA)); },
+            function () { finir(!!(global.EMOVIE_VISUELS && global.EMOVIE_VISUELS_DATA)); });
+        else finir(!!(global.EMOVIE_VISUELS && global.EMOVIE_VISUELS_DATA));
       }, function () { finir(false); });
     }, function () { finir(false); });
   }
@@ -2756,13 +2790,32 @@
     if (dataACChargement[lettre]) { dataACChargement[lettre].push(suite); return; }
     dataACChargement[lettre] = [suite];
     var finir = function (ok) {
+      var pack = packAC(lettre);
+      if (ok && pack && lettre === 'A' && global.EMOVIE_ANIME_IMAGES_V48) {
+        Object.keys(global.EMOVIE_ANIME_IMAGES_V48.images).forEach(function (chemin) {
+          var id = chemin.split('/').pop();
+          ['A/character/' + id, 'A/anime/' + id].forEach(function (c) {
+            if (pack.images[c]) pack.images[c] = global.EMOVIE_ANIME_IMAGES_V48.images[chemin]; });
+        }); }
+      if (ok && pack && lettre === 'C' && global.EMOVIE_IMAGES_CINEMA_V48) {
+        Object.keys(global.EMOVIE_IMAGES_CINEMA_V48.images).forEach(function (c) {
+          if (!pack.images[c]) pack.images[c] = global.EMOVIE_IMAGES_CINEMA_V48.images[c];
+          if (!pack.credits[c]) pack.credits[c] = global.EMOVIE_IMAGES_CINEMA_V48.credits[c]; }); }
       var callbacks = dataACChargement[lettre]; dataACChargement[lettre] = null;
       callbacks.forEach(function (cb) { cb(ok); });
     };
     var script = document.createElement('script');
     script.src = lettre === 'A' ? 'data-anime.js'
       : lettre === 'C' ? 'data-cinema.js' : 'data-foot-extra.js';
-    script.onload = function () { finir(!!packAC(lettre)); };
+    script.onload = function () {
+      var imgSrc = lettre === 'A' ? 'images-anime-v48.js'
+        : lettre === 'C' ? 'images-cinema-v48.js' : null;
+      var imgCle = lettre === 'A' ? 'EMOVIE_ANIME_IMAGES_V48' : 'EMOVIE_IMAGES_CINEMA_V48';
+      if (imgSrc && !global[imgCle]) { var si = document.createElement('script');
+        si.src = imgSrc; si.onload = function () { finir(!!packAC(lettre)); };
+        si.onerror = function () { finir(!!packAC(lettre)); };
+        document.body.appendChild(si); return; }
+      finir(!!packAC(lettre)); };
     script.onerror = function () { finir(false); };
     document.body.appendChild(script);
   }
@@ -3105,6 +3158,17 @@
           zoneImage.innerHTML = '<figure class="c300-figure c300-figure-image"><img class="c300-image" src="' +
             actuel.image.src + '" alt="Image à reconnaître" style="' + styleImg +
             '"></figure>';
+        } else if (actuel.image && actuel.image.joueurId && global.EMOVIE_FOOT_PORTRAITS_V48) {
+          var ref = global.EMOVIE_FOOT_PORTRAITS_V48.map[actuel.image.joueurId];
+          var at = ref && global.EMOVIE_FOOT_PORTRAITS_V48.atlases[ref[0]];
+          if (at) { var etapeA = Math.min(5, actuel.indicesReveles);
+            var flouA = [16, 12, 8, 5, 2, 0][etapeA];
+            var cx = ref[1] % at.cols, cy = Math.floor(ref[1] / at.cols);
+            zoneImage.innerHTML = '<div class="vis-centre"><span class="compose-visuel atlas grand" ' +
+              'style="width:min(220px,80vw);height:min(220px,80vw);filter:blur(' + flouA + 'px) contrast(1.2);' +
+              'background-image:url(' + at.src + ');background-size:' + (at.cols * 100) + '% ' + (at.rows * 100) + '%;' +
+              'background-position:' + (cx * 100 / (at.cols - 1)) + '% ' +
+              (at.rows > 1 ? cy * 100 / (at.rows - 1) : 0) + '%"></span></div>'; }
         } else chargerVisuels(function (ok) {
           if (repondu || !zoneImage.isConnected) return;
           var V = global.EMOVIE_VISUELS;
