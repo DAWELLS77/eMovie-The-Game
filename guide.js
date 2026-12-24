@@ -1,7 +1,7 @@
 'use strict';
 /* eMovie — guide intégré : coach marks sur les vrais contrôles. */
 (function (global) {
-  var VERSION = 'v45';
+  var VERSION = 'v46';
   var CLE_VU = 'emovie-guide-vu-v45';
   var CLE_ACTIF = 'emovie-guide-actif';
   var etape = 0, actif = false, overlay = null, cible = null;
@@ -36,7 +36,7 @@
       texte: 'Les jeux de groupe rapides sont ici, en pass-and-play ou en duel en ligne.',
       avant: function () { fermerFeuilles(); } },
     { cible: '[data-soiree-format="trio-encheres"]', titre: 'Compose ton Trio et ton Five',
-      texte: 'En enchères visibles, la mise commence à 10 % du budget : propose, surenchéris ou passe. En choix forcé, tu prends A ou B et l’autre reçoit celui qui reste.',
+      texte: 'En enchères visibles, la mise commence à 10 % du budget : propose, surenchéris ou passe. En choix forcé, tu prends le premier joueur ou le mystère, et l’autre reçoit celui qui reste.',
       avant: ouvrirSoiree },
     { cible: '[data-soiree-format="rapproche-zero"]', titre: 'Rapproche du Zéro',
       texte: 'Devine le nombre le plus proche. Ton écart s’ajoute à ton score : le plus petit total gagne.',

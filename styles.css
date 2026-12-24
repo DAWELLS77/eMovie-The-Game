@@ -612,3 +612,9 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 @media (prefers-reduced-motion:reduce){.guide-cible{box-shadow:none!important}}
 .zero-hero{grid-template-columns:1fr!important}
 .zero-hero h2{overflow-wrap:normal;word-break:normal}
+.compose-force-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.compose-force-actions .btn{margin:0}
+.compose-choix{display:grid;justify-items:center;gap:8px;text-align:center}
+.compose-visuel.mystere{background:radial-gradient(circle at 50% 35%,rgba(163,230,53,.35),transparent 60%),linear-gradient(160deg,#241243,#0d0620);color:#A3E635;font-size:64px}
+@media(max-width:380px){.compose-force-actions{grid-template-columns:1fr}}
+.compose-choix .compose-lettre{position:static;width:auto;height:auto;border-radius:999px;padding:6px 12px;font-size:.85rem}

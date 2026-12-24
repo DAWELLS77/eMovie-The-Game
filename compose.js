@@ -20,7 +20,7 @@
 
   var MODES = [
     { id: 'encheres', nom: 'Enchères visibles', aide: 'Un nom apparaît. Mise de départ : 10 % du budget. Propose, surenchéris ou passe.' },
-    { id: 'choix-force', nom: 'Choix forcé', aide: 'Deux noms face à face. Tu choisis A ou B, l’autre reçoit automatiquement celui qui reste.' },
+    { id: 'choix-force', nom: 'Choix forcé', aide: 'Un premier joueur, un mystère. Tu choisis le premier ou le mystère, l’autre reçoit automatiquement celui qui reste.' },
     { id: 'aveugle', nom: 'À l’aveugle', aide: 'Trois profils cachés par slot : indices poste, nationalité, âge et championnat. Tu choisis, puis le nom se révèle.' },
     { id: 'draft', nom: 'Duel draft croisé', aide: 'Pool commun visible. Ordre serpent : J1, J2, J2, J1… Un joueur pris disparaît pour l’autre.' },
     { id: 'budget', nom: 'Budget-Cap', aide: 'Pool visible, plafond de points de jeu. Chaque choix affiche son coût et ce qu’il te reste.' },
@@ -204,6 +204,7 @@
       defenseurMin: opts.defenseurMin != null ? !!opts.defenseurMin
         : !(mode === 'encheres' || mode === 'choix-force'),
       pasDoublonClub: !!opts.pasDoublonClub,
+      devoilementForce: opts.devoilementForce === 'indices' ? 'indices' : 'devoile',
       theme: (THEMES_PAR_UNIVERS[univers] || THEMES).some(function (t) { return t.id === opts.theme; })
         ? opts.theme : (THEMES_PAR_UNIVERS[univers] || THEMES)[0].id,
       surenchere: opts.surenchere !== false && joueurs.length === 2 &&
@@ -423,7 +424,7 @@
       while (i < s.file.length && s.pris[s.file[i].id] != null) i++;
       if (i >= s.file.length) throw new Error('Pool épuisé avant compositions complètes');
       b = s.file[i];
-      s.paire = { a: a.id, b: b.id, designe: designe };
+      s.paire = { premier: a.id, mystere: b.id, designe: designe, devoilement: s.config.devoilementForce };
       s.phase = 'choix-force';
     } else {
       var e = s.file[s.cibleIndex];
@@ -479,14 +480,24 @@
     c.repondant = 1 - j; c.proposeur = c.repondant;
     return s;
   }
-  function choisirForce(s, j, id) {
+  function choisirForce(s, j, choix) {
     if (s.phase !== 'choix-force' || !s.paire) throw new Error('Aucun choix forcé en cours');
     if (s.paire.designe !== j) throw new Error('Ce n’est pas à toi de choisir');
-    if (id !== s.paire.a && id !== s.paire.b) throw new Error('Choisis A ou B');
-    var autre = id === s.paire.a ? s.paire.b : s.paire.a;
+    if (choix !== 'premier' && choix !== 'mystere') throw new Error('Choisis le premier ou le mystère');
+    var id = choix === 'premier' ? s.paire.premier : s.paire.mystere;
+    var autre = choix === 'premier' ? s.paire.mystere : s.paire.premier;
     attribuer(s, j, id, 0);
     if (s.config.joueurs.length === 2) attribuer(s, 1 - j, autre, 0);
     else s.pris[autre] = -1;
+    s.revelation = { premier: s.paire.premier, mystere: s.paire.mystere,
+      designe: j, choix: choix };
+    s.paire = null;
+    s.phase = 'revelation-force';
+    return s;
+  }
+  function continuerForce(s) {
+    if (s.phase !== 'revelation-force') throw new Error('Aucune révélation en cours');
+    s.revelation = null;
     s.cibleIndex += 2; s.designation++;
     return preparerCible(s);
   }
@@ -648,7 +659,8 @@
     if (s.phase === 'enchere') return s.enchere.prix == null
       ? { prix: s.enchere.depart, joueur: s.enchere.repondant }
       : { passerEnchere: true, joueur: s.enchere.repondant };
-    if (s.phase === 'choix-force') return { choixForce: s.paire.a, joueur: s.paire.designe };
+    if (s.phase === 'choix-force') return { choixForce: 'premier', joueur: s.paire.designe };
+    if (s.phase === 'revelation-force') return { continuerForce: true };
     if (s.phase === 'vote') return { vote: 0 };
     if (s.phase === 'surenchere') return { passer: true, joueur: s.contestation.repondant };
     var j = joueurActuel(s);
@@ -744,7 +756,7 @@
     creerPartie: creerPartie, choixPossibles: choixPossibles, choisir: choisir,
     voter: voter, surencherir: surencherir, proposerPrix: proposerPrix,
     passerEnchere: passerEnchere, raisonPrix: raisonPrix, prixMaxEnchere: prixMaxEnchere,
-    choisirForce: choisirForce, miseDepart: miseDepart,
+    choisirForce: choisirForce, continuerForce: continuerForce, miseDepart: miseDepart,
     passerSurenchere: passerSurenchere, raisonSurenchere: raisonSurenchere, noter: noter, composition: composition, joueurActuel: joueurActuel,
     coutComposition: coutComposition, indicesAveugle: indicesAveugle,
     exemples: exemples, guide: guide, actionAuto: actionAuto, parId: parId,

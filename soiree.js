@@ -730,7 +730,7 @@
         '<button type="button" class="compose-mode actif" data-compose-mode="encheres">' +
         '<strong>🔨 Enchères visibles</strong><span>Un nom apparaît. Mise de départ : 10 % du budget. Propose, surenchéris ou passe.</span></button>' +
         '<button type="button" class="compose-mode" data-compose-mode="choix-force">' +
-        '<strong>⚔️ Choix forcé</strong><span>A ou B ? Tu choisis, l’autre reçoit automatiquement celui qui reste.</span></button></div>' +
+        '<strong>⚔️ Choix forcé</strong><span>Un premier joueur, un mystère. Tu choisis, l’autre reçoit automatiquement celui qui reste.</span></button></div>' +
         '<div class="compose-noms">' +
         '<label>Joueur 1<input class="rech-input" id="compose-nom1" maxlength="20" value="' +
         esc(noms[0] || 'Joueur 1') + '"></label>' +
@@ -738,6 +738,9 @@
         esc(noms[1] || 'Joueur 2') + '"></label></div>' +
         '<label>Joueurs<select class="rech-input" id="compose-nb">' +
         '<option value="2" selected>2 joueurs</option><option value="1">1 joueur</option></select></label>' +
+        '<label id="compose-force-zone" style="display:none">Premier joueur<select class="rech-input" id="compose-devoilement">' +
+        '<option value="devoile" selected>Entièrement dévoilé : portrait, nom, infos</option>' +
+        '<option value="indices">Indices courts seulement, sans nom ni portrait</option></select></label>' +
         '<label id="compose-budget-zone">Budget de chacun<select class="rech-input" id="compose-budget">' +
         '<option value="300">300 · départ 30</option><option value="500" selected>500 · départ 50</option>' +
         '<option value="800">800 · départ 80</option></select></label>' +
@@ -771,7 +774,9 @@
           f.querySelectorAll('[data-compose-mode]').forEach(function (x) {
             x.classList.toggle('actif', x === b); });
           f.querySelector('#compose-budget-zone').style.display =
-            modeChoisi === 'encheres' ? '' : 'none'; }; });
+            modeChoisi === 'encheres' ? '' : 'none';
+          f.querySelector('#compose-force-zone').style.display =
+            modeChoisi === 'choix-force' ? '' : 'none'; }; });
       f.querySelector('#compose-nb').onchange = function () {
         f.querySelector('#compose-nom2-zone').style.display =
           this.value === '2' ? '' : 'none'; };
@@ -785,6 +790,7 @@
           ui.compose = C.creerPartie({ taille: fmt.compose, joueurs: joueurs, pool: pool,
             univers: ui.univers, mode: ancien || modeChoisi,
             budgetTotal: Number(f.querySelector('#compose-budget').value),
+            devoilementForce: f.querySelector('#compose-devoilement').value,
             critere: f.querySelector('#compose-critere').value,
             ligue: f.querySelector('#compose-ligue').value,
             epoque: f.querySelector('#compose-epoque').value,
@@ -867,27 +873,62 @@
       fe.querySelector('#compose-quitter').onclick = ouvrir;
       return;
     }
-    if (s.phase === 'choix-force') {
-      var paire = s.paire;
+    if (s.phase === 'choix-force' || s.phase === 'revelation-force') {
+      var paire = s.phase === 'choix-force' ? s.paire : s.revelation;
+      var premier = C.parId(s, paire.premier), mystere = C.parId(s, paire.mystere);
+      var revelation = s.phase === 'revelation-force';
+      var devoile = revelation || paire.devoilement !== 'indices';
+      var cartePremier = '<article class="compose-choix compose-premier">' +
+        '<span class="compose-lettre">Premier joueur</span>' +
+        (devoile
+          ? htmlVisuelCompose(premier, true) + '<strong>' + esc(premier.label) + '</strong>' +
+            '<small>' + esc(premier.posteLabel) + ' · ' + esc(premier.club) + '</small>' +
+            (premier.indicesCourts || []).filter(function (x, i, a) { return x && x !== premier.posteLabel && x !== premier.club && a.indexOf(x) === i; }).slice(0, 2).map(function (x) {
+              return '<em>' + esc(x) + '</em>'; }).join('')
+          : '<span class="compose-visuel fallback grand" aria-hidden="true"><b>?</b></span>' +
+            '<strong>Indices seulement</strong>' +
+            '<small>' + esc(premier.posteLabel) + '</small>' +
+            (premier.indicesCourts || []).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).map(function (x) {
+              return '<em>' + esc(x) + '</em>'; }).join('')) +
+        '</article>';
+      var carteMystere = '<article class="compose-choix compose-mystere">' +
+        '<span class="compose-lettre">Joueur mystère</span>' +
+        (revelation
+          ? htmlVisuelCompose(mystere, true) + '<strong>' + esc(mystere.label) + '</strong>' +
+            '<small>' + esc(mystere.posteLabel) + ' · ' + esc(mystere.club) + '</small>'
+          : '<span class="compose-visuel fallback grand mystere" aria-hidden="true"><b>?</b></span>' +
+            '<strong>Mystère</strong><small>Personne ne sait qui c’est… jusqu’au choix.</small>') +
+        '</article>';
       var fc = montrer(
         '<p class="c300-meta">' + esc(fmt.nom) + ' · ⚔️ Choix forcé</p>' +
-        '<h2 class="compose-tour">' + esc(cfg.joueurs[paire.designe]) + ', tu prends qui ?</h2>' +
-        '<p class="compose-sous">' + (cfg.joueurs.length === 2
-          ? esc(cfg.joueurs[1 - paire.designe]) + ' reçoit automatiquement l’autre.' : 'L’autre disparaît.') + '</p>' +
-        '<div class="compose-duel">' + [paire.a, paire.b].map(function (id, i) {
-          var e = C.parId(s, id);
-          return '<button type="button" class="compose-choix" data-compose-force="' + esc(id) + '">' +
-            '<span class="compose-lettre">' + (i === 0 ? 'A' : 'B') + '</span>' +
-            htmlVisuelCompose(e, true) + '<strong>' + esc(e.label) + '</strong>' +
-            '<small>' + esc(e.posteLabel) + ' · ' + esc(e.club) + '</small>' +
-            (e.indicesCourts || []).filter(function (x) { return x && x !== e.posteLabel && x !== e.club; }).slice(0, 2).map(function (x) {
-              return '<em>' + esc(x) + '</em>'; }).join('') + '</button>'; }).join('') + '</div>' +
+        '<h2 class="compose-tour">' + (revelation
+          ? 'Le mystère était ' + esc(mystere.label) + ' !'
+          : esc(cfg.joueurs[paire.designe]) + ', tu prends qui ?') + '</h2>' +
+        '<p class="compose-sous">' + (revelation
+          ? esc(cfg.joueurs[paire.designe]) + ' a pris ' +
+            (paire.choix === 'premier' ? 'le premier joueur' : 'le mystère') +
+            (cfg.joueurs.length === 2
+              ? ' ; ' + esc(cfg.joueurs[1 - paire.designe]) + ' reçoit automatiquement l’autre.'
+              : '.')
+          : (cfg.joueurs.length === 2
+            ? esc(cfg.joueurs[1 - paire.designe]) + ' reçoit automatiquement l’autre.'
+            : 'L’autre disparaît.')) + '</p>' +
+        '<div class="compose-duel">' + cartePremier + carteMystere + '</div>' +
+        (revelation
+          ? '<button class="btn btn-creer" type="button" id="compose-continuer-force">Continuer</button>'
+          : '<div class="compose-force-actions">' +
+            '<button class="btn btn-creer" type="button" data-compose-force="premier">Je prends le premier</button>' +
+            '<button class="btn btn-local" type="button" data-compose-force="mystere">Je prends le mystère</button></div>') +
         htmlCompositionsCompose(s) +
         '<p class="c300-erreur" id="compose-erreur" role="alert"></p>' +
         '<button class="suggestion" type="button" id="compose-quitter">Quitter</button>');
       fc.querySelectorAll('[data-compose-force]').forEach(function (b) {
         b.onclick = function () { try { C.choisirForce(s, paire.designe, b.dataset.composeForce); ecranCompose(); }
           catch (err) { fc.querySelector('#compose-erreur').textContent = '⚠️ ' + err.message; } }; });
+      var continuer = fc.querySelector('#compose-continuer-force');
+      if (continuer) continuer.onclick = function () {
+        try { C.continuerForce(s); ecranCompose(); }
+        catch (err) { fc.querySelector('#compose-erreur').textContent = '⚠️ ' + err.message; } };
       fc.querySelector('#compose-quitter').onclick = ouvrir;
       return;
     }
