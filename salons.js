@@ -40,44 +40,121 @@
   const bandeauOnline = etat.branche ? '' :
     '<p class="salon-alerte">🌐 <b>Online pas encore branché.</b> Il manque une étape compte : créer le projet Supabase gratuit <b>eMovie</b> (séparé de NOETIQ), appliquer le schéma fourni, puis coller URL + clé publishable dans <code>config.js</code>. En attendant, aucun faux salon : le <b>mode local</b> ci-dessous est réel et jouable tout de suite.</p>';
 
-  /* ---------- Client online Supabase (REST + RPC d'autorité) ---------- */
+  /* ---------- Client online Supabase (REST + RPC d'autorité) ----------
+     Auth partagée : window.EMOVIE_AUTH (compte-online) si présent, sinon
+     session relue dans localStorage à CHAQUE auth (jamais un cache périmé
+     d'un autre module). Refresh dédupliqué localement. Jamais de nouvel
+     invité si une session existe (liée ou non) et que son refresh échoue :
+     changer d'identité en silence casserait salons et progression. */
+  function erreurJoueur(err) {
+    const brut = String((err && (err.message || err.msg || err.hint)) || err || '');
+    const bas = brut.toLowerCase(), statut = err && err.statut;
+    if (statut === 404 || /pgrst202|schema cache|could not find the function|does not exist|relation .* does not/.test(bas))
+      return 'En ligne bientôt pour ce jeu. Réessaie plus tard ou joue en local.';
+    if (/failed to fetch|network|load failed|fetch failed/.test(bas))
+      return 'Connexion impossible pour le moment, réessaie dans un instant.';
+    if (statut === 429 || bas.includes('rate limit') || bas.includes('trop de tentatives'))
+      return 'Trop de tentatives, attends une minute puis réessaie.';
+    if (statut === 401 || statut === 403 || /jwt|invalid refresh|refresh token|session.*expir/.test(bas))
+      return 'Ta session a expiré, reconnecte-toi.';
+    if (/duplicate key|violates|constraint|column|syntax|permission denied|row-level/.test(bas))
+      return 'Oups, ça n’a pas marché. Réessaie dans un instant.';
+    /* Messages serveur déjà en français joueur : conservés tels quels. */
+    if (/[àâéèêëîïôöùûüç]/i.test(brut) || /^(salon|joueur|action|pas assez|tous les|il faut|ce salon|partie|pseudo|code|connexion requise|trop d)/i.test(brut))
+      return brut;
+    return 'Oups, ça n’a pas marché. Réessaie dans un instant.';
+  }
+  const sessionLiee = (sess) => !!(sess && sess.user &&
+    (sess.user.email || (sess.user.identities || []).length ||
+     sess.user.is_anonymous === false));
+  const lireSession = () => {
+    try { return JSON.parse(localStorage.getItem('emovie-online-session') || 'null'); }
+    catch { return null; }
+  };
+  const sauverSession = (sess) => {
+    try { localStorage.setItem('emovie-online-session', JSON.stringify(sess)); } catch {}
+  };
+  const sessionValide = (sess) => !!(sess && sess.access_token && sess.expires_at &&
+    sess.expires_at * 1000 > Date.now() + 60000);
+  let authEnCours = null;
   const Online = {
-    session: (() => { try { return JSON.parse(localStorage.getItem('emovie-online-session') || 'null'); } catch { return null; } })(),
-    async auth() {
-      if (this.session && this.session.access_token && this.session.expires_at &&
-          this.session.expires_at * 1000 > Date.now() + 60000) return this.session;
-      if (this.session && this.session.refresh_token) {
-        const rr = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
-          method: 'POST',
-          headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: this.session.refresh_token }),
-        });
-        if (rr.ok) { this.session = await rr.json();
-          try { localStorage.setItem('emovie-online-session', JSON.stringify(this.session)); } catch {}
-          return this.session; }
-      }
-      const r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', {
-        method: 'POST',
-        headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ data: {} }),
-      });
-      if (!r.ok) throw new Error('Connexion invité refusée par Supabase');
-      this.session = await r.json();
-      try { localStorage.setItem('emovie-online-session', JSON.stringify(this.session)); } catch {}
-      return this.session;
+    auth() {
+      if (authEnCours) return authEnCours; // dédup refresh / signup
+      authEnCours = (async () => {
+        const A = typeof window !== 'undefined' ? window.EMOVIE_AUTH : null;
+        if (A) {
+          const fn = typeof A === 'function' ? A
+            : (A.auth || A.assurerSession || A.getSession || A.session);
+          if (fn) {
+            const res = await fn.call(A);
+            const sess = res && (res.session || res);
+            if (sess && sess.access_token) return sess;
+            /* EMOVIE_AUTH peut ne renvoyer que l'identité : le jeton vit
+               dans la session partagée, relue ci-dessous. */
+            const relue = lireSession();
+            if (sessionValide(relue)) return relue;
+            if (!relue) throw new Error('Ta session a expiré, reconnecte-toi.');
+            // sinon : refresh local dédupliqué ci-dessous, jamais d'invité neuf
+          }
+        }
+        const session = lireSession(); // relue à chaque auth
+        if (sessionValide(session)) return session;
+        if (session && session.refresh_token) {
+          let rr = null;
+          try {
+            rr = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
+              method: 'POST',
+              headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+              body: JSON.stringify({ refresh_token: session.refresh_token }),
+            });
+          } catch { /* réseau : traité comme échec, pas de nouvel invité */ }
+          if (rr && rr.ok) { const s2 = await rr.json(); sauverSession(s2); return s2; }
+          throw new Error(sessionLiee(session)
+            ? 'Ta session a expiré, reconnecte-toi.'
+            : 'Connexion impossible pour le moment, réessaie dans un instant.');
+        }
+        if (session) throw new Error('Ta session a expiré, reconnecte-toi.');
+        let r;
+        try {
+          r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', {
+            method: 'POST',
+            headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data: {} }),
+          });
+        } catch { throw new Error('Connexion impossible pour le moment, réessaie dans un instant.'); }
+        if (!r.ok) throw new Error('Connexion impossible pour le moment, réessaie dans un instant.');
+        const s2 = await r.json(); sauverSession(s2); return s2;
+      })().finally(() => { authEnCours = null; });
+      return authEnCours;
     },
     async rpc(nom, args = {}) {
+      const A = typeof window !== 'undefined' ? window.EMOVIE_AUTH : null;
+      if (A && typeof A.rpc === 'function') {
+        try { return await A.rpc(nom, args); }
+        catch (err) { throw new Error(erreurJoueur(err)); }
+      }
       const s = await this.auth();
-      const r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/rest/v1/rpc/' + nom, {
-        method: 'POST',
-        headers: { apikey: QIDUEL_ONLINE.publishableKey, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
-        body: JSON.stringify(args),
-      });
+      let r;
+      try {
+        r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/rest/v1/rpc/' + nom, {
+          method: 'POST',
+          headers: { apikey: QIDUEL_ONLINE.publishableKey, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
+          body: JSON.stringify(args),
+        });
+      } catch (err) { throw new Error(erreurJoueur(err)); }
       const data = await r.json().catch(() => null);
-      if (!r.ok) throw new Error((data && (data.message || data.hint)) || 'Erreur serveur');
+      if (!r.ok) { const e = new Error((data && (data.message || data.hint)) || '');
+        e.statut = r.status; throw new Error(erreurJoueur(e)); }
       return data;
     },
   };
+  /* Double soumission : boutons désactivés pendant l'appel, garde d'entrée. */
+  function verrouiller(zone, promesse) {
+    const boutons = zone ? [...zone.querySelectorAll('button')] : [];
+    boutons.forEach((b) => { b.disabled = true; });
+    return Promise.resolve(promesse).finally(() =>
+      boutons.forEach((b) => { if (b.isConnected) b.disabled = false; }));
+  }
   const exigerOnline = () => { if (!etat.branche) { toast('Online pas encore branché : voir l’étape Supabase'); return false; } return true; };
 
   /* ---------- Feuille Créer ---------- */
@@ -128,12 +205,33 @@
 
   /* ---------- Lobby en ligne (quand branché) ---------- */
   let salonOnline = null, pollTimer = null, signatureLobby = null;
-  function chargerScript(src, suite) {
-    const sc = document.createElement('script'); sc.src = src; sc.onload = suite;
-    sc.onerror = suite; document.body.appendChild(sc);
+  let pollEnCours = false, pollEchecs = 0, pollProchain = 0, pollErreur = '';
+  let chatBrouillon = '';
+  const scriptsEnCours = {}, scriptsEssais = {};
+  function chargerScript(src, suite, echec) {
+    if (scriptsEnCours[src]) { scriptsEnCours[src].push({ suite, echec }); return; }
+    scriptsEssais[src] = (scriptsEssais[src] || 0) + 1;
+    scriptsEnCours[src] = [{ suite, echec }];
+    const finir = (ok) => { const cbs = scriptsEnCours[src] || [];
+      scriptsEnCours[src] = null;
+      cbs.forEach((cb) => (ok ? cb.suite : (cb.echec || cb.suite)) && (ok ? cb.suite : (cb.echec || cb.suite))()); };
+    const sc = document.createElement('script'); sc.src = src;
+    sc.onload = () => { scriptsEssais[src] = 0; finir(true); };
+    sc.onerror = () => { // anti-boucle : un seul réessai auto, puis erreur visible
+      if (scriptsEssais[src] < 2) { const cbs = scriptsEnCours[src];
+        scriptsEnCours[src] = null;
+        chargerScript(src, () => cbs.forEach((cb) => cb.suite && cb.suite()),
+          () => cbs.forEach((cb) => (cb.echec || cb.suite) && (cb.echec || cb.suite)()));
+      } else finir(false);
+    };
+    document.body.appendChild(sc);
+  }
+  function arreterPollLobby() {
+    clearInterval(pollTimer); pollTimer = null;
+    pollEnCours = false; pollEchecs = 0; pollProchain = 0; pollErreur = '';
   }
   function fermerSalonsGeneriques() {
-    clearInterval(pollTimer); pollTimer = null; salonOnline = null; signatureLobby = null;
+    arreterPollLobby(); salonOnline = null; signatureLobby = null; chatBrouillon = '';
     ['feuille-salon', 'feuille-rejoindre', 'feuille-creer', 'feuille-matchmaking']
       .forEach((id) => { const f = document.getElementById(id);
         if (f) f.classList.remove('ouvert'); });
@@ -141,15 +239,39 @@
   /* Route unique lobby -> partie : quel que soit le bouton utilisé pour
      créer/rejoindre (accueil, code, public, matchmaking, lien), tout le
      monde atterrit dans le même module de jeu que l'hôte. */
+  const statutFerme = (st) => ['ferme', 'fermé', 'expire', 'expiré', 'closed', 'expired']
+    .includes(String(st || '').toLowerCase());
+  function ecranSortieSalon(snap, message) {
+    arreterPollLobby();
+    const roomId = snap && snap.id;
+    ouvrirFeuille('feuille-salon');
+    $('#salon-contenu').innerHTML =
+      '<h2 id="t-salon">Salon ' + esc((snap && snap.code) || '') + '</h2>' +
+      '<p class="salon-alerte">' + esc(message) + '</p>' +
+      '<button class="btn btn-local" id="s-sortir" type="button">Sortir du salon</button>';
+    $('#s-sortir').addEventListener('click', async () => {
+      const b = $('#s-sortir'); b.disabled = true;
+      if (roomId) { try { await Online.rpc('qiduel_leave_room', { p_room: roomId }); } catch {} }
+      salonOnline = null; signatureLobby = null; chatBrouillon = '';
+      fermerFeuille();
+    });
+    return true;
+  }
   function routerSalon(snap) {
+    if (statutFerme(snap.statut))
+      return ecranSortieSalon(snap, String(snap.statut).toLowerCase().startsWith('exp')
+        ? 'Ce salon a expiré. Demande un nouveau code à ton ami ou crée une partie.'
+        : 'Ce salon est fermé. Crée une nouvelle partie ou rejoins-en une autre.');
     const jeuId = snap.parametres.jeuId, variante = snap.parametres.variante;
     const info = { roomId: snap.id, code: snap.code, variante };
+    const echecChargement = () => ecranSortieSalon(snap,
+      'Le jeu n’a pas pu se charger (connexion ?). Réessaie dans un instant.');
     if (jeuId === 'soiree') {
       fermerSalonsGeneriques();
       const ouvrir = () => window.EMOVIE_SOIREE &&
         window.EMOVIE_SOIREE.ouvrirSalonOnline(info);
       if (window.EMOVIE_SOIREE) ouvrir();
-      else chargerScript('compose.js', () => chargerScript('soiree.js', ouvrir));
+      else chargerScript('compose.js', () => chargerScript('soiree.js', ouvrir, echecChargement), echecChargement);
       return true;
     }
     if (jeuId === 'catalogue300' && /^[FAC]\d{3}$/.test(variante || '')) {
@@ -158,7 +280,7 @@
         window.EMOVIE_CATALOGUE300.ouvrirSalonOnline(info);
       if (window.EMOVIE_CATALOGUE300) ouvrir();
       else if (window.EMOVIE_CHARGER_CATALOGUE300) window.EMOVIE_CHARGER_CATALOGUE300(ouvrir);
-      else chargerScript('catalogue300.js', ouvrir);
+      else chargerScript('catalogue300.js', ouvrir, echecChargement);
       return true;
     }
     if (jeuId === 'foot-imposteur' && window.EMOVIE_IMPOSTEUR_ONLINE) {
@@ -170,6 +292,9 @@
   }
   function rendreLobbyOnline(snap) {
     const moi = snap.joueurs.find((j) => j.moi);
+    const ancienChat = $('#chat-texte');
+    if (ancienChat) chatBrouillon = ancienChat.value;
+    const chatFocus = ancienChat && document.activeElement === ancienChat;
     $('#salon-contenu').innerHTML =
       '<h2 id="t-salon">Salon ' + esc(snap.code) + '</h2>' +
       '<p class="salon-note">' + esc(snap.parametres.jeuId) + ' · ' + esc(snap.parametres.visibilite) + ' · ' +
@@ -182,7 +307,8 @@
         (j.pret ? ' · prêt' : '') + (j.connexion !== 'connecte' ? ' · absent' : '') + '</span></li>').join('') + '</ul>' +
       '<div class="chat-salon">' + snap.chat.map((m) => '<p>' + (m.type === 'systeme'
         ? '<i>' + esc(m.texte) + '</i>' : '<b>' + esc(m.pseudo) + '</b> ' + esc(m.texte)) + '</p>').join('') + '</div>' +
-      '<form id="form-chat" class="joueur-ligne"><input id="chat-texte" maxlength="280" placeholder="Message au salon… 😀"><button type="submit">Envoyer</button></form>' +
+      '<form id="form-chat" class="joueur-ligne"><input id="chat-texte" maxlength="280" placeholder="Message au salon… 😀" value="' + esc(chatBrouillon) + '"><button type="submit">Envoyer</button></form>' +
+      '<p class="salon-note" id="s-poll-erreur" role="status">' + esc(pollErreur) + '</p>' +
       '<p class="salon-alerte">Ce salon ancien n’a pas de moteur de partie en ligne. ' +
       'Quitte-le et crée une partie depuis un jeu marqué « En ligne ».</p>' +
       '<button class="btn btn-local" id="s-quitter" type="button">Quitter le salon</button>';
@@ -191,23 +317,44 @@
       try { await navigator.clipboard.writeText(lien); toast('Lien copié : colle-le dans WhatsApp'); }
       catch { toast(lien); }
     });
-    $('#s-pret').addEventListener('click', async () => { await Online.rpc('qiduel_set_ready', { p_room: snap.id, p_ready: !(moi && moi.pret) }); rafraichirLobby(); });
+    if (chatFocus) { const c = $('#chat-texte'); c.focus({ preventScroll: true });
+      c.setSelectionRange(c.value.length, c.value.length); }
+    $('#chat-texte').addEventListener('input', (e) => { chatBrouillon = e.target.value; });
+    let envoiLobby = false;
+    $('#s-pret').addEventListener('click', async () => {
+      if (envoiLobby) return; envoiLobby = true;
+      try { await verrouiller($('#salon-contenu'),
+        Online.rpc('qiduel_set_ready', { p_room: snap.id, p_ready: !(moi && moi.pret) }));
+        rafraichirLobby(); }
+      catch (err) { toast(erreurJoueur(err)); }
+      finally { envoiLobby = false; } });
     $('#form-chat').addEventListener('submit', async (e) => {
-      e.preventDefault();
+      e.preventDefault(); if (envoiLobby) return;
       const t = $('#chat-texte').value.trim(); if (!t) return;
-      try { await Online.rpc('qiduel_send_chat', { p_room: snap.id, p_body: t }); $('#chat-texte').value = ''; rafraichirLobby(); }
-      catch (err) { toast(err.message); }
+      envoiLobby = true;
+      try { await verrouiller($('#form-chat'),
+          Online.rpc('qiduel_send_chat', { p_room: snap.id, p_body: t }));
+        chatBrouillon = ''; const c = $('#chat-texte'); if (c) c.value = '';
+        rafraichirLobby(); }
+      catch (err) { toast(erreurJoueur(err)); } // saisie préservée si échec
+      finally { envoiLobby = false; }
     });
     $('#s-quitter').addEventListener('click', async () => {
-      clearInterval(pollTimer);
-      try { await Online.rpc('qiduel_leave_room', { p_room: snap.id }); } catch {}
-      salonOnline = null; fermerFeuille(); toast('Tu as quitté le salon');
+      if (envoiLobby) return; envoiLobby = true;
+      arreterPollLobby();
+      try { await verrouiller($('#salon-contenu'),
+        Online.rpc('qiduel_leave_room', { p_room: snap.id })); } catch {}
+      salonOnline = null; signatureLobby = null; chatBrouillon = '';
+      fermerFeuille(); toast('Tu as quitté le salon');
     });
   }
   async function rafraichirLobby() {
-    if (!salonOnline) return;
+    if (!salonOnline || pollEnCours || Date.now() < pollProchain) return;
+    pollEnCours = true;
+    const room = salonOnline;
     try {
-      let snap = await Online.rpc('qiduel_room_snapshot', { p_room: salonOnline });
+      let snap = await Online.rpc('qiduel_room_snapshot', { p_room: room });
+      if (salonOnline !== room) return; // fermé / routé entre-temps
       if (snap && snap.room) { // schéma Supabase appliqué : { me, room, players, chat }
         const r = snap.room;
         snap = { id: r.id, code: r.code, statut: r.status,
@@ -217,6 +364,9 @@
             role: j.role, equipe: j.team, pret: j.ready, connexion: j.connection, moi: j.user_id === snap.me })),
           chat: (snap.chat || []).map((m) => ({ type: m.kind, pseudo: m.pseudo, texte: m.body })) };
       }
+      pollEchecs = 0; pollProchain = 0;
+      if (pollErreur) { pollErreur = '';
+        const z = $('#s-poll-erreur'); if (z) z.textContent = ''; }
       if (routerSalon(snap)) return;
       Online.rpc('qiduel_heartbeat', { p_room: snap.id }).catch(() => {});
       const signature = JSON.stringify([snap.statut, snap.parametres,
@@ -224,7 +374,13 @@
       if (signature === signatureLobby) return;
       signatureLobby = signature;
       rendreLobbyOnline(snap);
-    } catch (err) { toast(err.message); }
+    } catch (err) {
+      pollEchecs++;
+      pollProchain = Date.now() + Math.min(15000, 2000 * 2 ** pollEchecs);
+      pollErreur = '⚠️ ' + erreurJoueur(err) + ' Nouvelle tentative automatique…';
+      const z = $('#s-poll-erreur');
+      if (z) z.textContent = pollErreur; else toast(pollErreur);
+    } finally { pollEnCours = false; }
   }
   function ouvrirLobbyOnline(roomId) {
     salonOnline = roomId;
@@ -234,9 +390,15 @@
     pollTimer = setInterval(rafraichirLobby, 2000);
   }
 
+  let envoiFormulaire = false;
   $('#form-creer').addEventListener('submit', async (e) => {
-    e.preventDefault(); if (!exigerOnline()) return;
-    const pseudo = $('#c-pseudo').value.trim(); if (!pseudo) { toast('Choisis un pseudo'); return; }
+    e.preventDefault(); if (!exigerOnline() || envoiFormulaire) return;
+    envoiFormulaire = true;
+    $$('#form-creer button').forEach((b) => { b.disabled = true; });
+    const pseudo = $('#c-pseudo').value.trim();
+    if (!pseudo) { envoiFormulaire = false;
+      $$('#form-creer button').forEach((b) => { b.disabled = false; });
+      toast('Choisis un pseudo'); return; }
     try {
       const choix = choixOnline($('#c-jeu').value, $('#c-variante').value);
       if (choix.variante.startsWith('xi-aveugle') && choix.univers !== 'football') {
@@ -249,72 +411,121 @@
         p_round_seconds: Number($('#c-duree').value), p_difficulty: Number($('#c-difficulte').value),
       });
       ouvrirLobbyOnline(r.room_id || r.id);
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(erreurJoueur(err)); }
+    finally { envoiFormulaire = false;
+      $$('#form-creer button').forEach((b) => { b.disabled = false; }); }
   });
   $('#form-rejoindre').addEventListener('submit', async (e) => {
-    e.preventDefault(); if (!exigerOnline()) return;
+    e.preventDefault(); if (!exigerOnline() || envoiFormulaire) return;
     const pseudo = $('#r-pseudo').value.trim(), code = $('#r-code').value.trim().toUpperCase();
     if (!pseudo) { toast('Choisis un pseudo'); return; }
     if (!L.codeValide(code)) { toast(L.ERREURS.INTROUVABLE); return; }
+    envoiFormulaire = true;
     try {
-      const r = await Online.rpc('qiduel_join_room', { p_code: code, p_pseudo: pseudo });
+      const r = await verrouiller($('#form-rejoindre'),
+        Online.rpc('qiduel_join_room', { p_code: code, p_pseudo: pseudo }));
       ouvrirLobbyOnline(r.room_id || r.id);
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(erreurJoueur(err)); }
+    finally { envoiFormulaire = false; }
   });
   $('#r-publics').addEventListener('click', async () => {
-    if (!exigerOnline()) return;
+    if (!exigerOnline() || envoiFormulaire) return;
+    envoiFormulaire = true;
     try {
-      const liste = await Online.rpc('qiduel_public_rooms', {});
+      const liste = await verrouiller($('#feuille-rejoindre'),
+        Online.rpc('qiduel_public_rooms', {}));
       $('#r-liste-publics').innerHTML = liste.length ? liste.map((s) =>
         '<p class="salon-note">' + esc(s.code) + ' · ' + esc(s.game_id) + ' · ' + s.players + '/' + s.max +
         ' <button type="button" data-code-public="' + esc(s.code) + '">Rejoindre</button></p>').join('')
         : '<p class="salon-note">Aucun salon public ouvert. Crée le tien ou lance le matchmaking.</p>';
       $$('[data-code-public]').forEach((b) => b.addEventListener('click', () => { $('#r-code').value = b.dataset.codePublic; }));
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(erreurJoueur(err)); }
+    finally { envoiFormulaire = false; }
   });
   $('#r-matchmaking').addEventListener('click', () => ouvrirFeuille('feuille-matchmaking'));
 
-  /* Matchmaking en ligne : file visuelle, annulable, repli après 45 s. */
-  let mmTimer = null, mmId = null;
+  /* Matchmaking en ligne : file visuelle, annulable, repli après 45 s.
+     Annulation serveur au timeout ET à la fermeture de la feuille.
+     Poll anti-chevauchement + backoff, erreur discrète (pas de toast). */
+  let mmTimer = null, mmId = null, mmEnCours = false, mmEchecs = 0, mmProchain = 0;
+  function arreterMatchmaking(annulerServeur) {
+    clearInterval(mmTimer); mmTimer = null; mmEnCours = false;
+    mmEchecs = 0; mmProchain = 0;
+    const id = mmId; mmId = null;
+    if (annulerServeur && id)
+      Online.rpc('qiduel_cancel_matchmaking', { p_id: id }).catch(() => {});
+  }
   $('#form-mm').addEventListener('submit', async (e) => {
-    e.preventDefault(); if (!exigerOnline()) return;
+    e.preventDefault(); if (!exigerOnline() || envoiFormulaire || mmId) return;
     const pseudo = $('#mm-pseudo').value.trim(); if (!pseudo) { toast('Choisis un pseudo'); return; }
+    envoiFormulaire = true;
     try {
       const choix = choixOnline($('#mm-jeu').value, $('#mm-variante').value);
       if (choix.variante.startsWith('xi-aveugle') && choix.univers !== 'football') {
         toast('XI à l’aveugle : football uniquement'); return; }
-      const r = await Online.rpc('qiduel_enqueue_matchmaking', {
+      const r = await verrouiller($('#form-mm'), Online.rpc('qiduel_enqueue_matchmaking', {
         p_pseudo: pseudo, p_game: choix.gameId, p_variant: choix.variante,
         p_difficulty: Number($('#mm-difficulte').value),
         p_wanted: Math.min(choix.jeu.max, Math.max(choix.jeu.min, Number($('#mm-nb').value))),
-      });
+      }));
+      if (r.statut === 'trouve' && r.room_id) { ouvrirLobbyOnline(r.room_id); return; }
       mmId = r.id;
       const debut = Date.now();
       $('#mm-etat').innerHTML = '<p>🔎 Recherche de joueurs… <span id="mm-compte">0</span>s ' +
-        '<button type="button" id="mm-annuler">Annuler</button></p>';
-      $('#mm-annuler').addEventListener('click', async () => {
-        clearInterval(mmTimer);
-        try { await Online.rpc('qiduel_cancel_matchmaking', { p_id: mmId }); } catch {}
+        '<button type="button" id="mm-annuler">Annuler</button></p>' +
+        '<p class="salon-note" id="mm-erreur" role="status"></p>';
+      $('#mm-annuler').addEventListener('click', () => {
+        arreterMatchmaking(true);
         $('#mm-etat').innerHTML = '<p>Recherche annulée.</p>';
       });
       clearInterval(mmTimer);
       mmTimer = setInterval(async () => {
+        if (!mmId || mmEnCours || Date.now() < mmProchain) return;
         const sec = Math.floor((Date.now() - debut) / 1000);
         const c = $('#mm-compte'); if (c) c.textContent = sec;
+        if (sec >= 45) { // timeout : cancel serveur, jamais d'attente fantôme
+          arreterMatchmaking(true);
+          $('#mm-etat').innerHTML = '<p>Aucun groupe complet trouvé. Pas d’attente infinie :</p>' +
+            '<div class="salon-actions"><button class="btn btn-local" id="mm-prive" type="button">Créer un salon privé</button>' +
+            '<button class="btn btn-local" id="mm-local" type="button">Jouer en local</button></div>';
+          $('#mm-prive').addEventListener('click', () => ouvrirFeuille('feuille-creer'));
+          $('#mm-local').addEventListener('click', () => ouvrirFeuille('feuille-local'));
+          return;
+        }
+        mmEnCours = true;
+        const id = mmId;
         try {
-          const s = await Online.rpc('qiduel_matchmaking_status', { p_id: mmId });
-          if (s.statut === 'trouve' && s.room_id) { clearInterval(mmTimer); ouvrirLobbyOnline(s.room_id); }
-          else if (sec >= 45) {
-            clearInterval(mmTimer);
+          const st = await Online.rpc('qiduel_matchmaking_status', { p_id: id });
+          if (mmId !== id) return; // annulé / feuille fermée entre-temps
+          mmEchecs = 0; mmProchain = 0;
+          const z = $('#mm-erreur'); if (z) z.textContent = '';
+          if (st.statut === 'trouve' && st.room_id) {
+            arreterMatchmaking(false); ouvrirLobbyOnline(st.room_id);
+          } else if (st.statut === 'repli' || st.statut === 'annule') {
+            arreterMatchmaking(true);
             $('#mm-etat').innerHTML = '<p>Aucun groupe complet trouvé. Pas d’attente infinie :</p>' +
               '<div class="salon-actions"><button class="btn btn-local" id="mm-prive" type="button">Créer un salon privé</button>' +
               '<button class="btn btn-local" id="mm-local" type="button">Jouer en local</button></div>';
             $('#mm-prive').addEventListener('click', () => ouvrirFeuille('feuille-creer'));
             $('#mm-local').addEventListener('click', () => ouvrirFeuille('feuille-local'));
           }
-        } catch (err) { clearInterval(mmTimer); toast(err.message); }
+        } catch (err) {
+          mmEchecs++;
+          mmProchain = Date.now() + Math.min(15000, 2000 * 2 ** mmEchecs);
+          const z = $('#mm-erreur');
+          if (z) z.textContent = '⚠️ ' + erreurJoueur(err) + ' Nouvelle tentative automatique…';
+        } finally { mmEnCours = false; }
       }, 2000);
-    } catch (err) { toast(err.message); }
+    } catch (err) { toast(erreurJoueur(err)); }
+    finally { envoiFormulaire = false; }
+  });
+
+  /* Fermeture de feuille (fond, Échap, bouton Fermer, autre feuille) :
+     arrêt des polls ; matchmaking annulé côté serveur. */
+  document.addEventListener('emovie:feuille-fermee', (e) => {
+    const id = e && e.detail && (e.detail.id || e.detail.feuille);
+    if (!id || id === 'feuille-salon') arreterPollLobby();
+    if (!id || id === 'feuille-matchmaking') arreterMatchmaking(true);
   });
 
   /* Lien d'invitation : #rejoindre=CODE préremplit le code. */

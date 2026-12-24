@@ -13,6 +13,17 @@ const EMOVIE_CARTES = (() => {
   const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const objet = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const tableau = v => Array.isArray(v) ? v : [];
+  const nombre = (v, defaut = 0) => { const n = Number(v); return Number.isFinite(n) ? n : defaut; };
+  const entier = (v, min, max, defaut) => Math.min(max, Math.max(min, Math.floor(nombre(v, defaut))));
+  const chaine = (v, max = 120) => typeof v === 'string' ? v.slice(0, max) : '';
+  const dateISO = v => { const d = new Date(v);
+    return Number.isFinite(d.getTime()) ? d.toISOString() : null; };
+  const couleurValide = v => typeof v === 'string'
+    && /^#[0-9a-fA-F]{3,8}$/.test(v.trim()) ? v.trim() : null;
+  const rngSain = rng => { const f = typeof rng === 'function' ? rng : Math.random;
+    return () => { const x = nombre(f(), 0); return Math.min(0.999999, Math.max(0, x - Math.floor(x))); }; };
 
   const RARETES = {
     common:    { nom: 'Common',    ordre: 1, couleur: '#9CA3AF', cadre: 'simple',    points: 2,   icone: '⚪' },
@@ -90,7 +101,7 @@ const EMOVIE_CARTES = (() => {
     const club = clubsParId[j.club] || null;
     const rarete = rareteForcee || rareteJoueur(j);
     const note = noteJeu(j.id + '|' + edition, rarete);
-    return { id: 'carte-' + j.id.replace(/^joueur-/, '') + '-' + edition,
+    return { id: 'carte-' + String(j.id).replace(/^joueur-/, '') + '-' + edition,
       nom: j.nom, entiteId: j.id, categorie: 'joueur', rarete, edition,
       description: (j.posteLabel || j.poste) + ' · ' + (club ? club.nom : 'club inconnu') + ' · ' + j.nationalite,
       nationalite: j.nationalite, poste: j.poste, posteLabel: j.posteLabel || j.poste,
@@ -102,13 +113,18 @@ const EMOVIE_CARTES = (() => {
         provenance: 'Portrait FUTBIN via iFutiball si disponible, sinon repli dessiné ; usage fan assumé, retrait sur demande' },
       dateCreation: '2026-12-23', version: 1, statut: 'publiee' };
   }
-  function genererCatalogue(FOOT) {
-    if (!FOOT) return [];
-    const clubsParId = Object.fromEntries(FOOT.CLUBS.map(c => [c.id, c]));
+  function genererCatalogue(FOOTBrut) {
+    const FOOT = objet(FOOTBrut);
+    const CLUBS = tableau(FOOT.CLUBS).filter(c => c && chaine(c.id, 80));
+    const JOUEURS = tableau(FOOT.JOUEURS).filter(j => j && chaine(j.id, 80) && chaine(j.nom, 60));
+    const LEGENDES = tableau(FOOT.LEGENDES).filter(l => l && chaine(l.id, 80) && chaine(l.nom, 60));
+    const SELECTIONS = tableau(FOOT.SELECTIONS).filter(x => x && chaine(x.id, 80));
+    if (!CLUBS.length && !JOUEURS.length) return [];
+    const clubsParId = Object.fromEntries(CLUBS.map(c => [c.id, c]));
     const cartes = [];
-    FOOT.JOUEURS.forEach(j => cartes.push(carteJoueur(j, clubsParId, 'base')));
+    JOUEURS.forEach(j => cartes.push(carteJoueur(j, clubsParId, 'base')));
     /* Légendes : cartes historiques Hall of Fame + Retro */
-    FOOT.LEGENDES.forEach((l, i) => {
+    LEGENDES.forEach((l, i) => {
       const rarete = /Ballon d'Or|Coupe du monde/.test(l.palmares || '') && i % 2 === 0 ? 'iconic' : 'legendary';
       ['hall-of-fame', 'retro'].forEach(edition => {
         const note = noteJeu(l.id + '|' + edition, rarete);
@@ -126,7 +142,7 @@ const EMOVIE_CARTES = (() => {
       });
     });
     /* Clubs */
-    FOOT.CLUBS.forEach(c => {
+    CLUBS.forEach(c => {
       const titres = c.palmares ? (c.palmares.championnats || 0) + (c.palmares.ligueDesChampions || 0) * 3 : 0;
       const rarete = titres >= 60 ? 'legendary' : titres >= 30 ? 'epic' : titres >= 12 ? 'rare'
         : titres >= 4 ? 'uncommon' : 'common';
@@ -147,7 +163,7 @@ const EMOVIE_CARTES = (() => {
         dateCreation: '2026-12-23', version: 1, statut: 'publiee' });
     });
     /* Sélections */
-    FOOT.SELECTIONS.forEach(s => {
+    SELECTIONS.forEach(s => {
       const r = hash(s.id) % 100;
       const rarete = r >= 92 ? 'epic' : r >= 70 ? 'rare' : r >= 40 ? 'uncommon' : 'common';
       const note = noteJeu(s.id, rarete);
@@ -165,7 +181,7 @@ const EMOVIE_CARTES = (() => {
         dateCreation: '2026-12-23', version: 1, statut: 'publiee' });
     });
     /* Éditions spéciales joueurs, sous-ensembles déterministes */
-    const parHash = FOOT.JOUEURS.slice().sort((a, b) => hash(a.id + '|special') - hash(b.id + '|special'));
+    const parHash = JOUEURS.slice().sort((a, b) => hash(a.id + '|special') - hash(b.id + '|special'));
     parHash.slice(0, 30).forEach(j => cartes.push(carteJoueur(j, clubsParId, 'golden', 'legendary')));
     parHash.slice(30, 60).forEach(j => cartes.push(carteJoueur(j, clubsParId, 'world-class', 'epic')));
     parHash.filter(j => j.age && j.age <= 21).slice(0, 30)
@@ -174,10 +190,10 @@ const EMOVIE_CARTES = (() => {
     ['GB', 'DG', 'DC', 'DC', 'DD', 'MDF', 'MC', 'MO', 'AG', 'BU', 'AD'].forEach((poste, i) => {
       const pool = base.filter(c => c.poste === poste).sort((a, b) => b.note - a.note);
       const choisie = pool[i === 3 ? 1 : 0]; if (!choisie) return;
-      const j = FOOT.JOUEURS.find(x => x.id === choisie.entiteId);
+      const j = JOUEURS.find(x => x.id === choisie.entiteId); if (!j) return;
       cartes.push(carteJoueur(j, clubsParId, 'tots', 'epic'));
     });
-    FOOT.CLUBS.slice().sort((a, b) => hash(a.id + '|limited') - hash(b.id + '|limited')).slice(0, 16)
+    CLUBS.slice().sort((a, b) => hash(a.id + '|limited') - hash(b.id + '|limited')).slice(0, 16)
       .forEach(c => { const orig = cartes.find(x => x.id === 'carte-' + c.id + '-base');
         cartes.push({ ...orig, id: 'carte-' + c.id + '-limited', edition: 'limited',
           rarete: RARETES[orig.rarete].ordre < 3 ? 'rare' : orig.rarete }); });
@@ -215,13 +231,17 @@ const EMOVIE_CARTES = (() => {
       filtre: c => c.edition === 'retro' && /19[89]\d|200\d|201\d/.test(c.saison || '') },
   ];
   function cartesAlbum(album, catalogue, FOOT) {
-    const clubsLdc = new Set((FOOT ? FOOT.CLUBS : [])
-      .filter(c => c.palmares && c.palmares.ligueDesChampions > 0).map(c => c.id));
-    return catalogue.filter(c => album.filtre(c, { clubsLdc }));
+    if (!album || typeof album.filtre !== 'function') return [];
+    const clubsLdc = new Set(tableau(objet(FOOT).CLUBS)
+      .filter(c => c && c.palmares && nombre(c.palmares.ligueDesChampions) > 0)
+      .map(c => c.id));
+    return tableau(catalogue).filter(c => c && typeof c === 'object'
+      && album.filtre(c, { clubsLdc }));
   }
   function validerCatalogue(catalogue) {
     const vus = new Set(), erreurs = [];
-    catalogue.forEach(c => {
+    tableau(catalogue).forEach(c => {
+      if (!c || typeof c !== 'object') { erreurs.push('carte invalide'); return; }
       if (vus.has(c.id)) erreurs.push('doublon ' + c.id); vus.add(c.id);
       if (!RARETES[c.rarete]) erreurs.push('rareté inconnue ' + c.id);
       if (!EDITIONS[c.edition]) erreurs.push('édition inconnue ' + c.id);
@@ -241,51 +261,85 @@ const EMOVIE_CARTES = (() => {
       admin: { cartesPerso: [], retirees: [], probas: null, echangesActifs: true, journal: [] },
       statsObtention: {} };
   }
-  const publiees = (etat, catalogue) => catalogue
-    .concat(etat.admin.cartesPerso.filter(c => c.statut === 'publiee'))
-    .filter(c => !etat.admin.retirees.includes(c.id));
+  function etatSain(etat) {
+    if (!etat || typeof etat !== 'object') return etatInitial();
+    if (!etat.collection || typeof etat.collection !== 'object' || Array.isArray(etat.collection))
+      etat.collection = {};
+    ['packs','historique','echanges','favoris','vitrine','objectifsReclames',
+     'albumsReclames','jalons'].forEach(k => { if (!Array.isArray(etat[k])) etat[k] = []; });
+    etat.admin = objet(etat.admin);
+    if (!Array.isArray(etat.admin.cartesPerso)) etat.admin.cartesPerso = [];
+    if (!Array.isArray(etat.admin.retirees)) etat.admin.retirees = [];
+    if (!Array.isArray(etat.admin.journal)) etat.admin.journal = [];
+    etat.statsObtention = objet(etat.statsObtention);
+    etat.points = Math.max(0, nombre(etat.points));
+    etat.seq = entier(etat.seq, 0, 1000000000, 0);
+    return etat;
+  }
+  const publiees = (etatBrut, catalogue) => { const etat = etatSain(etatBrut);
+    return tableau(catalogue).filter(c => c && typeof c === 'object')
+      .concat(etat.admin.cartesPerso.filter(c => c && c.statut === 'publiee'))
+      .filter(c => !etat.admin.retirees.includes(c.id)); };
   const parId = (etat, catalogue, id) => publiees(etat, catalogue).find(c => c.id === id)
-    || catalogue.find(c => c.id === id) || null;
-  function journaliser(etat, type, texte) {
-    etat.historique.unshift({ date: new Date().toISOString(), type, texte });
+    || tableau(catalogue).find(c => c && c.id === id) || null;
+  function journaliser(etatBrut, type, texte) {
+    const etat = etatSain(etatBrut);
+    etat.historique.unshift({ date: new Date().toISOString(),
+      type: chaine(type, 40), texte: chaine(texte, 300) });
     etat.historique = etat.historique.slice(0, 200);
   }
-  function ajouterCarte(etat, carte, source) {
-    const e = etat.collection[carte.id] || { n: 0, obtenuLe: new Date().toISOString(), source };
-    e.n += 1; e.dernierLe = new Date().toISOString(); e.source = source;
+  function ajouterCarte(etatBrut, carte, source) {
+    const etat = etatSain(etatBrut);
+    if (!carte || !chaine(carte.id, 140)) return null;
+    const rarete = RARETES[carte.rarete] ? carte.rarete : 'common';
+    const avant = objet(etat.collection[carte.id]);
+    const e = { ...avant, n: entier(avant.n, 0, 1000000, 0),
+      obtenuLe: dateISO(avant.obtenuLe) || new Date().toISOString(),
+      source: chaine(source, 80) };
+    e.n += 1; e.dernierLe = new Date().toISOString();
     etat.collection[carte.id] = e;
-    etat.statsObtention[carte.rarete] = (etat.statsObtention[carte.rarete] || 0) + 1;
-    journaliser(etat, 'acquisition', RARETES[carte.rarete].icone + ' ' + carte.nom
-      + ' (' + EDITIONS[carte.edition] + ') via ' + source + (e.n > 1 ? ' · doublon ×' + e.n : ''));
+    etat.statsObtention[rarete] = entier(etat.statsObtention[rarete], 0, 1000000, 0) + 1;
+    journaliser(etat, 'acquisition', RARETES[rarete].icone + ' ' + chaine(carte.nom, 60)
+      + ' (' + (EDITIONS[carte.edition] || carte.edition || 'base') + ') via '
+      + chaine(source, 80) + (e.n > 1 ? ' · doublon ×' + e.n : ''));
     return e;
   }
-  function probasPack(etat, type) {
+  function probasPack(etatBrut, type) {
+    const etat = etatSain(etatBrut);
     const base = (PACKS[type] || PACKS.classique).probas;
-    const perso = etat.admin.probas && etat.admin.probas[type];
-    return perso || base;
+    const perso = objet(etat.admin.probas)[type];
+    return validerProbas(perso) ? perso : base;
   }
-  function validerProbas(probas) {
-    const total = Object.keys(RARETES).reduce((a, r) => a + (Number(probas[r]) || 0), 0);
-    return Math.abs(total - 100) < 0.01 && Object.values(probas).every(v => Number(v) >= 0);
+  function validerProbas(probasBrut) {
+    const probas = objet(probasBrut);
+    if (!Object.keys(probas).length) return false;
+    const valeurs = Object.keys(RARETES).map(r => nombre(probas[r], NaN));
+    if (valeurs.some(v => !Number.isFinite(v) || v < 0 || v > 100)) return false;
+    if (Object.keys(probas).some(k => !RARETES[k])) return false;
+    return Math.abs(valeurs.reduce((a, v) => a + v, 0) - 100) < 0.01;
   }
-  function obtenirPack(etat, type, source) {
+  function obtenirPack(etatBrut, type, source) {
+    const etat = etatSain(etatBrut);
     if (!PACKS[type]) return { ok: false, raison: 'Pack inconnu' };
     const pack = { id: 'pack-' + Date.now() + '-' + (++etat.seq), type,
-      source: source || 'récompense', recuLe: new Date().toISOString() };
+      source: chaine(source, 80) || 'récompense', recuLe: new Date().toISOString() };
     etat.packs.push(pack);
     journaliser(etat, 'pack', PACKS[type].icone + ' ' + PACKS[type].nom + ' reçu (' + pack.source + ')');
     return { ok: true, pack };
   }
-  function tirerRarete(probas, rng) {
+  function tirerRarete(probasBrut, rngBrut) {
+    const probas = objet(probasBrut), rng = rngSain(rngBrut);
     let x = rng() * 100;
-    for (const r of Object.keys(RARETES)) { x -= Number(probas[r]) || 0; if (x < 0) return r; }
+    for (const r of Object.keys(RARETES)) { x -= Math.max(0, nombre(probas[r])); if (x < 0) return r; }
     return 'common';
   }
-  function ouvrirPack(etat, catalogue, packId, rng) {
-    rng = rng || Math.random;
+  function ouvrirPack(etatBrut, catalogue, packId, rngBrut) {
+    const etat = etatSain(etatBrut), rng = rngSain(rngBrut);
     const i = etat.packs.findIndex(p => p.id === packId);
     if (i < 0) return { ok: false, raison: 'Pack introuvable ou déjà ouvert' };
-    const pack = etat.packs[i], def = PACKS[pack.type], probas = probasPack(etat, pack.type);
+    const pack = etat.packs[i];
+    if (!PACKS[pack.type]) pack.type = 'classique';
+    const def = PACKS[pack.type], probas = probasPack(etat, pack.type);
     const pool = publiees(etat, catalogue).filter(c => def.categories.includes(c.categorie));
     if (!pool.length) return { ok: false, raison: 'Aucune carte disponible' };
     etat.packs.splice(i, 1);
@@ -315,15 +369,16 @@ const EMOVIE_CARTES = (() => {
     { id: 'points-100', nom: '100 points de collection', condition: 'Convertir des doublons pour 100 points',
       test: s => s.points >= 100, recompense: { type: 'carte', rarete: 'epic', categorie: 'joueur' } },
   ];
-  function statsCollection(etat, catalogue, FOOT) {
-    const ids = Object.keys(etat.collection).filter(id => etat.collection[id].n > 0);
-    const total = ids.reduce((a, id) => a + etat.collection[id].n, 0);
-    const doublons = ids.reduce((a, id) => a + Math.max(0, etat.collection[id].n - 1), 0);
+  function statsCollection(etatBrut, catalogue, FOOT) {
+    const etat = etatSain(etatBrut);
+    const ids = Object.keys(etat.collection).filter(id => entier(objet(etat.collection[id]).n,0,1000000,0) > 0);
+    const total = ids.reduce((a, id) => a + entier(objet(etat.collection[id]).n,0,1000000,0), 0);
+    const doublons = ids.reduce((a, id) => a + Math.max(0, entier(objet(etat.collection[id]).n,0,1000000,0) - 1), 0);
     let meilleure = null;
     ids.forEach(id => { const c = parId(etat, catalogue, id);
       if (c && (!meilleure || RARETES[c.rarete].ordre > RARETES[meilleure.rarete].ordre)) meilleure = c; });
     const albums = ALBUMS.map(a => { const liste = cartesAlbum(a, publiees(etat, catalogue), FOOT);
-      const obtenues = liste.filter(c => etat.collection[c.id] && etat.collection[c.id].n > 0).length;
+      const obtenues = liste.filter(c => entier(objet(etat.collection[c.id]).n,0,1000000,0) > 0).length;
       return { album: a, obtenues, total: liste.length,
         pct: liste.length ? Math.round(100 * obtenues / liste.length) : 0,
         complet: liste.length > 0 && obtenues === liste.length }; });
@@ -335,7 +390,8 @@ const EMOVIE_CARTES = (() => {
       albums, albumsCompletes: albums.filter(a => a.complet).length,
       meilleurAlbum: Math.max(0, ...albums.map(a => a.pct)) };
   }
-  function reclamerObjectif(etat, catalogue, objectifId) {
+  function reclamerObjectif(etatBrut, catalogue, objectifId) {
+    const etat = etatSain(etatBrut);
     const o = OBJECTIFS.find(x => x.id === objectifId);
     if (!o) return { ok: false, raison: 'Objectif inconnu' };
     if (etat.objectifsReclames.includes(objectifId)) return { ok: false, raison: 'Déjà réclamé' };
@@ -353,7 +409,8 @@ const EMOVIE_CARTES = (() => {
     ajouterCarte(etat, carte, 'objectif direct ' + o.nom);
     return { ok: true, objectif: o, carte };
   }
-  function reclamerAlbum(etat, catalogue, FOOT, albumId) {
+  function reclamerAlbum(etatBrut, catalogue, FOOT, albumId) {
+    const etat = etatSain(etatBrut);
     const a = ALBUMS.find(x => x.id === albumId);
     if (!a) return { ok: false, raison: 'Album inconnu' };
     if (etat.albumsReclames.includes(albumId)) return { ok: false, raison: 'Récompense déjà réclamée' };
@@ -378,8 +435,15 @@ const EMOVIE_CARTES = (() => {
     ['badges-3', '3 badges débloqués', 'classique', c => c.badges >= 3],
     ['titre-competition', 'Titre de compétition remporté', 'legende', c => c.titres >= 1],
   ];
-  function synchroniserRecompenses(etat, contexte) {
-    const c = { parties: 0, victoires: 0, niveau: 1, missions: 0, badges: 0, titres: 0, ...contexte };
+  function synchroniserRecompenses(etatBrut, contexte) {
+    const etat = etatSain(etatBrut);
+    const brut = objet(contexte);
+    const c = { parties: entier(brut.parties, 0, 1000000, 0),
+      victoires: entier(brut.victoires, 0, 1000000, 0),
+      niveau: entier(brut.niveau, 1, 999, 1),
+      missions: entier(brut.missions, 0, 1000000, 0),
+      badges: entier(brut.badges, 0, 1000000, 0),
+      titres: entier(brut.titres, 0, 1000000, 0) };
     const nouveaux = [];
     JALONS.forEach(([id, nom, pack, test]) => {
       if (!etat.jalons.includes(id) && test(c)) {
@@ -390,70 +454,78 @@ const EMOVIE_CARTES = (() => {
     return nouveaux;
   }
   /* Doublons : jamais de suppression sans confirmation explicite */
-  function convertirDoublons(etat, catalogue, carteId, nombre, confirme) {
+  function convertirDoublons(etatBrut, catalogue, carteId, nombreBrut, confirme) {
+    const etat = etatSain(etatBrut);
     const carte = parId(etat, catalogue, carteId);
-    const e = etat.collection[carteId];
+    const e = objet(etat.collection[carteId]);
+    e.n = entier(e.n, 0, 1000000, 0);
     if (!carte || !e) return { ok: false, raison: 'Carte non possédée' };
     if (!confirme) return { ok: false, raison: 'Confirmation requise avant conversion' };
     const dispo = e.n - 1;
-    const nb = clamp(Math.floor(nombre) || 0, 0, dispo);
+    const nb = clamp(Math.floor(nombre(nombreBrut)) || 0, 0, dispo);
     if (nb <= 0) return { ok: false, raison: 'Aucun doublon convertible, le premier exemplaire est toujours conservé' };
     e.n -= nb;
-    const points = nb * RARETES[carte.rarete].points;
+    const points = nb * (RARETES[carte.rarete] || RARETES.common).points;
     etat.points += points;
     journaliser(etat, 'conversion', nb + ' doublon(s) de ' + carte.nom + ' converti(s) en ' + points + ' points');
     return { ok: true, points, restants: e.n };
   }
   /* Échanges locaux : double confirmation, anti-double, désactivable */
-  function proposerEchange(etat, catalogue, opts) {
+  function proposerEchange(etatBrut, catalogue, optsBrut) {
+    const etat = etatSain(etatBrut), opts = objet(optsBrut);
     if (!etat.admin.echangesActifs) return { ok: false, raison: 'Échanges désactivés par l’administration' };
-    const donne = [...new Set(opts.donne || [])], recoit = [...new Set(opts.recoit || [])];
+    const donne = [...new Set(tableau(opts.donne).filter(x => chaine(x,140)))],
+      recoit = [...new Set(tableau(opts.recoit).filter(x => chaine(x,140)))];
     if (!donne.length || !recoit.length) return { ok: false, raison: 'Sélectionne au moins une carte de chaque côté' };
     for (const id of donne) {
-      if (!etat.collection[id] || etat.collection[id].n < 2)
+      if (entier(objet(etat.collection[id]).n,0,1000000,0) < 2)
         return { ok: false, raison: 'Tu ne peux échanger que tes doublons, ton premier exemplaire reste à toi' };
     }
     for (const id of donne.concat(recoit)) if (!parId(etat, catalogue, id))
       return { ok: false, raison: 'Carte inconnue dans l’échange' };
-    const valeur = ids => ids.reduce((a, id) => a + RARETES[parId(etat, catalogue, id).rarete].points, 0);
+    const valeur = ids => ids.reduce((a, id) => a + (RARETES[parId(etat, catalogue, id).rarete] || RARETES.common).points, 0);
     const suspect = valeur(donne) > valeur(recoit) * 4 || valeur(recoit) > valeur(donne) * 4;
     const ech = { id: 'echange-' + Date.now() + '-' + (++etat.seq),
-      de: opts.de || 'Moi', a: opts.a || 'Ami', donne, recoit,
+      de: chaine(opts.de,20).trim() || 'Moi', a: chaine(opts.a,20).trim() || 'Ami', donne, recoit,
       statut: 'propose', confirmeDe: false, confirmeA: false, suspect,
       date: new Date().toISOString() };
     etat.echanges.unshift(ech);
     journaliser(etat, 'echange', 'Proposition d’échange avec ' + ech.a + (suspect ? ' (déséquilibré, à vérifier)' : ''));
     return { ok: true, echange: ech };
   }
-  function confirmerEchange(etat, catalogue, echangeId, qui) {
-    const ech = etat.echanges.find(x => x.id === echangeId);
+  function confirmerEchange(etatBrut, catalogue, echangeId, qui) {
+    const etat = etatSain(etatBrut);
+    const ech = etat.echanges.find(x => x && x.id === echangeId);
     if (!ech) return { ok: false, raison: 'Échange introuvable' };
     if (ech.statut !== 'propose') return { ok: false, raison: 'Échange déjà ' + ech.statut };
     if (qui === 'de') ech.confirmeDe = true; else if (qui === 'a') ech.confirmeA = true;
     else return { ok: false, raison: 'Participant inconnu' };
     if (!(ech.confirmeDe && ech.confirmeA)) return { ok: true, echange: ech, enAttente: true };
+    ech.donne = tableau(ech.donne); ech.recoit = tableau(ech.recoit);
     for (const id of ech.donne) {
-      if (!etat.collection[id] || etat.collection[id].n < 2) {
+      if (entier(objet(etat.collection[id]).n,0,1000000,0) < 2) {
         ech.statut = 'annule';
         return { ok: false, raison: 'Doublon plus disponible, échange annulé sans perte' };
       }
     }
-    ech.donne.forEach(id => { etat.collection[id].n -= 1; });
+    ech.donne.forEach(id => { etat.collection[id].n = entier(etat.collection[id].n,0,1000000,0) - 1; });
     ech.recoit.forEach(id => ajouterCarte(etat, parId(etat, catalogue, id), 'échange avec ' + ech.a));
     ech.statut = 'execute'; ech.executeLe = new Date().toISOString();
     journaliser(etat, 'echange', 'Échange exécuté avec ' + ech.a + ' : '
       + ech.donne.length + ' carte(s) contre ' + ech.recoit.length);
     return { ok: true, echange: ech, execute: true };
   }
-  function annulerEchange(etat, echangeId) {
-    const ech = etat.echanges.find(x => x.id === echangeId);
+  function annulerEchange(etatBrut, echangeId) {
+    const etat = etatSain(etatBrut);
+    const ech = etat.echanges.find(x => x && x.id === echangeId);
     if (!ech || ech.statut !== 'propose') return { ok: false, raison: 'Échange non annulable' };
     ech.statut = 'annule';
     journaliser(etat, 'echange', 'Échange avec ' + ech.a + ' annulé avant validation');
     return { ok: true, echange: ech };
   }
   /* Profil collectionneur */
-  function profilCollection(etat, catalogue, FOOT) {
+  function profilCollection(etatBrut, catalogue, FOOT) {
+    const etat = etatSain(etatBrut);
     const st = statsCollection(etat, catalogue, FOOT);
     return { ...st, preferee: etat.preferee ? parId(etat, catalogue, etat.preferee) : null,
       favoris: etat.favoris.map(id => parId(etat, catalogue, id)).filter(Boolean),
@@ -461,16 +533,19 @@ const EMOVIE_CARTES = (() => {
       albumsFavoris: st.albums.filter(a => a.pct > 0).sort((a, b) => b.pct - a.pct).slice(0, 3),
       historique: etat.historique.slice(0, 20) };
   }
-  function definirPreferee(etat, catalogue, carteId) {
+  function definirPreferee(etatBrut, catalogue, carteId) {
+    const etat = etatSain(etatBrut);
     if (!etat.collection[carteId]) return { ok: false, raison: 'Carte non possédée' };
     etat.preferee = carteId; return { ok: true };
   }
-  function basculerFavori(etat, carteId) {
+  function basculerFavori(etatBrut, carteId) {
+    const etat = etatSain(etatBrut);
     const i = etat.favoris.indexOf(carteId);
     if (i >= 0) etat.favoris.splice(i, 1); else etat.favoris.push(carteId);
     return { ok: true, favori: i < 0 };
   }
-  function basculerVitrine(etat, carteId) {
+  function basculerVitrine(etatBrut, carteId) {
+    const etat = etatSain(etatBrut);
     const i = etat.vitrine.indexOf(carteId);
     if (i >= 0) { etat.vitrine.splice(i, 1); return { ok: true, vitrine: false }; }
     if (!etat.collection[carteId]) return { ok: false, raison: 'Carte non possédée' };
@@ -478,17 +553,19 @@ const EMOVIE_CARTES = (() => {
     etat.vitrine.push(carteId); return { ok: true, vitrine: true };
   }
   /* Mini-jeux cartes, modes équilibrés : même pool pour tous */
-  function poolEquilibre(etat, catalogue, taille, rng) {
+  function poolEquilibre(etat, catalogue, taille, rngBrut) {
+    const rng = rngSain(rngBrut);
     const pool = publiees(etat, catalogue).filter(c => c.categorie === 'joueur' && c.edition === 'base');
     const melange = pool.slice();
     for (let i = melange.length - 1; i > 0; i--) {
       const j = Math.floor(rng() * (i + 1)); [melange[i], melange[j]] = [melange[j], melange[i]];
     }
-    return melange.slice(0, taille || 22);
+    return melange.slice(0, entier(taille, 0, 500, 22));
   }
-  function genererDefiCarte(etat, catalogue, type, rng) {
-    rng = rng || Math.random;
+  function genererDefiCarte(etat, catalogue, type, rngBrut) {
+    const rng = rngSain(rngBrut);
     const pool = poolEquilibre(etat, catalogue, 40, rng);
+    if (pool.length < 2) return { ok: false, raison: 'Pas assez de cartes disponibles' };
     const pioche = n => pool.slice(0, n);
     if (type === 'identifier' || type === 'masquee') {
       const cible = pool[0];
@@ -514,7 +591,8 @@ const EMOVIE_CARTES = (() => {
     }
     return { ok: false, raison: 'Type de défi inconnu' };
   }
-  function verifierComposition(cartes) {
+  function verifierComposition(cartesBrut) {
+    const cartes = tableau(cartesBrut).filter(c => c && typeof c === 'object');
     const lignes = { GB: 0, DEF: 0, MIL: 0, ATT: 0 };
     cartes.forEach(c => {
       if (c.poste === 'GB') lignes.GB++;
@@ -528,12 +606,15 @@ const EMOVIE_CARTES = (() => {
       : 'Il faut 11 cartes : 1 gardien, 4 défenseurs, 3 milieux, 3 attaquants' };
   }
   /* Administration locale tracée */
-  function adminJournal(etat, texte, par) {
-    etat.admin.journal.unshift({ date: new Date().toISOString(), texte, par: par || 'admin local' });
+  function adminJournal(etatBrut, texte, par) {
+    const etat = etatSain(etatBrut);
+    etat.admin.journal.unshift({ date: new Date().toISOString(),
+      texte: chaine(texte, 300), par: chaine(par, 40) || 'admin local' });
     etat.admin.journal = etat.admin.journal.slice(0, 100);
   }
   const admin = {
-    creerCarte(etat, opts) {
+    creerCarte(etatBrut, optsBrut) {
+      const etat = etatSain(etatBrut), opts = objet(optsBrut);
       if (!opts.nom || !RARETES[opts.rarete] || !EDITIONS[opts.edition] || !CATEGORIES[opts.categorie])
         return { ok: false, raison: 'Nom, rareté, édition et catégorie valides requis' };
       const carte = { id: 'carte-perso-' + Date.now() + '-' + (++etat.seq),
@@ -554,26 +635,34 @@ const EMOVIE_CARTES = (() => {
       adminJournal(etat, 'Carte créée : ' + carte.nom + ' (' + carte.statut + ')');
       return { ok: true, carte };
     },
-    modifierCarte(etat, carteId, champs) {
+    modifierCarte(etatBrut, carteId, champsBrut) {
+      const etat = etatSain(etatBrut), champs = objet(champsBrut);
       const c = etat.admin.cartesPerso.find(x => x.id === carteId);
       if (!c) return { ok: false, raison: 'Seules les cartes personnalisées sont modifiables localement' };
-      ['nom', 'description', 'rarete', 'edition', 'note', 'infosVerifiees'].forEach(k => {
-        if (champs[k] !== undefined) c[k] = k === 'note' ? clamp(Number(champs[k]) || c.note, 30, 99) : champs[k];
-      });
-      if (champs.provenance) c.illustration.provenance = champs.provenance;
-      c.version += 1;
+      if (chaine(champs.nom, 40).trim()) c.nom = chaine(champs.nom, 40).trim();
+      if (champs.description !== undefined) c.description = chaine(champs.description, 160);
+      if (RARETES[champs.rarete]) c.rarete = champs.rarete;
+      if (EDITIONS[champs.edition]) c.edition = champs.edition;
+      if (champs.note !== undefined) c.note = clamp(nombre(champs.note, c.note), 30, 99);
+      if (champs.infosVerifiees !== undefined)
+        c.infosVerifiees = chaine(champs.infosVerifiees, 200);
+      c.illustration = objet(c.illustration);
+      if (chaine(champs.provenance, 200)) c.illustration.provenance = chaine(champs.provenance, 200);
+      c.version = entier(c.version, 1, 1000000, 1) + 1;
       adminJournal(etat, 'Carte modifiée : ' + c.nom + ' v' + c.version);
       return { ok: true, carte: c };
     },
-    publierRetirer(etat, carteId, publier) {
-      const perso = etat.admin.cartesPerso.find(x => x.id === carteId);
+    publierRetirer(etatBrut, carteId, publier) {
+      const etat = etatSain(etatBrut);
+      const perso = etat.admin.cartesPerso.find(x => x && x.id === carteId);
       if (perso) perso.statut = publier ? 'publiee' : 'retiree';
       else if (publier) etat.admin.retirees = etat.admin.retirees.filter(id => id !== carteId);
       else if (!etat.admin.retirees.includes(carteId)) etat.admin.retirees.push(carteId);
       adminJournal(etat, (publier ? 'Carte publiée : ' : 'Carte retirée : ') + carteId);
       return { ok: true };
     },
-    definirProbas(etat, type, probas) {
+    definirProbas(etatBrut, type, probas) {
+      const etat = etatSain(etatBrut);
       if (!PACKS[type]) return { ok: false, raison: 'Pack inconnu' };
       if (!validerProbas(probas)) return { ok: false, raison: 'Les probabilités doivent totaliser exactement 100 %' };
       etat.admin.probas = etat.admin.probas || {};
@@ -581,27 +670,101 @@ const EMOVIE_CARTES = (() => {
       adminJournal(etat, 'Probabilités du ' + PACKS[type].nom + ' mises à jour');
       return { ok: true };
     },
-    basculerEchanges(etat, actifs) {
+    basculerEchanges(etatBrut, actifs) {
+      const etat = etatSain(etatBrut);
       etat.admin.echangesActifs = !!actifs;
       adminJournal(etat, 'Échanges ' + (actifs ? 'activés' : 'désactivés'));
       return { ok: true };
     },
-    stats(etat) { return { obtentionParRarete: etat.statsObtention,
+    stats(etatBrut) {
+      const etat = etatSain(etatBrut); return { obtentionParRarete: etat.statsObtention,
       packsEnAttente: etat.packs.length, echanges: etat.echanges.length,
       echangesSuspects: etat.echanges.filter(e => e.suspect).length }; },
   };
+  function reparerCartePerso(brut, i) {
+    const c = objet(brut);
+    const attributs = {};
+    Object.entries(objet(c.attributs)).slice(0, 20).forEach(([k, v]) => {
+      if (chaine(k, 30)) attributs[chaine(k, 30)] = clamp(nombre(v, 70), 30, 99); });
+    return { ...c, id: chaine(c.id, 140) || 'carte-perso-restaure-' + i,
+      nom: chaine(c.nom, 40) || 'Carte personnalisée',
+      entiteId: chaine(c.entiteId, 80) || 'perso',
+      categorie: CATEGORIES[c.categorie] ? c.categorie : 'joueur',
+      rarete: RARETES[c.rarete] ? c.rarete : 'common',
+      edition: EDITIONS[c.edition] ? c.edition : 'base',
+      description: chaine(c.description, 160),
+      nationalite: chaine(c.nationalite, 60) || null,
+      poste: chaine(c.poste, 20) || null,
+      posteLabel: chaine(c.posteLabel, 40) || chaine(c.poste, 20) || 'Personnalisée',
+      club: chaine(c.club, 60) || null, clubId: chaine(c.clubId, 80) || null,
+      ligue: chaine(c.ligue, 80) || null, saison: chaine(c.saison, 40),
+      age: c.age == null ? null : entier(c.age, 0, 120, 0),
+      numero: c.numero == null ? null : entier(c.numero, 0, 999, 0),
+      note: clamp(nombre(c.note, 70), 30, 99), attributs,
+      couleur: couleurValide(c.couleur),
+      infosVerifiees: chaine(c.infosVerifiees, 200),
+      illustration: { type: chaine(objet(c.illustration).type, 40) || 'repli',
+        entiteNom: chaine(objet(c.illustration).entiteNom, 60) || chaine(c.nom, 40),
+        provenance: chaine(objet(c.illustration).provenance, 200)
+          || 'Repli dessiné eMovie' },
+      dateCreation: chaine(c.dateCreation, 30),
+      version: entier(c.version, 1, 1000000, 1),
+      statut: ['publiee','brouillon','retiree'].includes(c.statut) ? c.statut : 'brouillon' };
+  }
+  function reparerEtat(brut) {
+    const e = objet(brut), base = etatInitial();
+    const collection = {};
+    Object.entries(objet(e.collection)).slice(0, 5000).forEach(([id, c]) => {
+      const n = entier(objet(c).n, 0, 1000000, 0);
+      if (!chaine(id, 140) || n < 1) return;
+      collection[chaine(id, 140)] = { n,
+        obtenuLe: dateISO(objet(c).obtenuLe), dernierLe: dateISO(objet(c).dernierLe),
+        source: chaine(objet(c).source, 80) };
+    });
+    const adminBrut = objet(e.admin);
+    const probas = {};
+    Object.entries(objet(adminBrut.probas)).forEach(([type, p]) => {
+      if (PACKS[type] && validerProbas(p)) probas[type] = p; });
+    const ids = (v, max) => [...new Set(tableau(v)
+      .filter(x => chaine(x, 140)).map(x => chaine(x, 140)))].slice(0, max);
+    return { ...base, ...e, version: 1, collection,
+      points: Math.max(0, nombre(e.points)),
+      packs: tableau(e.packs).filter(p => p && typeof p === 'object')
+        .map((p, i) => ({ id: chaine(p.id, 140) || 'pack-restaure-' + i,
+          type: PACKS[p.type] ? p.type : 'classique',
+          source: chaine(p.source, 80) || 'récompense',
+          recuLe: dateISO(p.recuLe || p.date) })).slice(0, 500),
+      historique: tableau(e.historique).filter(h => h && typeof h === 'object')
+        .map(h => ({ date: dateISO(h.date) || new Date(0).toISOString(),
+          type: chaine(h.type, 40), texte: chaine(h.texte, 300) })).slice(0, 200),
+      echanges: tableau(e.echanges).filter(x => x && typeof x === 'object')
+        .map((x, i) => ({ id: chaine(x.id, 140) || 'echange-restaure-' + i,
+          de: chaine(x.de, 20), a: chaine(x.a, 20),
+          donne: ids(x.donne, 50), recoit: ids(x.recoit, 50),
+          statut: ['propose','execute','annule'].includes(x.statut) ? x.statut : 'propose',
+          confirmeDe: x.confirmeDe === true, confirmeA: x.confirmeA === true,
+          suspect: x.suspect === true, date: dateISO(x.date) })).slice(0, 200),
+      favoris: ids(e.favoris, 500), preferee: chaine(e.preferee, 140) || null,
+      vitrine: ids(e.vitrine, 6), objectifsReclames: ids(e.objectifsReclames, 100),
+      albumsReclames: ids(e.albumsReclames, 100), jalons: ids(e.jalons, 100),
+      seq: entier(e.seq, 0, 1000000000, 0),
+      admin: { cartesPerso: tableau(adminBrut.cartesPerso)
+          .filter(c => c && typeof c === 'object')
+          .map((c, i) => reparerCartePerso(c, i)).slice(0, 500),
+        retirees: ids(adminBrut.retirees, 1000),
+        probas: Object.keys(probas).length ? probas : null,
+        echangesActifs: adminBrut.echangesActifs !== false,
+        journal: tableau(adminBrut.journal).filter(j => j && typeof j === 'object')
+          .map(j => ({ date: dateISO(j.date) || new Date(0).toISOString(),
+            texte: chaine(j.texte, 300), par: chaine(j.par, 40) })).slice(0, 100) },
+      statsObtention: Object.fromEntries(Object.entries(objet(e.statsObtention))
+        .filter(([k]) => RARETES[k])
+        .map(([k, v]) => [k, entier(v, 0, 1000000, 0)])) };
+  }
   const serialiser = etat => JSON.stringify(etat);
   function restaurer(json) {
-    try {
-      const e = JSON.parse(json);
-      if (!e || typeof e.collection !== 'object') return etatInitial();
-      const base = etatInitial();
-      const out = { ...base, ...e, admin: { ...base.admin, ...(e.admin || {}) } };
-      Object.keys(out.collection).forEach(id => {
-        const c = out.collection[id];
-        if (!c || !(c.n >= 1)) delete out.collection[id]; else c.n = Math.floor(c.n);
-      });
-      return out;
+    try { const e = JSON.parse(json);
+      return (e && typeof e === 'object' && !Array.isArray(e)) ? reparerEtat(e) : etatInitial();
     } catch { return etatInitial(); }
   }
   const api = { RARETES, EDITIONS, CATEGORIES, PACKS, ALBUMS, OBJECTIFS, JALONS,
@@ -611,7 +774,7 @@ const EMOVIE_CARTES = (() => {
     reclamerObjectif, reclamerAlbum, synchroniserRecompenses, convertirDoublons,
     proposerEchange, confirmerEchange, annulerEchange, profilCollection,
     definirPreferee, basculerFavori, basculerVitrine, genererDefiCarte,
-    verifierComposition, poolEquilibre, admin, serialiser, restaurer };
+    verifierComposition, poolEquilibre, admin, serialiser, restaurer, reparerEtat };
   if (typeof document === 'undefined') return api;
 
   /* ---------- UI ---------- */
@@ -619,27 +782,38 @@ const EMOVIE_CARTES = (() => {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const FOOT = window.QIDUEL_FOOT;
   const catalogue = genererCatalogue(FOOT);
-  let etat = restaurer(localStorage.getItem('emovie-cartes-v1') || 'null');
-  const sauver = () => localStorage.setItem('emovie-cartes-v1', serialiser(etat));
+  const CLE = 'emovie-cartes-v1';
+  let brut = null; try { brut = localStorage.getItem(CLE); } catch {}
+  let etat = restaurer(brut || 'null');
+  try { const lu = JSON.parse(brut || 'null');
+    if (brut && (!lu || typeof lu !== 'object' || Array.isArray(lu)
+      || !lu.collection || typeof lu.collection !== 'object'))
+      localStorage.setItem(CLE + ':quarantaine', brut);
+  } catch { try { if (brut) localStorage.setItem(CLE + ':quarantaine', brut); } catch {} }
+  const sauver = () => { try { localStorage.setItem(CLE, serialiser(etat)); return true; }
+    catch { return false; } };
   let onglet = 'collection', vue = 'grille', limite = 60, detailId = null;
   let filtres = { q: '', rarete: '', categorie: '', poste: '', nationalite: '', club: '',
     edition: '', possession: '', tri: 'rarete' };
   let ouverture = null, defi = null, defiReponse = null;
-  const locaux = () => { try { return JSON.parse(localStorage.getItem('qiduel-joueurs-locaux') || '[]'); } catch { return []; } };
+  const locaux = () => { try { const n = JSON.parse(
+      localStorage.getItem('qiduel-joueurs-locaux') || '[]');
+      return tableau(n).filter(x => typeof x === 'string' && x.trim())
+        .map(x => x.trim().slice(0, 20)); } catch { return []; } };
   function contexteRecompenses() {
     let parties = 0, victoires = 0, missions = 0, titres = 0, niveau = 1, badges = 0;
     try {
-      const soc = JSON.parse(localStorage.getItem('qiduel-social-v1') || 'null');
-      const hist = (soc && soc.historique) || [];
+      const soc = objet(JSON.parse(localStorage.getItem('qiduel-social-v1') || 'null'));
+      const hist = tableau(soc.historique).filter(h => h && typeof h === 'object');
       parties = hist.length; victoires = hist.filter(h => h.issue === 'victoire').length;
-      if (window.QIDUEL_SOCIAL && soc) { const st = window.QIDUEL_SOCIAL.stats(hist);
-        niveau = st.niveau || 1; }
+      if (window.QIDUEL_SOCIAL) { const st = objet(window.QIDUEL_SOCIAL.stats(hist));
+        niveau = entier(st.niveau, 1, 999, 1); }
       const prog = JSON.parse(localStorage.getItem('qiduel-progression-v1') || 'null');
-      missions = prog && prog.missionsReclamees ? prog.missionsReclamees.length : 0;
+      missions = tableau(objet(prog).missionsReclamees).length;
       const comp = JSON.parse(localStorage.getItem('emovie-competitions-v1') || 'null');
-      const pseudo = soc && soc.profil ? soc.profil.pseudo : locaux()[0];
-      titres = comp && comp.competitions
-        ? comp.competitions.filter(c => c.vainqueur && norm(c.vainqueur) === norm(pseudo)).length : 0;
+      const pseudo = chaine(objet(soc.profil).pseudo, 20) || locaux()[0];
+      titres = tableau(objet(comp).competitions)
+        .filter(c => c && c.vainqueur && norm(c.vainqueur) === norm(pseudo)).length;
       badges = Math.min(16, Math.floor(parties / 5) + victoires);
     } catch (e) { /* contexte partiel accepté */ }
     return { parties, victoires, missions, titres, niveau, badges };
@@ -657,7 +831,7 @@ const EMOVIE_CARTES = (() => {
     if (V && r) return V.htmlRessource(r, masquee ? 'masquee' : 'normale', 3, taille);
     const initiale = esc((carte.nom || '?').trim().split(/\s+/).map(m => m[0]).slice(0, 2).join('').toUpperCase());
     return '<div class="carte-repli" style="width:' + taille + 'px;height:' + taille + 'px;background:'
-      + esc(carte.couleur || '#2E1A52') + (masquee ? ';filter:blur(6px)' : '') + '"><span>' + initiale + '</span></div>';
+      + (couleurValide(carte.couleur) || '#2E1A52') + (masquee ? ';filter:blur(6px)' : '') + '"><span>' + initiale + '</span></div>';
   }
   function peindreAtlas(zone) {
     const V = window.EMOVIE_VISUELS_DATA;
@@ -675,21 +849,23 @@ const EMOVIE_CARTES = (() => {
   }
   peindreAtlas.urls = {};
   function htmlCarte(carte, format) {
-    const r = RARETES[carte.rarete], possede = etat.collection[carte.id];
-    const attrs = Object.entries(carte.attributs).slice(0, format === 'compacte' ? 0 : 6);
-    return '<article class="carte-foot cadre-' + r.cadre + ' format-' + (format || 'classique')
-      + (possede ? '' : ' manquante') + '" data-carte="' + carte.id + '" tabindex="0" role="button" '
+    const r = RARETES[carte.rarete] || RARETES.common;
+    const possede = objet(etat.collection[carte.id]);
+    const nPossede = entier(possede.n, 0, 1000000, 0);
+    const attrs = Object.entries(objet(carte.attributs)).slice(0, format === 'compacte' ? 0 : 6);
+    return '<article class="carte-foot cadre-' + r.cadre + ' format-' + esc(format || 'classique')
+      + (nPossede ? '' : ' manquante') + '" data-carte="' + esc(carte.id) + '" tabindex="0" role="button" '
       + 'aria-label="Carte ' + esc(carte.nom) + ', ' + r.nom + '">'
-      + '<div class="carte-haut"><b class="carte-note">' + carte.note + '</b>'
-      + '<span class="carte-poste">' + esc(carte.poste || CATEGORIES[carte.categorie]) + '</span>'
+      + '<div class="carte-haut"><b class="carte-note">' + clamp(nombre(carte.note, 70), 30, 99) + '</b>'
+      + '<span class="carte-poste">' + esc(carte.poste || CATEGORIES[carte.categorie] || '') + '</span>'
       + '<span class="carte-rarete" style="color:' + r.couleur + '">' + r.icone + ' ' + r.nom + '</span></div>'
       + '<div class="carte-visuel">' + visuelCarte(carte, format === 'compacte' ? 64 : 110) + '</div>'
       + '<b class="carte-nom">' + esc(carte.nom) + '</b>'
       + '<small class="carte-sous">' + esc([carte.nationalite, carte.club, carte.saison].filter(Boolean).join(' · ')) + '</small>'
-      + '<small class="carte-edition">' + esc(EDITIONS[carte.edition]) + '</small>'
+      + '<small class="carte-edition">' + esc(EDITIONS[carte.edition] || carte.edition || '') + '</small>'
       + (attrs.length ? '<div class="carte-attrs">' + attrs.map(([a, v]) =>
-        '<span><b>' + v + '</b> ' + (LIB_ATTRIBUTS[a] || a) + '</span>').join('') + '</div>' : '')
-      + '<small class="carte-possession">' + (possede ? '✅ ×' + possede.n : 'Manquante') + '</small>'
+        '<span><b>' + clamp(nombre(v, 70), 30, 99) + '</b> ' + esc(LIB_ATTRIBUTS[a] || a) + '</span>').join('') + '</div>' : '')
+      + '<small class="carte-possession">' + (nPossede ? '✅ ×' + nPossede : 'Manquante') + '</small>'
       + '</article>';
   }
   function feuille() {
@@ -756,10 +932,10 @@ const EMOVIE_CARTES = (() => {
       + (vue === 'grille'
         ? '<div class="cartes-grille">' + liste.slice(0, limite).map(c => htmlCarte(c)).join('') + '</div>'
         : '<div class="cartes-liste">' + liste.slice(0, limite).map(c =>
-          '<button type="button" class="carte-ligne" data-carte="' + c.id + '"><span>'
-          + RARETES[c.rarete].icone + ' <b>' + esc(c.nom) + '</b> <small>' + esc(EDITIONS[c.edition])
-          + ' · ' + esc(c.poste || CATEGORIES[c.categorie]) + '</small></span><b>' + c.note
-          + (etat.collection[c.id] ? ' · ×' + etat.collection[c.id].n : ' · manquante') + '</b></button>').join('') + '</div>')
+          '<button type="button" class="carte-ligne" data-carte="' + esc(c.id) + '"><span>'
+          + (RARETES[c.rarete] || RARETES.common).icone + ' <b>' + esc(c.nom) + '</b> <small>' + esc(EDITIONS[c.edition] || c.edition || '')
+          + ' · ' + esc(c.poste || CATEGORIES[c.categorie] || '') + '</small></span><b>' + clamp(nombre(c.note,70),30,99)
+          + (entier(objet(etat.collection[c.id]).n,0,1000000,0) ? ' · ×' + entier(objet(etat.collection[c.id]).n,0,1000000,0) : ' · manquante') + '</b></button>').join('') + '</div>')
       + (liste.length > limite ? '<button class="btn-secondaire" type="button" id="ct-plus">Afficher plus ('
         + limite + '/' + liste.length + ')</button>' : '');
   }
@@ -769,22 +945,22 @@ const EMOVIE_CARTES = (() => {
       + '<div class="carte-detail">' + htmlCarte(carte, 'detaillee')
       + '<div><h3>' + esc(carte.nom) + '</h3>'
       + '<p class="salon-note">' + esc(carte.description) + '<br>'
-      + 'Catégorie ' + CATEGORIES[carte.categorie] + ' · ' + EDITIONS[carte.edition]
-      + ' · rareté ' + RARETES[carte.rarete].nom + '<br>'
-      + 'Note de jeu ' + carte.note + ' — valeur eMovie, pas une statistique officielle.<br>'
+      + 'Catégorie ' + esc(CATEGORIES[carte.categorie] || carte.categorie || '') + ' · ' + esc(EDITIONS[carte.edition] || carte.edition || '')
+      + ' · rareté ' + (RARETES[carte.rarete] || RARETES.common).nom + '<br>'
+      + 'Note de jeu ' + clamp(nombre(carte.note,70),30,99) + ' — valeur eMovie, pas une statistique officielle.<br>'
       + 'Infos vérifiées : ' + esc(carte.infosVerifiees) + '<br>'
-      + 'Illustration : ' + esc(carte.illustration.provenance) + '<br>'
-      + 'Fiche ' + carte.id + ' · créée le ' + carte.dateCreation + ' · version ' + carte.version
-      + ' · statut ' + carte.statut + '</p>'
-      + (possede ? '<p class="salon-note">✅ Possédée ×' + possede.n + ' depuis le '
-        + new Date(possede.obtenuLe).toLocaleDateString('fr-FR') + ' (' + esc(possede.source) + ')</p>'
+      + 'Illustration : ' + esc(objet(carte.illustration).provenance) + '<br>'
+      + 'Fiche ' + esc(carte.id) + ' · créée le ' + esc(carte.dateCreation) + ' · version ' + entier(carte.version,1,1000000,1)
+      + ' · statut ' + esc(carte.statut) + '</p>'
+      + (entier(objet(possede).n,0,1000000,0) ? '<p class="salon-note">✅ Possédée ×' + entier(possede.n,0,1000000,0) + ' depuis le '
+        + (dateISO(possede.obtenuLe) ? new Date(possede.obtenuLe).toLocaleDateString('fr-FR') : 'date inconnue') + ' (' + esc(possede.source) + ')</p>'
         + '<div class="salon-actions">'
-        + '<button class="btn-secondaire" data-preferee="' + carte.id + '">⭐ Carte préférée</button>'
-        + '<button class="btn-secondaire" data-favori="' + carte.id + '">'
+        + '<button class="btn-secondaire" data-preferee="' + esc(carte.id) + '">⭐ Carte préférée</button>'
+        + '<button class="btn-secondaire" data-favori="' + esc(carte.id) + '">'
         + (etat.favoris.includes(carte.id) ? '💔 Retirer des favoris' : '❤️ Favori') + '</button>'
-        + '<button class="btn-secondaire" data-vitrine="' + carte.id + '">'
+        + '<button class="btn-secondaire" data-vitrine="' + esc(carte.id) + '">'
         + (etat.vitrine.includes(carte.id) ? 'Retirer de la vitrine' : '🖼️ Mettre en vitrine') + '</button>'
-        + (possede.n > 1 ? '<button class="btn-secondaire" data-convertir="' + carte.id + '">Convertir '
+        + (possede.n > 1 ? '<button class="btn-secondaire" data-convertir="' + esc(carte.id) + '">Convertir '
           + (possede.n - 1) + ' doublon(s) en ' + ((possede.n - 1) * RARETES[carte.rarete].points)
           + ' points</button>' : '')
         + '</div>' : '<p class="salon-note">Pas encore dans ta collection : packs gagnés par le jeu, '
@@ -797,10 +973,10 @@ const EMOVIE_CARTES = (() => {
       + 'badges, compétitions, albums. Aucun achat, aucun argent réel, aucun pari. '
       + 'Probabilités ci-dessous = probabilités réelles du tirage.</p>';
     corps += '<h3>Mes packs (' + etat.packs.length + ')</h3>'
-      + (etat.packs.length ? etat.packs.map(p => '<div class="comp-tournoi"><b>' + PACKS[p.type].icone
-        + ' ' + PACKS[p.type].nom + '</b> <small>' + esc(p.source) + ' · '
-        + new Date(p.recuLe).toLocaleDateString('fr-FR') + '</small>'
-        + '<button class="lien-btn" data-ouvrir-pack="' + p.id + '">Ouvrir</button></div>').join('')
+      + (etat.packs.length ? etat.packs.map(p => '<div class="comp-tournoi"><b>' + (PACKS[p.type] || PACKS.classique).icone
+        + ' ' + (PACKS[p.type] || PACKS.classique).nom + '</b> <small>' + esc(p.source) + ' · '
+        + (dateISO(p.recuLe) ? new Date(p.recuLe).toLocaleDateString('fr-FR') : 'date inconnue') + '</small>'
+        + '<button class="lien-btn" data-ouvrir-pack="' + esc(p.id) + '">Ouvrir</button></div>').join('')
         : '<p class="salon-note">Aucun pack en attente. Joue des parties, accomplis des missions, '
           + 'remporte des compétitions : les packs arrivent tout seuls.</p>');
     if (ouverture) {
@@ -814,7 +990,7 @@ const EMOVIE_CARTES = (() => {
       '<div class="comp-tournoi"><b>' + p.icone + ' ' + p.nom + '</b> <small>' + p.cartes + ' cartes · '
       + p.categories.map(c => CATEGORIES[c]).join(', ') + '</small>'
       + '<p class="salon-note">' + Object.entries(probasPack(etat, type))
-        .map(([r, v]) => RARETES[r].icone + ' ' + RARETES[r].nom + ' ' + v + ' %').join(' · ')
+        .filter(([r]) => RARETES[r]).map(([r, v]) => RARETES[r].icone + ' ' + RARETES[r].nom + ' ' + nombre(v) + ' %').join(' · ')
       + '<br>' + esc(p.restrictions) + '</p></div>').join('');
     corps += '<h3>🎯 Objectifs directs, sans aléatoire</h3>'
       + OBJECTIFS.map(o => { const fait = etat.objectifsReclames.includes(o.id);
@@ -862,14 +1038,14 @@ const EMOVIE_CARTES = (() => {
       if (defi.type === 'identifier' || defi.type === 'masquee') {
         corps += '<div class="cartes-grille">' + defi.choix.map(c =>
           '<div><div class="carte-visuel">' + visuelCarte(c, 110, defi.type === 'masquee' && c.id === defi.carte.id)
-          + '</div><button class="btn-secondaire" data-reponse="' + c.id + '">'
+          + '</div><button class="btn-secondaire" data-reponse="' + esc(c.id) + '">'
           + (defiReponse ? esc(c.nom) : 'Choisir cette carte') + '</button></div>').join('') + '</div>'
           + (defiReponse ? '<p class="salon-note">' + (defiReponse === defi.reponse
             ? '✅ Bravo, c’était ' + esc(defi.carte.nom) + ' !'
             : '❌ C’était ' + esc(defi.carte.nom) + '.') + '</p>' : '');
       } else if (defi.type === 'comparer' || defi.type === 'duel') {
         corps += '<div class="cartes-grille">' + defi.cartes.map(c =>
-          '<div>' + htmlCarte(c) + '<button class="btn-secondaire" data-reponse="' + c.id + '">'
+          '<div>' + htmlCarte(c) + '<button class="btn-secondaire" data-reponse="' + esc(c.id) + '">'
           + esc(c.nom) + ' gagne en ' + defi.attribut + '</button></div>').join('') + '</div>'
           + '<button class="btn-secondaire" data-reponse="egalite">Égalité</button>'
           + (defiReponse ? '<p class="salon-note">' + defi.cartes.map(c =>
@@ -881,7 +1057,7 @@ const EMOVIE_CARTES = (() => {
           + '<div class="cartes-grille mini">' + defi.pool.map(c =>
             '<div>' + htmlCarte(c, 'compacte')
             + (defi.type === 'composition'
-              ? '<label class="case"><input type="checkbox" data-compo="' + c.id + '"> Sélectionner</label>' : '')
+              ? '<label class="case"><input type="checkbox" data-compo="' + esc(c.id) + '"> Sélectionner</label>' : '')
             + '</div>').join('') + '</div>'
           + (defi.type === 'composition'
             ? '<button class="btn-primaire" type="button" id="ct-verifier-compo">Vérifier ma composition</button>'
@@ -901,26 +1077,26 @@ const EMOVIE_CARTES = (() => {
       + '<label>Avec qui<input id="ct-ech-ami" maxlength="20" placeholder="Pseudo de ton ami" value="'
       + esc(locaux()[1] || '') + '"></label>'
       + '<label>Je donne ce doublon<select id="ct-ech-donne">'
-      + (doublons.length ? doublons.map(c => '<option value="' + c.id + '">' + RARETES[c.rarete].icone
+      + (doublons.length ? doublons.map(c => '<option value="' + esc(c.id) + '">' + RARETES[c.rarete].icone
         + ' ' + esc(c.nom) + ' ×' + etat.collection[c.id].n + '</option>').join('')
         : '<option value="">Aucun doublon pour le moment</option>') + '</select></label>'
       + '<label>Je reçois cette carte<select id="ct-ech-recoit">'
-      + cibles.map(c => '<option value="' + c.id + '">' + RARETES[c.rarete].icone + ' '
+      + cibles.map(c => '<option value="' + esc(c.id) + '">' + RARETES[c.rarete].icone + ' '
         + esc(c.nom) + ' (' + EDITIONS[c.edition] + ')</option>').join('') + '</select></label>'
       + '<button class="btn-primaire" type="submit">Proposer l’échange</button></form>'
       + '<h3>Historique des échanges</h3>'
       + (etat.echanges.length ? etat.echanges.map(e => {
         const noms = ids => ids.map(id => { const c = parId(etat, catalogue, id);
-          return c ? esc(c.nom) : id; }).join(', ');
+          return c ? esc(c.nom) : esc(id); }).join(', ');
         return '<div class="comp-tournoi"><b>' + esc(e.de) + ' ↔ ' + esc(e.a) + '</b> <small>'
-          + e.statut + (e.suspect ? ' · ⚠️ déséquilibré' : '') + '</small>'
+          + esc(e.statut) + (e.suspect ? ' · ⚠️ déséquilibré' : '') + '</small>'
           + '<p class="salon-note">Donne : ' + noms(e.donne) + '<br>Reçoit : ' + noms(e.recoit)
           + '<br>Confirmations : ' + (e.confirmeDe ? '✅' : '⏳') + ' toi · '
           + (e.confirmeA ? '✅' : '⏳') + ' ' + esc(e.a) + '</p>'
           + (e.statut === 'propose'
-            ? '<button class="lien-btn" data-confirmer="' + e.id + '|de">Je confirme</button>'
-              + '<button class="lien-btn" data-confirmer="' + e.id + '|a">' + esc(e.a) + ' confirme (même téléphone)</button>'
-              + '<button class="lien-btn" data-annuler-echange="' + e.id + '">Annuler</button>' : '')
+            ? '<button class="lien-btn" data-confirmer="' + esc(e.id) + '|de">Je confirme</button>'
+              + '<button class="lien-btn" data-confirmer="' + esc(e.id) + '|a">' + esc(e.a) + ' confirme (même téléphone)</button>'
+              + '<button class="lien-btn" data-annuler-echange="' + esc(e.id) + '">Annuler</button>' : '')
           + '</div>'; }).join('')
         : '<p class="salon-note">Aucun échange pour le moment.</p>');
   }
@@ -949,14 +1125,14 @@ const EMOVIE_CARTES = (() => {
       + 'En ligne, elle suivra tes réglages de visibilité de profil (public, amis, privé).</p>'
       + '<h3>Historique des acquisitions</h3>'
       + (p.historique.length ? p.historique.map(h => '<p class="salon-note">'
-        + new Date(h.date).toLocaleString('fr-FR') + ' · ' + esc(h.texte) + '</p>').join('')
+        + (dateISO(h.date) ? new Date(h.date).toLocaleString('fr-FR') : 'date inconnue') + ' · ' + esc(h.texte) + '</p>').join('')
         : '<p class="salon-note">Aucune acquisition pour le moment.</p>');
   }
   function vueAdmin() {
     const s = admin.stats(etat);
     return '<h3>🛠️ Administration locale des cartes</h3>'
       + '<p class="salon-note">Toute modification est tracée. Obtention par rareté : '
-      + (Object.entries(s.obtentionParRarete).map(([r, n]) => RARETES[r].nom + ' ' + n).join(' · ') || 'aucune')
+      + (Object.entries(s.obtentionParRarete).filter(([r]) => RARETES[r]).map(([r, n]) => RARETES[r].nom + ' ' + entier(n,0,1000000,0)).join(' · ') || 'aucune')
       + '<br>Packs en attente : ' + s.packsEnAttente + ' · échanges : ' + s.echanges
       + ' (' + s.echangesSuspects + ' suspects)</p>'
       + '<form id="ct-admin-creer" class="salon-form"><h4>Créer une carte</h4>'
@@ -973,29 +1149,31 @@ const EMOVIE_CARTES = (() => {
       + '<button class="btn-primaire" type="submit">Créer la carte</button></form>'
       + '<h4>Cartes personnalisées</h4>'
       + (etat.admin.cartesPerso.length ? etat.admin.cartesPerso.map(c =>
-        '<div class="comp-tournoi"><b>' + esc(c.nom) + '</b> <small>' + RARETES[c.rarete].nom
-        + ' · ' + EDITIONS[c.edition] + ' · ' + c.statut + ' · v' + c.version + '</small>'
+        '<div class="comp-tournoi"><b>' + esc(c.nom) + '</b> <small>' + (RARETES[c.rarete] || RARETES.common).nom
+        + ' · ' + esc(EDITIONS[c.edition] || c.edition || '') + ' · ' + esc(c.statut) + ' · v' + entier(c.version,1,1000000,1) + '</small>'
         + (c.statut === 'publiee'
-          ? '<button class="lien-btn" data-admin-retirer="' + c.id + '">Retirer</button>'
-          : '<button class="lien-btn" data-admin-publier="' + c.id + '">Publier</button>')
+          ? '<button class="lien-btn" data-admin-retirer="' + esc(c.id) + '">Retirer</button>'
+          : '<button class="lien-btn" data-admin-publier="' + esc(c.id) + '">Publier</button>')
         + '</div>').join('') : '<p class="salon-note">Aucune carte personnalisée.</p>')
       + '<form id="ct-admin-probas" class="salon-form"><h4>Probabilités d’un pack</h4>'
       + '<label>Pack<select id="ct-ad-pack">' + Object.entries(PACKS)
         .map(([v, p]) => '<option value="' + v + '">' + p.nom + '</option>').join('') + '</select></label>'
       + Object.keys(RARETES).map(r => '<label>' + RARETES[r].nom + ' %<input id="ct-ad-proba-' + r
         + '" type="number" step="0.1" min="0" max="100" value="'
-        + probasPack(etat, 'classique')[r] + '"></label>').join('')
+        + nombre(probasPack(etat, 'classique')[r]) + '"></label>').join('')
       + '<p class="salon-note">Total obligatoire : exactement 100 %. Les probabilités affichées aux joueurs '
       + 'seront celles-ci.</p><button class="btn-primaire" type="submit">Enregistrer les probabilités</button></form>'
       + '<label class="case"><input type="checkbox" id="ct-ad-echanges"'
       + (etat.admin.echangesActifs ? ' checked' : '') + '> Échanges entre utilisateurs activés</label>'
       + '<h4>Journal d’administration</h4>'
       + (etat.admin.journal.length ? etat.admin.journal.slice(0, 15).map(j =>
-        '<p class="salon-note">' + new Date(j.date).toLocaleString('fr-FR') + ' · '
+        '<p class="salon-note">' + (dateISO(j.date) ? new Date(j.date).toLocaleString('fr-FR') : 'date inconnue') + ' · '
         + esc(j.texte) + ' (' + esc(j.par) + ')</p>').join('')
         : '<p class="salon-note">Aucune intervention.</p>');
   }
+  let minuteurRecherche = null;
   function ouvrir() {
+    if (minuteurRecherche) { clearTimeout(minuteurRecherche); minuteurRecherche = null; }
     const nouveaux = synchroniserRecompenses(etat, contexteRecompenses());
     if (nouveaux.length) { sauver(); window.toast?.('🎁 ' + nouveaux.length + ' pack(s) de cartes gagné(s) !'); }
     const f = feuille();
@@ -1031,15 +1209,20 @@ const EMOVIE_CARTES = (() => {
     if (retour) retour.onclick = () => { detailId = null; ouvrir(); };
     const formF = f.querySelector('#ct-filtres');
     if (formF) {
-      const maj = () => { filtres = { q: f.querySelector('#ct-q').value,
+      const maj = () => { if (!f.querySelector('#ct-q')) return;
+        filtres = { q: f.querySelector('#ct-q').value,
         rarete: f.querySelector('#ct-rarete').value, categorie: f.querySelector('#ct-categorie').value,
         poste: f.querySelector('#ct-poste').value, nationalite: f.querySelector('#ct-nationalite').value,
         club: f.querySelector('#ct-club').value, edition: f.querySelector('#ct-edition').value,
         possession: f.querySelector('#ct-possession').value, tri: f.querySelector('#ct-tri').value };
         limite = 60; ouvrir(); };
       formF.querySelectorAll('select').forEach(s => s.onchange = maj);
-      let minuteur; f.querySelector('#ct-q').oninput = () => {
-        clearTimeout(minuteur); minuteur = setTimeout(maj, 350); };
+      f.querySelector('#ct-q').oninput = () => {
+        clearTimeout(minuteurRecherche);
+        minuteurRecherche = setTimeout(() => {
+          minuteurRecherche = null;
+          if (f.querySelector('#ct-q')) maj();
+        }, 350); };
       formF.onsubmit = e => e.preventDefault();
     }
     f.querySelectorAll('[data-vue]').forEach(b => b.onclick = () => { vue = b.dataset.vue; ouvrir(); });

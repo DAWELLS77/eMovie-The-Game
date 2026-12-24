@@ -16,10 +16,20 @@
   var SOURCE_PALMARES = { nom: 'Palmarès iFutiball vérifié', date: '2026-12-21', fiabilite: 'confirme', note: 'Fin de saison 2025-26, définitions homogènes.' };
   var SOURCE_CURE = { nom: 'Échantillon curé eMovie, faits établis', date: '2026-12-23', fiabilite: 'confirme' };
 
-  function norm(s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function norm(s) { return (typeof s === 'string' || typeof s === 'number' ? String(s) : '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
   function slug(s) { return norm(s).replace(/ /g, '-'); }
-  function distance(a, b) { var m = a.length, n = b.length, d = [], i, j; for (i = 0; i <= m; i++) d[i] = [i]; for (j = 0; j <= n; j++) d[0][j] = j; for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[m][n]; }
+  function distance(a, b) { a = chaineF(a,200); b = chaineF(b,200);
+    var m = a.length, n = b.length, d = [], i, j; for (i = 0; i <= m; i++) d[i] = [i]; for (j = 0; j <= n; j++) d[0][j] = j; for (i = 1; i <= m; i++) for (j = 1; j <= n; j++) d[i][j] = Math.min(d[i-1][j]+1, d[i][j-1]+1, d[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1)); return d[m][n]; }
 
+  function objetF(v) { return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
+  function tableauF(v) { return Array.isArray(v) ? v : []; }
+  function nombreF(v, defaut) { var n = Number(v); return Number.isFinite(n) ? n : (defaut || 0); }
+  function chaineF(v, max) { return typeof v === 'string' ? v.slice(0, max || 120) : ''; }
+  function rngSainF(rng) { var f = typeof rng === 'function' ? rng : Math.random;
+    return function () { var x = nombreF(f(), 0);
+      return Math.min(0.999999, Math.max(0, x - Math.floor(x))); }; }
+  function couleurValideF(v) {
+    return typeof v === 'string' && /^#[0-9a-fA-F]{3,8}$/.test(v.trim()) ? v.trim() : null; }
   var POSTES = EXTRACT.postes.map(function (p) { return { code: p[0], label: p[1], ligne: p[2] }; });
   var LIGUES = EXTRACT.ligues.map(function (l) { return { id: 'ligue-' + l[0], type: 'competition', nom: l[1], pays: l[2], zone: l[2], format: 'Championnat, première division', source: SOURCE }; });
   var CLUBS = EXTRACT.clubs.map(function (c, i) {
@@ -115,8 +125,9 @@
     });
     return { ok: erreurs.length === 0, erreurs: erreurs, total: TOUT.length };
   }
-  function rechercher(q, filtres) {
-    filtres = filtres || {}; var nq = norm(q), mots = nq.split(' ').filter(Boolean);
+  function rechercher(q, filtresBrut) {
+    var filtres = objetF(filtresBrut);
+    var nq = norm(q), mots = nq.split(' ').filter(Boolean);
     var res = index.filter(function (x) {
       var e = x.e;
       if (filtres.type && e.type !== filtres.type) return false;
@@ -126,9 +137,13 @@
       if (filtres.championnat && e.championnat !== filtres.championnat && e.ligue !== filtres.championnat) return false;
       if (filtres.epoque === 'actuel' && e.epoque !== 'actuel') return false;
       if (filtres.epoque === 'legende' && !(e.type === 'joueur' && e.epoque !== 'actuel')) return false;
-      if (filtres.ageMax && !(e.age != null && e.age <= filtres.ageMax)) return false;
-      if (filtres.ageMin && !(e.age != null && e.age >= filtres.ageMin)) return false;
-      if (filtres.palmares && !(e.palmares && (typeof e.palmares === 'string' || e.palmares.ligueDesChampions > 0 || e.palmares.championnats > 0))) return false;
+      if (filtres.ageMax != null && Number.isFinite(Number(filtres.ageMax))
+        && !(e.age != null && nombreF(e.age) <= Number(filtres.ageMax))) return false;
+      if (filtres.ageMin != null && Number.isFinite(Number(filtres.ageMin))
+        && !(e.age != null && nombreF(e.age) >= Number(filtres.ageMin))) return false;
+      if (filtres.palmares && !(e.palmares && (typeof e.palmares === 'string'
+        || nombreF(objetF(e.palmares).ligueDesChampions) > 0
+        || nombreF(objetF(e.palmares).championnats) > 0))) return false;
       if (!mots.length) return true;
       return mots.every(function (m) { if (x.cle.indexOf(m) >= 0) return true; if (m.length < 4) return false; return x.cle.split(' ').some(function (w) { return Math.abs(w.length - m.length) <= 1 && distance(m, w) <= 1; }); });
     }).map(function (x) { return x.e; });
@@ -137,32 +152,38 @@
       .filter(function (x) { return x.d <= 2; }).sort(function (a, b) { return a.d - b.d; }).slice(0, 5).map(function (x) { return x.e; });
     return { resultats: res, total: res.length, suggestions: suggestions };
   }
-  function relations(e) {
-    if (!e) return {};
+  function relations(eBrut) {
+    var e = objetF(eBrut);
+    if (!chaineF(e.type,40)) return {};
     var r = {};
     if (e.type === 'joueur' && e.club) {
       r.club = clubParId[e.club];
       r.coequipiers = JOUEURS.filter(function (j) { return j.club === e.club && j.id !== e.id; }).slice(0, 12);
       r.competition = parId[e.championnat] || null;
       r.selection = SELECTIONS.filter(function (s) { return norm(s.nom) === norm(e.nationalite); })[0] || null;
-      r.entraineurs = ENTRAINEURS.filter(function (c) { return r.club && norm(c.statut).indexOf(norm(r.club.nom.split(' ')[0])) >= 0; }).slice(0, 3);
+      r.entraineurs = ENTRAINEURS.filter(function (c) { return r.club
+        && norm(c.statut).indexOf(norm(chaineF(r.club.nom,60).split(' ')[0])) >= 0; }).slice(0, 3);
     }
     if (e.type === 'club') {
       r.effectif = JOUEURS.filter(function (j) { return j.club === e.id; });
       r.competition = parId[e.ligue] || null;
-      r.stade = STADES.filter(function (s) { return norm(s.clubResident || '').indexOf(norm(e.nom.split(' ')[0])) >= 0; })[0] || null;
+      r.stade = STADES.filter(function (s) { return norm(s.clubResident || '')
+        .indexOf(norm(chaineF(e.nom,60).split(' ')[0])) >= 0; })[0] || null;
       r.maillot = MAILLOTS.filter(function (m) { return norm(m.equipe) === norm(e.nom); })[0] || null;
     }
     if (e.type === 'selection') r.joueurs = JOUEURS.filter(function (j) { return norm(j.nationalite) === norm(e.nom); }).slice(0, 24);
     if (e.type === 'competition') r.clubs = CLUBS.filter(function (c) { return c.ligue === e.id; });
-    if (e.type === 'stade') r.club = CLUBS.filter(function (c) { return norm(e.clubResident || '').indexOf(norm(c.nom.split(' ')[0])) >= 0; })[0] || null;
+    if (e.type === 'stade') r.club = CLUBS.filter(function (c) { return norm(e.clubResident || '')
+      .indexOf(norm(chaineF(c.nom,60).split(' ')[0])) >= 0; })[0] || null;
     return r;
   }
   var vus = {};
-  function aleatoire(criteres, rng) {
-    criteres = criteres || {}; rng = rng || Math.random;
-    var pool = rechercher(criteres.recherche || '', criteres).resultats;
-    if (criteres.mecanique) pool = pool.filter(function (e) { return MECANIQUES[criteres.mecanique] && MECANIQUES[criteres.mecanique].types.indexOf(e.type) >= 0; });
+  function aleatoire(criteresBrut, rngBrut) {
+    var criteres = objetF(criteresBrut), rng = rngSainF(rngBrut);
+    var pool = rechercher(chaineF(criteres.recherche,120), criteres).resultats;
+    if (criteres.mecanique) pool = pool.filter(function (e) {
+      return MECANIQUES[criteres.mecanique]
+        && tableauF(MECANIQUES[criteres.mecanique].types).indexOf(e.type) >= 0; });
     var frais = pool.filter(function (e) { return !vus[e.id]; });
     if (!frais.length) { pool.forEach(function (e) { delete vus[e.id]; }); frais = pool; }
     if (!frais.length) return null;
@@ -177,7 +198,8 @@
     'mercato': { types: ['joueur', 'club'], libelle: 'Mercato' }, 'encheres': { types: ['joueur'], libelle: 'Enchères' },
     'defis-historiques': { types: ['joueur', 'record', 'competition'], libelle: 'Défis historiques' }, 'imposteur': { types: ['joueur', 'club', 'selection'], libelle: 'Jeu d’imposteur' }
   };
-  function compositionXI(clubId, rng) {
+  function compositionXI(clubId, rngBrut) {
+    var rng = rngSainF(rngBrut); void rng;
     var eff = JOUEURS.filter(function (j) { return j.club === clubId; });
     var schema = ['GB','DG','DC','DC','DD','MDF','MC','MO','AG','BU','AD'], pris = {}, xi = [];
     schema.forEach(function (poste) {
@@ -190,21 +212,33 @@
   function stats() { var s = {}; TOUT.forEach(function (e) { s[e.type] = (s[e.type] || 0) + 1; }); s.total = TOUT.length; return s; }
 
   /* ---------- Interface exploration ---------- */
-  function esc(s) { return String(s == null ? '—' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-  function initiales(nom) { return nom.split(' ').slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase(); }
+  function esc(s) { return String(s == null ? '—' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function initiales(nom) { return chaineF(nom,60).split(' ').filter(Boolean)
+    .slice(0, 2).map(function (w) { return w[0]; }).join('').toUpperCase() || '?'; }
   var TYPE_LABEL = { joueur: 'Joueur', club: 'Club', selection: 'Sélection', competition: 'Compétition', entraineur: 'Entraîneur', stade: 'Stade', maillot: 'Maillot', record: 'Record' };
-  function sousTitre(e) {
-    if (e.type === 'joueur') return [e.posteLabel || e.poste, clubParId[e.club] ? clubParId[e.club].nom : (e.clubsHistoriques || []).join(', '), e.nationalite, e.age ? e.age + ' ans' : e.epoque].filter(Boolean).join(' · ');
-    if (e.type === 'club') return [e.ville, e.pays, parId[e.ligue] ? parId[e.ligue].nom : ''].filter(Boolean).join(' · ');
-    if (e.type === 'stade') return [e.ville, e.pays, e.capacite ? e.capacite.toLocaleString('fr-FR') + ' places' : ''].filter(Boolean).join(' · ');
-    if (e.type === 'maillot') return e.genre + ' · ' + e.couleurs;
-    if (e.type === 'record') return e.valeur + ' · ' + e.periode;
-    return [e.pays, e.zone, e.confederation, e.nationalite, e.format].filter(Boolean).join(' · ');
+  function sousTitre(eBrut) {
+    var e = objetF(eBrut);
+    if (e.type === 'joueur') return [chaineF(e.posteLabel,60) || chaineF(e.poste,20),
+      clubParId[e.club] ? clubParId[e.club].nom
+        : tableauF(e.clubsHistoriques).filter(function (x) { return chaineF(x,60); }).join(', '),
+      chaineF(e.nationalite,60),
+      nombreF(e.age) ? nombreF(e.age) + ' ans' : chaineF(e.epoque,40)]
+      .filter(Boolean).join(' · ');
+    if (e.type === 'club') return [chaineF(e.ville,60), chaineF(e.pays,60),
+      parId[e.ligue] ? parId[e.ligue].nom : ''].filter(Boolean).join(' · ');
+    if (e.type === 'stade') return [chaineF(e.ville,60), chaineF(e.pays,60),
+      nombreF(e.capacite) ? nombreF(e.capacite).toLocaleString('fr-FR') + ' places' : '']
+      .filter(Boolean).join(' · ');
+    if (e.type === 'maillot') return chaineF(e.genre,40) + ' · ' + chaineF(e.couleurs,80);
+    if (e.type === 'record') return chaineF(e.valeur,80) + ' · ' + chaineF(e.periode,60);
+    return [e.pays, e.zone, e.confederation, e.nationalite, e.format]
+      .map(function (x) { return chaineF(x,80); }).filter(Boolean).join(' · ');
   }
-  function carte(e) {
-    var coul = e.couleur || e.couleurDominante || '#22c55e';
-    return '<button class="foot-carte" type="button" data-foot="' + e.id + '"><span class="foot-avatar" style="background:' + esc(coul) + '">' + esc(initiales(e.nom)) + '</span>' +
-      '<span class="foot-txt"><b>' + esc(e.nom) + '</b><small>' + esc(TYPE_LABEL[e.type]) + ' · ' + esc(sousTitre(e)) + '</small></span></button>';
+  function carte(eBrut) {
+    var e = objetF(eBrut);
+    var coul = couleurValideF(e.couleur) || couleurValideF(e.couleurDominante) || '#22c55e';
+    return '<button class="foot-carte" type="button" data-foot="' + esc(e.id) + '"><span class="foot-avatar" style="background:' + coul + '">' + esc(initiales(e.nom)) + '</span>' +
+      '<span class="foot-txt"><b>' + esc(e.nom) + '</b><small>' + esc(TYPE_LABEL[e.type] || e.type) + ' · ' + esc(sousTitre(e)) + '</small></span></button>';
   }
   var etatUI = { q: '', type: '', poste: '', nationalite: '', page: 24 };
   function ouvrir() {
@@ -218,21 +252,28 @@
     var r = rechercher(etatUI.q, filtres);
     var nats = Array.from(new Set(JOUEURS.map(function (j) { return j.nationalite; }))).sort();
     f.innerHTML = '<h2>⚽ Bibliothèque football</h2>' +
-      '<p>Échantillon réel vérifié, pas encore l’encyclopédie complète : ' + s.joueur + ' joueurs, ' + s.club + ' clubs, ' + s.entraineur + ' entraîneurs, ' + s.selection + ' sélections, ' + s.competition + ' compétitions, ' + s.stade + ' stades, ' + s.maillot + ' maillots, ' + s.record + ' records. </p>' +
+      '<p>Échantillon réel vérifié, pas encore l’encyclopédie complète : ' + nombreF(s.joueur) + ' joueurs, ' + nombreF(s.club) + ' clubs, ' + nombreF(s.entraineur) + ' entraîneurs, ' + nombreF(s.selection) + ' sélections, ' + nombreF(s.competition) + ' compétitions, ' + nombreF(s.stade) + ' stades, ' + nombreF(s.maillot) + ' maillots, ' + nombreF(s.record) + ' records. </p>' +
       '<input class="rech-input" id="foot-q" type="search" autocomplete="off" placeholder="Joueur, club, stade, record… (fautes tolérées)" value="' + esc(etatUI.q === '' ? '' : etatUI.q) + '">' +
-      '<div class="filtres"><label>Type<select id="foot-type"><option value="">Tous</option>' + Object.keys(TYPE_LABEL).map(function (t) { return '<option value="' + t + '"' + (etatUI.type === t ? ' selected' : '') + '>' + TYPE_LABEL[t] + 's</option>'; }).join('') + '</select></label>' +
-      '<label>Poste<select id="foot-poste"><option value="">Tous</option>' + POSTES.map(function (p) { return '<option value="' + p.code + '"' + (etatUI.poste === p.code ? ' selected' : '') + '>' + p.code + ' · ' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
+      '<div class="filtres"><label>Type<select id="foot-type"><option value="">Tous</option>' + Object.keys(TYPE_LABEL).map(function (t) { return '<option value="' + esc(t) + '"' + (etatUI.type === t ? ' selected' : '') + '>' + esc(TYPE_LABEL[t]) + 's</option>'; }).join('') + '</select></label>' +
+      '<label>Poste<select id="foot-poste"><option value="">Tous</option>' + POSTES.map(function (p) { return '<option value="' + esc(p.code) + '"' + (etatUI.poste === p.code ? ' selected' : '') + '>' + esc(p.code) + ' · ' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
       '<label>Nationalité<select id="foot-nat"><option value="">Toutes</option>' + nats.map(function (n) { return '<option' + (etatUI.nationalite === n ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select></label></div>' +
-      '<p role="status">' + r.total + ' résultat' + (r.total > 1 ? 's' : '') + (r.total > etatUI.page ? ' · ' + etatUI.page + ' affichés' : '') + '</p>' +
+      '<p role="status">' + nombreF(r.total) + ' résultat' + (r.total > 1 ? 's' : '') + (r.total > etatUI.page ? ' · ' + nombreF(etatUI.page) + ' affichés' : '') + '</p>' +
       '<div class="foot-liste">' + r.resultats.slice(0, etatUI.page).map(carte).join('') + '</div>' +
       (r.suggestions.length ? '<p>Aucun résultat exact. Tu cherchais peut-être :</p>' + r.suggestions.map(carte).join('') : '') +
       (r.total > etatUI.page ? '<button class="suggestion" type="button" id="foot-plus">Afficher plus</button>' : '') +
       '<h3>Requêtes mini-jeux, exemples vivants</h3><div class="foot-meca">' +
-      Object.keys(MECANIQUES).map(function (m) { return '<button class="suggestion" type="button" data-meca="' + m + '">' + esc(MECANIQUES[m].libelle) + '</button>'; }).join('') + '</div>' +
+      Object.keys(MECANIQUES).map(function (m) { return '<button class="suggestion" type="button" data-meca="' + esc(m) + '">' + esc(MECANIQUES[m].libelle) + '</button>'; }).join('') + '</div>' +
       '<div id="foot-detail"></div><button class="fermer" type="button" data-fermer>Fermer</button>';
     f.classList.add('ouvert'); var fond = document.querySelector('#fond'); if (fond) fond.classList.add('ouvert');
     var timer = null;
-    f.querySelector('#foot-q').addEventListener('input', function (ev) { clearTimeout(timer); timer = setTimeout(function () { etatUI.q = ev.target.value; etatUI.page = 24; ouvrir(); var inp = document.querySelector('#foot-q'); inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }, 180); });
+    f.querySelector('#foot-q').addEventListener('input', function (ev) {
+      clearTimeout(timer);
+      var valeur = ev.target.value;
+      timer = setTimeout(function () { etatUI.q = valeur; etatUI.page = 24; ouvrir();
+        var inp = document.querySelector('#foot-q');
+        if (inp) { inp.focus();
+          try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch (e) {} }
+      }, 180); });
     [['#foot-type', 'type'], ['#foot-poste', 'poste'], ['#foot-nat', 'nationalite']].forEach(function (p) {
       f.querySelector(p[0]).addEventListener('change', function (ev) { etatUI[p[1]] = ev.target.value; etatUI.page = 24; ouvrir(); });
     });
@@ -245,26 +286,28 @@
     var fermer = f.querySelector('[data-fermer]'); if (fermer) fermer.onclick = function () { f.classList.remove('ouvert'); if (fond) fond.classList.remove('ouvert'); };
   }
   function ligneRel(titre, items) {
-    if (!items || !items.length) return '';
-    return '<h4>' + esc(titre) + '</h4><div class="foot-liste">' + items.slice(0, 12).map(carte).join('') + '</div>';
+    if (!tableauF(items).length) return '';
+    return '<h4>' + esc(titre) + '</h4><div class="foot-liste">' + tableauF(items).slice(0, 12).map(carte).join('') + '</div>';
   }
-  function detail(e, intro) {
-    if (!e) return;
+  function detail(eBrut, intro) {
+    var e = objetF(eBrut);
+    if (!chaineF(e.id,140)) return;
     var zone = document.querySelector('#foot-detail'); if (!zone) return;
     var r = relations(e);
     var champs = [];
     Object.keys(e).forEach(function (k) {
       if (['id', 'type', 'nom', 'source', 'palmares'].indexOf(k) >= 0) return;
       var v = e[k]; if (v == null || v === '') v = '—';
-      if (Array.isArray(v)) v = v.join(', ');
+      if (Array.isArray(v)) v = v.map(function (x) { return chaineF(x,120); }).join(', ');
+      else if (v && typeof v === 'object') v = '—';
       if (k === 'club' && clubParId[v]) v = clubParId[v].nom;
       if (k === 'championnat' || k === 'ligue') v = parId[v] ? parId[v].nom : v;
       champs.push('<div class="foot-champ"><span>' + esc(k) + '</span><b>' + esc(v) + '</b></div>');
     });
     var palm = '';
-    if (e.palmares && typeof e.palmares === 'object') palm = '<p>🏆 ' + e.palmares.championnats + ' championnats · ' + e.palmares.coupes + ' coupes · ' + e.palmares.ligueDesChampions + ' Ligue des champions · ' + e.palmares.europaLeague + ' Europa · ' + e.palmares.conferenceLeague + ' Conférence</p>';
+    if (e.palmares && typeof e.palmares === 'object') palm = '<p>🏆 ' + nombreF(e.palmares.championnats) + ' championnats · ' + nombreF(e.palmares.coupes) + ' coupes · ' + nombreF(e.palmares.ligueDesChampions) + ' Ligue des champions · ' + nombreF(e.palmares.europaLeague) + ' Europa · ' + nombreF(e.palmares.conferenceLeague) + ' Conférence</p>';
     else if (e.palmares) palm = '<p>🏆 ' + esc(e.palmares) + '</p>';
-    zone.innerHTML = (intro ? '<p>' + esc(intro) + '</p>' : '') + '<h3>' + esc(e.nom) + '</h3><p>' + esc(TYPE_LABEL[e.type]) + ' · ' + esc(sousTitre(e)) + '</p>' + palm +
+    zone.innerHTML = (intro ? '<p>' + esc(intro) + '</p>' : '') + '<h3>' + esc(e.nom) + '</h3><p>' + esc(TYPE_LABEL[e.type] || e.type) + ' · ' + esc(sousTitre(e)) + '</p>' + palm +
       '<div class="foot-champs">' + champs.join('') + '</div>' +
       ligneRel('Club', r.club ? [r.club] : []) + ligneRel('Compétition', r.competition ? [r.competition] : []) +
       ligneRel('Sélection', r.selection ? [r.selection] : []) + ligneRel('Coéquipiers', r.coequipiers) +

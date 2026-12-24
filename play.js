@@ -4,58 +4,97 @@
 (() => {
   const ecran = document.getElementById('ecran-partie');
   const contenu = document.getElementById('partie-contenu');
-  let partie = null, proto = null, chronoInt = null;
-  const escP = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const nomsLocaux = () => { try { return JSON.parse(localStorage.getItem('qiduel-joueurs-locaux') || '[]'); } catch { return []; } };
+  let partie = null, proto = null, chronoInt = null, chronoGen = 0, resultatsPour = null;
+  const escP = (s) => String(s ?? '').replace(/[&<>"']/g,
+    (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const nombreP = (v, defaut = 0) => { const n = Number(v);
+    return Number.isFinite(n) ? n : defaut; };
+  const nomsLocaux = () => { try {
+      const n = JSON.parse(localStorage.getItem('qiduel-joueurs-locaux') || '[]');
+      if (!Array.isArray(n)) return [];
+      const vus = new Set(), out = [];
+      n.forEach(x => { if (typeof x !== 'string') return;
+        const nom = x.trim().slice(0, 20), cle = nom.toLowerCase();
+        if (nom && !vus.has(cle)) { vus.add(cle); out.push(nom); } });
+      return out;
+    } catch { return []; } };
+  const uneFois = fn => { let fait = false;
+    return (...args) => { if (fait) return; fait = true; return fn(...args); }; };
 
   function montrer(html) { contenu.innerHTML = html; ecran.classList.add('ouvert'); ecran.scrollTop = 0; }
-  function fermer() { clearInterval(chronoInt); ecran.classList.remove('ouvert'); partie = null; }
+  function fermer() { arreterChrono(); ecran.classList.remove('ouvert'); partie = null; }
   function bouton(id, texte, cls) { return '<button class="btn-partie ' + (cls || '') + '" type="button" id="' + id + '">' + texte + '</button>'; }
   function scoresHtml() {
-    return '<div class="scores-partie">' + [...partie.state.joueurs].sort((a,b) => b.score - a.score)
-      .map((j) => '<span><b>' + escP(j.pseudo) + '</b> ' + j.score + ' pts</span>').join('') + '</div>';
+    const joueurs = (partie && partie.state && Array.isArray(partie.state.joueurs))
+      ? partie.state.joueurs : [];
+    return '<div class="scores-partie">' + [...joueurs]
+      .sort((a,b) => nombreP(b.score) - nombreP(a.score))
+      .map((j) => '<span><b>' + escP(j.pseudo) + '</b> ' + nombreP(j.score) + ' pts</span>')
+      .join('') + '</div>';
   }
   function ecranPassage(joueur, action, suite) {
     montrer('<p class="partie-etape">📱 Passe le téléphone à</p><h2 class="partie-grand">' + escP(joueur.pseudo) + '</h2>' +
       '<p class="partie-note">Écran de confidentialité : les autres ne regardent pas. ' + escP(action) + '</p>' +
       bouton('p-pret', 'Je suis ' + escP(joueur.pseudo) + ', je suis prêt'));
-    document.getElementById('p-pret').addEventListener('click', suite);
+    document.getElementById('p-pret').addEventListener('click', uneFois(suite));
   }
   function chronoHtml() { return '<div class="chrono"><div class="chrono-barre" id="chrono-barre"></div></div><p class="partie-note" id="chrono-texte"></p>'; }
-  function demarrerChrono(secondes, onExpire) {
-    clearInterval(chronoInt);
+  function demarrerChrono(secondesBrut, onExpire) {
+    arreterChrono();
+    if (!partie) return;
+    const secondes = Math.min(3600, Math.max(1, nombreP(secondesBrut, 20)));
+    const gen = ++chronoGen;
+    let expire = false;
     partie.restartTimer(secondes);
     const maj = () => {
-      const restant = partie.tempsRestantMs();
+      if (expire || gen !== chronoGen || !partie) return;
+      const restant = Math.max(0, nombreP(partie.tempsRestantMs()));
       const barre = document.getElementById('chrono-barre');
       const texte = document.getElementById('chrono-texte');
-      if (barre) barre.style.width = Math.max(0, restant / (secondes * 10)) + '%';
+      if (barre) barre.style.width =
+        Math.min(100, Math.max(0, restant / (secondes * 10))) + '%';
       if (texte) texte.textContent = '⏱ ' + Math.ceil(restant / 1000) + ' s';
-      if (partie.tick()) { clearInterval(chronoInt); onExpire(); }
+      if (partie.tick()) { expire = true; arreterChrono();
+        if (typeof onExpire === 'function') onExpire(); }
     };
-    maj(); chronoInt = setInterval(maj, 200);
+    maj();
+    /* Si l'expiration a déjà eu lieu au premier tick, ne pas créer
+       d'intervalle fantôme qui ré-expirerait la manche suivante. */
+    if (!expire && gen === chronoGen) chronoInt = setInterval(maj, 200);
   }
-  function arreterChrono() { clearInterval(chronoInt); }
+  function arreterChrono() { chronoGen++; clearInterval(chronoInt); chronoInt = null; }
 
   function ecranRegles(suite) {
+    arreterChrono();
     montrer('<p class="partie-etape">Prototype du moteur · local, un seul téléphone</p><h2>' + escP(proto.manifest.nom) + '</h2>' +
       '<p class="partie-note">' + escP(proto.manifest.regles) + '</p>' +
       '<p class="partie-note">Joueurs : ' + partie.state.joueurs.map((j) => escP(j.pseudo)).join(', ') + '</p>' +
       bouton('p-commencer', 'Commencer la partie') + bouton('p-quitter', 'Changer de jeu', 'secondaire'));
-    document.getElementById('p-commencer').addEventListener('click', () => { partie.presentRules(); partie.start(); suite(); });
+    document.getElementById('p-commencer').addEventListener('click',
+      uneFois(() => { partie.presentRules(); partie.start(); suite(); }));
     document.getElementById('p-quitter').addEventListener('click', fermer);
   }
   function ecranResultats() {
+    arreterChrono();
+    if (!partie || !proto) return;
     const r = partie.finish();
-    if (window.QIDUEL_SOCIAL) { const fiche = (window.QIDUEL_CATALOGUE?.JEUX || []).find((j) => j.id === proto.id);
-      const resultat = { id: partie.state.id, jeuId: proto.id, jeuNom: proto.manifest.nom,
-        univers: fiche ? fiche.univers : 'football', dureeMs: r.dureeMs, egalite: r.egalite, classement: r.classement };
-      QIDUEL_SOCIAL.enregistrerResultatLocal(resultat); window.QIDUEL_COMP?.enregistrerResultatLocal(resultat); }
-    montrer('<p class="partie-etape">Résultats</p><h2>' + (r.egalite ? 'Égalité parfaite !' : '🏆 ' + escP(r.vainqueur.pseudo) + ' gagne !') + '</h2>' +
-      '<ol class="classement-partie">' + r.classement.map((c) => '<li><span>' + c.rang + '. ' + escP(c.pseudo) + '</span><b>' + c.score + ' pts</b><small>' + c.bonnes + ' ✓ · ' + c.mauvaises + ' ✗</small></li>').join('') + '</ol>' +
-      '<p class="partie-note">' + r.historique.length + ' manche(s) · durée ' + Math.round(r.dureeMs / 1000) + ' s · événements moteur : ' + partie.journal.length + '</p>' +
+    if (resultatsPour !== partie) { resultatsPour = partie;
+      if (window.QIDUEL_SOCIAL) {
+        const fiche = (Array.isArray(window.QIDUEL_CATALOGUE?.JEUX)
+          ? window.QIDUEL_CATALOGUE.JEUX : []).find((j) => j && j.id === proto.id);
+        const resultat = { id: partie.state.id, jeuId: proto.id,
+          jeuNom: proto.manifest.nom,
+          univers: fiche ? fiche.univers : 'football',
+          dureeMs: Math.max(0, nombreP(r.dureeMs)), egalite: !!r.egalite,
+          classement: Array.isArray(r.classement) ? r.classement : [] };
+        QIDUEL_SOCIAL.enregistrerResultatLocal(resultat);
+        window.QIDUEL_COMP?.enregistrerResultatLocal(resultat); } }
+    montrer('<p class="partie-etape">Résultats</p><h2>' + (r.egalite || !r.vainqueur ? 'Égalité parfaite !' : '🏆 ' + escP(r.vainqueur.pseudo) + ' gagne !') + '</h2>' +
+      '<ol class="classement-partie">' + (Array.isArray(r.classement) ? r.classement : []).map((c) => '<li><span>' + nombreP(c.rang) + '. ' + escP(c.pseudo) + '</span><b>' + nombreP(c.score) + ' pts</b><small>' + nombreP(c.bonnes) + ' ✓ · ' + nombreP(c.mauvaises) + ' ✗</small></li>').join('') + '</ol>' +
+      '<p class="partie-note">' + (Array.isArray(r.historique) ? r.historique.length : 0) + ' manche(s) · durée ' + Math.round(Math.max(0, nombreP(r.dureeMs)) / 1000) + ' s · événements moteur : ' + (Array.isArray(partie.journal) ? partie.journal.length : 0) + '</p>' +
       bouton('p-rejouer', 'Rejouer') + bouton('p-changer', 'Changer de jeu', 'secondaire'));
-    document.getElementById('p-rejouer').addEventListener('click', () => lancer(proto.id));
+    document.getElementById('p-rejouer').addEventListener('click',
+      uneFois(() => lancer(proto.id)));
     document.getElementById('p-changer').addEventListener('click', fermer);
   }
 
@@ -72,7 +111,7 @@
           const entree = partie.resolveRound(); qi++;
           montrer('<p class="partie-etape">Manche ' + qi + ' / ' + proto.questions.length + '</p><h2>Bonne réponse : ' + escP(entree.bonneReponse) + '</h2>' +
             scoresHtml() + bouton('p-suite', qi >= proto.questions.length ? 'Voir les résultats' : 'Question suivante'));
-          document.getElementById('p-suite').addEventListener('click', manche);
+          document.getElementById('p-suite').addEventListener('click', uneFois(manche));
           return;
         }
         const joueur = partie.state.joueurs[pi];
@@ -80,7 +119,9 @@
           partie.startTurn(joueur.id);
           montrer('<p class="partie-etape">Question ' + (qi + 1) + ' / ' + proto.questions.length + ' · ' + escP(joueur.pseudo) + '</p><h2>' + escP(q.enonce) + '</h2>' + chronoHtml() +
             '<div class="choix-partie">' + q.choix.map((c) => '<button type="button" data-choix="' + escP(c) + '">' + escP(c) + '</button>').join('') + '</div>');
+          let repondu = false;
           const repondre = (valeur) => {
+            if (repondu) return; repondu = true;
             arreterChrono();
             if (valeur != null) partie.dispatch({ cle: partie.state.id + '-q' + qi + '-' + joueur.id, type:'reponse', joueurId: joueur.id, valeur });
             pi++; tourJoueur();
@@ -113,7 +154,9 @@
           else if (choisis.size < 3) { choisis.add(p); b.classList.add('choisi'); }
           valider.textContent = 'Valider mon trio (' + choisis.size + '/3)';
         }));
+        let fini = false;
         const finir = () => {
+          if (fini) return; fini = true;
           arreterChrono();
           partie.dispatch({ cle: partie.state.id + '-trio-' + joueur.id, type:'reponse', joueurId: joueur.id, valeur:[...choisis] });
           pi++; composer();
@@ -131,15 +174,17 @@
           montrer('<p class="partie-etape">Résultat du vote</p><h2>Les trios</h2>' +
             trios.map((t) => '<p class="partie-note"><b>' + escP(t.joueur.pseudo) + '</b> : ' + t.trio.map(escP).join(' · ') + '</p>').join('') +
             scoresHtml() + bouton('p-suite', 'Voir les résultats'));
-          document.getElementById('p-suite').addEventListener('click', ecranResultats);
+          document.getElementById('p-suite').addEventListener('click', uneFois(ecranResultats));
           return;
         }
         const joueur = partie.state.joueurs[vi];
         ecranPassage(joueur, 'Vote pour le trio d’un autre joueur.', () => {
           montrer('<p class="partie-etape">Vote · ' + escP(joueur.pseudo) + '</p><h2>Quel trio mérite de gagner ?</h2>' + chronoHtml() +
             '<div class="choix-partie">' + trios.filter((t) => t.joueur.id !== joueur.id)
-              .map((t) => '<button type="button" data-vote="' + t.joueur.id + '"><b>' + escP(t.joueur.pseudo) + '</b><br>' + t.trio.map(escP).join(' · ') + '</button>').join('') + '</div>');
+              .map((t) => '<button type="button" data-vote="' + escP(t.joueur.id) + '"><b>' + escP(t.joueur.pseudo) + '</b><br>' + (Array.isArray(t.trio) ? t.trio : []).map(escP).join(' · ') + '</button>').join('') + '</div>');
+          let fini = false;
           const finir = (cible) => {
+            if (fini) return; fini = true;
             arreterChrono();
             if (cible) partie.dispatch({ cle: partie.state.id + '-vote-' + joueur.id, type:'vote', joueurId: joueur.id, cibleId: cible });
             vi++; tourVote();
@@ -177,7 +222,8 @@
       ecranPassage(joueur, 'Lis ton rôle secret, puis cache l’écran.', () => {
         montrer('<p class="partie-etape">Ton secret · ' + escP(joueur.pseudo) + '</p><h2>' + escP(partie.privateFor(joueur.id).info) + '</h2>' +
           bouton('p-cache', 'J’ai compris, je cache'));
-        document.getElementById('p-cache').addEventListener('click', () => { pi++; reveler(); });
+        document.getElementById('p-cache').addEventListener('click',
+          uneFois(() => { pi++; reveler(); }));
       });
     };
     const indices = () => {
@@ -189,9 +235,12 @@
           montrer('<p class="partie-etape">Indice · ' + escP(joueur.pseudo) + '</p><h2>Ton indice</h2>' + chronoHtml() +
             '<input class="rech-input" id="p-indice" maxlength="60" autocomplete="off" placeholder="Un indice, pas le nom !">' +
             bouton('p-valider', 'Valider mon indice'));
+          let fini = false;
           const finir = () => {
+            if (fini) return; fini = true;
             arreterChrono();
-            const v = document.getElementById('p-indice').value.trim() || '(aucun indice)';
+            const champ = document.getElementById('p-indice');
+            const v = (champ ? champ.value.trim() : '') || '(aucun indice)';
             partie.dispatch({ cle: partie.state.id + '-indice-' + joueur.id, type:'reponse', joueurId: joueur.id, valeur: v });
             ii++; tour();
           };
@@ -212,15 +261,17 @@
             '<p class="partie-note">L’imposteur était <b>' + escP(imposteur.pseudo) + '</b>. Héros secret : ' + escP(heros) + '</p>' +
             joueurs.map((j) => '<p class="partie-note"><b>' + escP(j.pseudo) + '</b> : « ' + escP((partie.state.reponses[j.id] || {}).valeur || '') + ' »</p>').join('') +
             scoresHtml() + bouton('p-suite', 'Voir les résultats'));
-          document.getElementById('p-suite').addEventListener('click', ecranResultats);
+          document.getElementById('p-suite').addEventListener('click', uneFois(ecranResultats));
           return;
         }
         const joueur = joueurs[vi];
         ecranPassage(joueur, 'Vote pour le joueur que tu soupçonnes.', () => {
           montrer('<p class="partie-etape">Vote · ' + escP(joueur.pseudo) + '</p><h2>Qui est l’imposteur ?</h2>' + chronoHtml() +
             '<div class="choix-partie">' + joueurs.filter((j) => j.id !== joueur.id)
-              .map((j) => '<button type="button" data-vote="' + j.id + '">' + escP(j.pseudo) + '</button>').join('') + '</div>');
+              .map((j) => '<button type="button" data-vote="' + escP(j.id) + '">' + escP(j.pseudo) + '</button>').join('') + '</div>');
+          let fini = false;
           const finir = (cible) => {
+            if (fini) return; fini = true;
             arreterChrono();
             if (cible) partie.dispatch({ cle: partie.state.id + '-vote-' + joueur.id, type:'vote', joueurId: joueur.id, cibleId: cible });
             vi++; tour();
@@ -235,6 +286,8 @@
   }
 
   function lancer(id) {
+    arreterChrono();
+    if (typeof id !== 'string' || !id) return false;
     if (id.indexOf('foot-') === 0) {
       if (window.EMOVIE_JEUX_FOOT) { window.EMOVIE_JEUX_FOOT.ouvrir(id); return true; }
       if (window.EMOVIE_CHARGER_JEUX_FOOT) { window.EMOVIE_CHARGER_JEUX_FOOT(function () { window.EMOVIE_JEUX_FOOT.ouvrir(id); }); return true; }
@@ -249,15 +302,18 @@
     if (!proto) return false;
     const noms = nomsLocaux();
     if (noms.length < proto.manifest.joueursMin) {
-      toast(proto.manifest.nom + ' : il faut au moins ' + proto.manifest.joueursMin + ' joueurs locaux');
-      ouvrirFeuille('feuille-local');
+      if (typeof window.toast === 'function')
+        window.toast(proto.manifest.nom + ' : il faut au moins '
+          + proto.manifest.joueursMin + ' joueurs locaux');
+      if (typeof window.ouvrirFeuille === 'function')
+        window.ouvrirFeuille('feuille-local');
       return false;
     }
     const manifest = { ...proto.manifest };
     partie = QIDUEL_ENGINE.createGame({ manifest, transport: QIDUEL_ENGINE.LocalTransport });
     noms.slice(0, proto.manifest.joueursMax).forEach((nom) => partie.addPlayer({ pseudo: nom }));
     partie.setPhase('salon');
-    fermerFeuille();
+    if (typeof window.fermerFeuille === 'function') window.fermerFeuille();
     ecranRegles(() => {
       if (id === 'quiz-foot-express') jouerQuiz();
       else if (id === 'meilleur-trio') jouerTrio();

@@ -5,15 +5,26 @@
    aucune partie annulée/non validée dans les stats officielles, local non
    synchronisé distingué du vérifié en ligne (Supabase pas encore branché). */
 const EMOVIE_CARRIERE = (() => {
-  const norm = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const num = v => (Number.isFinite(+v) ? +v : 0);
-  const pct = (a, b) => (b ? Math.round(100 * a / b) : 0);
+  const norm = s => (typeof s === 'string' ? s : '').normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const objet = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const tableau = v => Array.isArray(v) ? v : [];
+  const chaine = (v, max = 120) => typeof v === 'string' ? v.slice(0, max) : '';
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+  const entier = (v, min, max, defaut) =>
+    Math.min(max, Math.max(min, Math.floor(Number.isFinite(Number(v)) ? Number(v) : defaut)));
+  const dateValide = v => { if (v == null || v === '' || typeof v === 'boolean') return null;
+    const d = v instanceof Date ? new Date(v.getTime()) : new Date(v);
+    return Number.isFinite(d.getTime()) ? d : null; };
+  const dateISO = v => { const d = dateValide(v); return d ? d.toISOString() : null; };
+  const pct = (a, b) => (num(b) > 0
+    ? Math.min(100, Math.max(0, Math.round(100 * num(a) / num(b)))) : 0);
   const ANCRE_SAISON = new Date('2026-12-23T00:00:00').getTime();
   const DUREE_SAISON = 70 * 864e5;
 
   /* ---------- Événements de partie : validation et déduplication ---------- */
   function estValidee(h) {
-    if (!h || !h.id || !h.jeuId) return false;
+    if (!h || typeof h !== 'object' || !chaine(h.id,140) || !chaine(h.jeuId,140)) return false;
     if (h.valide === false) return false;
     if (['annulee', 'annule', 'non-validee', 'interrompue'].includes(norm(h.statut))) return false;
     return ['victoire', 'defaite', 'egalite'].includes(h.issue);
@@ -25,27 +36,39 @@ const EMOVIE_CARRIERE = (() => {
      non validées, trie chronologiquement croissant. */
   function evenements(historique = []) {
     const vus = new Set(), out = [];
-    [...historique].forEach(h => {
+    tableau(historique).forEach(h => {
       if (!estValidee(h) || vus.has(h.id)) return;
-      vus.add(h.id); out.push({ ...h, source: sourceDe(h), details: h.details || {} });
+      vus.add(h.id);
+      out.push({ ...h, jeuNom: chaine(h.jeuNom,120) || h.jeuId,
+        univers: chaine(h.univers,40) || 'football',
+        score: num(h.score), xp: Math.max(0, num(h.xp)),
+        dureeMs: Math.max(0, num(h.dureeMs)),
+        rang: h.rang == null ? null : entier(h.rang,1,1000,1),
+        joueurs: h.joueurs == null ? null : entier(h.joueurs,0,1000,0),
+        mode: chaine(h.mode,40), competition: chaine(h.competition,120),
+        adversaires: tableau(h.adversaires).filter(x => chaine(x,20))
+          .map(x => chaine(x,20)).slice(0,50),
+        source: sourceDe(h), details: objet(h.details) });
     });
-    return out.sort((a, b) => new Date(a.date) - new Date(b.date));
+    return out.sort((a, b) => (dateValide(a.date)?.getTime() ?? Infinity)
+      - (dateValide(b.date)?.getTime() ?? Infinity));
   }
   function suspectes(historique = []) {
     return evenements(historique).filter(h =>
-      (h.dureeMs > 0 && h.dureeMs < 3000) || num(h.score) > 100000 || h.suspect)
+      (num(h.dureeMs) > 0 && num(h.dureeMs) < 3000) || num(h.score) > 100000 || h.suspect === true)
       .map(h => ({ id: h.id, jeuNom: h.jeuNom || h.jeuId, date: h.date,
         raison: h.suspect ? 'signalée' : (num(h.score) > 100000 ? 'score impossible' : 'partie éclair') }));
   }
 
   /* ---------- Statistiques globales ---------- */
-  function statsGlobales(historique = [], extra = {}) {
+  function statsGlobales(historique = [], extraBrut = {}) {
+    const extra = objet(extraBrut);
     const ev = evenements(historique);
     const s = { parties: ev.length, victoires: 0, defaites: 0, nuls: 0, points: 0, xp: 0,
       correctes: 0, incorrectes: 0, reponses: 0, tempsReponseMs: 0, indices: 0,
       defisReussis: 0, defisEchoues: 0, participationsEquipe: 0, tempsJeuMs: 0,
       serieActuelle: 0, meilleureSerie: 0, meilleurScore: 0,
-      tournois: num(extra.tournois), trophees: num(extra.trophees),
+      tournois: Math.max(0, num(extra.tournois)), trophees: Math.max(0, num(extra.trophees)),
       parSource: { local: 0, 'online-verifie': 0 }, detailsTransmis: 0 };
     let serie = 0;
     ev.forEach(h => {
@@ -54,13 +77,17 @@ const EMOVIE_CARRIERE = (() => {
       else if (h.issue === 'defaite') { s.defaites++; serie = 0; }
       else s.nuls++;
       s.meilleureSerie = Math.max(s.meilleureSerie, serie);
-      s.points += num(h.score); s.xp += num(h.xp); s.tempsJeuMs += num(h.dureeMs);
+      s.points += num(h.score); s.xp += Math.max(0, num(h.xp));
+      s.tempsJeuMs += Math.max(0, num(h.dureeMs));
       s.meilleurScore = Math.max(s.meilleurScore, num(h.score));
       s.parSource[h.source]++;
       if (Object.keys(d).length) s.detailsTransmis++;
-      s.correctes += num(d.reponsesCorrectes); s.incorrectes += num(d.reponsesIncorrectes);
-      s.tempsReponseMs += num(d.tempsReponseMs); s.indices += num(d.indicesUtilises);
-      s.defisReussis += num(d.defisReussis); s.defisEchoues += num(d.defisEchoues);
+      s.correctes += Math.max(0, num(d.reponsesCorrectes));
+      s.incorrectes += Math.max(0, num(d.reponsesIncorrectes));
+      s.tempsReponseMs += Math.max(0, num(d.tempsReponseMs));
+      s.indices += Math.max(0, num(d.indicesUtilises));
+      s.defisReussis += Math.max(0, num(d.defisReussis));
+      s.defisEchoues += Math.max(0, num(d.defisEchoues));
       if (d.equipe || d.participationEquipe) s.participationsEquipe++;
     });
     s.serieActuelle = serie;
@@ -125,8 +152,10 @@ const EMOVIE_CARRIERE = (() => {
       j.tauxVictoire = pct(j.victoires, j.parties);
       j.scoreMoyen = j.parties ? Math.round(j.points / j.parties) : 0;
       const evJeu = ev.filter(h => h.jeuId === j.jeuId);
-      extracteurs.filter(x => evJeu.some(x.concerne)).forEach(x => {
-        j.specifiques[x.nom] = x.extraire(evJeu.filter(x.concerne)); });
+      tableau(extracteurs).filter(x => x && typeof x.concerne === 'function'
+        && typeof x.extraire === 'function' && evJeu.some(x.concerne)).forEach(x => {
+        try { j.specifiques[chaine(x.nom,80)] = objet(x.extraire(evJeu.filter(x.concerne))); }
+        catch {} });
     });
     return Object.values(par).sort((a, b) => b.parties - a.parties || b.points - a.points);
   }
@@ -140,7 +169,7 @@ const EMOVIE_CARRIERE = (() => {
       { id: 'score', nom: 'Plus grand score en une partie', unite: 'pts',
         valeur: h => num(h.score) || null },
       { id: 'victoire-rapide', nom: 'Victoire la plus rapide', unite: 's', inverse: true,
-        valeur: h => (h.issue === 'victoire' && h.dureeMs > 0) ? Math.round(h.dureeMs / 100) / 10 : null },
+        valeur: h => (h.issue === 'victoire' && num(h.dureeMs) > 0) ? Math.round(num(h.dureeMs) / 100) / 10 : null },
       { id: 'blind', nom: 'Meilleur classement aveugle', unite: 'pts',
         valeur: h => contient(h, ['blind']) ? (num(h.score) || null) : null },
       { id: 'identifies', nom: 'Plus de joueurs identifiés en une partie', unite: 'joueurs',
@@ -152,7 +181,8 @@ const EMOVIE_CARRIERE = (() => {
         const v = d.valeur(h); if (v === null || v === undefined) return;
         if (!best || (d.inverse ? v < best.valeur : v > best.valeur)) {
           best = { valeur: v, date: h.date, jeuId: h.jeuId, jeuNom: h.jeuNom || h.jeuId,
-            contexte: (h.competition || h.mode || 'local') + ' · rang ' + (h.rang || '—') + '/' + (h.joueurs || '—'),
+            contexte: (chaine(h.competition,120) || chaine(h.mode,40) || 'local')
+              + ' · rang ' + (h.rang ?? '—') + '/' + (h.joueurs ?? '—'),
             preuveId: h.id };
           historiqueRec.push({ valeur: v, date: h.date, preuveId: h.id });
         }
@@ -168,7 +198,8 @@ const EMOVIE_CARRIERE = (() => {
         if (c > m) { m = c; preuve = h; } });
       return { valeur: m || null, date: preuve && preuve.date,
         jeuNom: preuve && (preuve.jeuNom || preuve.jeuId), preuveId: preuve && preuve.id,
-        contexte: preuve ? 'série close le ' + String(preuve.date).slice(0, 10) : '', historique: [] };
+        contexte: preuve && dateISO(preuve.date)
+          ? 'série close le ' + dateISO(preuve.date).slice(0, 10) : '', historique: [] };
     };
     out.push({ id: 'serie-victoires', nom: 'Plus longue série de victoires', unite: 'victoires',
       ...serieMax(() => true) });
@@ -208,33 +239,39 @@ const EMOVIE_CARRIERE = (() => {
   }
 
   /* ---------- Historique filtrable ---------- */
-  function filtrerHistorique(historique = [], f = {}) {
+  function filtrerHistorique(historique = [], fBrut = {}) {
+    const f = objet(fBrut), depuis = dateValide(f.depuis), jusqua = dateValide(f.jusqua);
     return evenements(historique).reverse().filter(h => {
-      if (f.jeuId && h.jeuId !== f.jeuId) return false;
-      if (f.issue && h.issue !== f.issue) return false;
-      if (f.mode && (h.mode || 'local') !== f.mode) return false;
-      if (f.competition && norm(h.competition) !== norm(f.competition)) return false;
-      if (f.depuis && new Date(h.date) < new Date(f.depuis)) return false;
-      if (f.jusqua && new Date(h.date) > new Date(f.jusqua)) return false;
+      if (chaine(f.jeuId,140) && h.jeuId !== f.jeuId) return false;
+      if (chaine(f.issue,20) && h.issue !== f.issue) return false;
+      if (chaine(f.mode,40) && (h.mode || 'local') !== f.mode) return false;
+      if (chaine(f.competition,120) && norm(h.competition) !== norm(f.competition)) return false;
+      const d = dateValide(h.date);
+      if (depuis && (!d || d < depuis)) return false;
+      if (jusqua && (!d || d > jusqua)) return false;
       return true;
     });
   }
 
   /* ---------- Graphiques exacts, périodes indiquées ---------- */
-  const niveauDepuisXp = xp => Math.max(1, Math.floor(Math.sqrt(Math.max(0, xp) / 100)) + 1);
-  function seriesHebdo(historique = [], semaines = 8, maintenant = new Date()) {
+  const niveauDepuisXp = xp => Math.min(999,
+    Math.max(1, Math.floor(Math.sqrt(Math.max(0, num(xp)) / 100)) + 1));
+  function seriesHebdo(historique = [], semainesBrut = 8, maintenantBrut = new Date()) {
     const ev = evenements(historique);
-    const lundi = d => { const x = new Date(d); x.setHours(0, 0, 0, 0);
+    const semaines = entier(semainesBrut, 1, 104, 8);
+    const maintenant = dateValide(maintenantBrut) || new Date();
+    const lundi = d => { const x = dateValide(d) || new Date(); x.setHours(0, 0, 0, 0);
       x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; };
     const fin = lundi(maintenant), out = [];
-    let xpCum = ev.filter(h => new Date(h.date) < new Date(fin - (semaines - 1) * 7 * 864e5))
-      .reduce((a, h) => a + num(h.xp), 0);
-    let ptsCum = ev.filter(h => new Date(h.date) < new Date(fin - (semaines - 1) * 7 * 864e5))
-      .reduce((a, h) => a + num(h.score), 0);
+    const avant = h => { const d = dateValide(h.date);
+      return !!d && d < new Date(fin - (semaines - 1) * 7 * 864e5); };
+    let xpCum = ev.filter(avant).reduce((a, h) => a + Math.max(0, num(h.xp)), 0);
+    let ptsCum = ev.filter(avant).reduce((a, h) => a + num(h.score), 0);
     for (let i = semaines - 1; i >= 0; i--) {
       const debut = new Date(fin - i * 7 * 864e5), finS = new Date(debut.getTime() + 7 * 864e5);
-      const sem = ev.filter(h => new Date(h.date) >= debut && new Date(h.date) < finS);
-      xpCum += sem.reduce((a, h) => a + num(h.xp), 0);
+      const sem = ev.filter(h => { const d = dateValide(h.date);
+        return !!d && d >= debut && d < finS; });
+      xpCum += sem.reduce((a, h) => a + Math.max(0, num(h.xp)), 0);
       ptsCum += sem.reduce((a, h) => a + num(h.score), 0);
       out.push({ debut: debut.toISOString(), label: debut.toLocaleDateString('fr-FR',
           { day: '2-digit', month: '2-digit' }),
@@ -244,10 +281,12 @@ const EMOVIE_CARRIERE = (() => {
     }
     return out;
   }
-  function comparerPeriodes(historique = [], jours = 7, maintenant = new Date()) {
-    const ev = evenements(historique), t = new Date(maintenant).getTime();
-    const fenetre = (debut, fin) => statsGlobales(
-      ev.filter(h => new Date(h.date).getTime() >= debut && new Date(h.date).getTime() < fin));
+  function comparerPeriodes(historique = [], joursBrut = 7, maintenantBrut = new Date()) {
+    const ev = evenements(historique);
+    const jours = entier(joursBrut, 1, 3650, 7);
+    const t = (dateValide(maintenantBrut) || new Date()).getTime();
+    const fenetre = (debut, fin) => statsGlobales(ev.filter(h => {
+      const d = dateValide(h.date); return !!d && d.getTime() >= debut && d.getTime() < fin; }));
     const actuelle = fenetre(t - jours * 864e5, t + 1);
     const precedente = fenetre(t - 2 * jours * 864e5, t - jours * 864e5);
     return { jours, actuelle, precedente,
@@ -258,11 +297,19 @@ const EMOVIE_CARRIERE = (() => {
   }
 
   /* ---------- Comparaison de deux profils ---------- */
-  function comparer(a, b) {
+  function comparer(aBrut, bBrut) {
+    const sain = x => { const o = objet(x); return {
+      victoires: Math.max(0, num(o.victoires)), tauxVictoire: pct(o.tauxVictoire, 100),
+      points: num(o.points), niveau: entier(o.niveau,1,999,1),
+      tournoisGagnes: Math.max(0, num(o.tournoisGagnes)),
+      meilleureSerie: Math.max(0, num(o.meilleureSerie)),
+      parties: Math.max(0, num(o.parties)),
+      tempsReponseMoyenMs: num(o.tempsReponseMoyenMs) > 0 ? num(o.tempsReponseMoyenMs) : null }; };
+    const a = sain(aBrut), b = sain(bBrut);
     const lignes = [
       ['Victoires', a.victoires, b.victoires], ['Taux de réussite %', a.tauxVictoire, b.tauxVictoire],
-      ['Points cumulés', a.points, b.points], ['Niveau', a.niveau || 1, b.niveau || 1],
-      ['Tournois remportés', a.tournoisGagnes || 0, b.tournoisGagnes || 0],
+      ['Points cumulés', a.points, b.points], ['Niveau', a.niveau, b.niveau],
+      ['Tournois remportés', a.tournoisGagnes, b.tournoisGagnes],
       ['Meilleure série', a.meilleureSerie, b.meilleureSerie],
       ['Parties', a.parties, b.parties],
     ].map(([nom, va, vb]) => ({ nom, a: va, b: vb,
@@ -280,12 +327,17 @@ const EMOVIE_CARRIERE = (() => {
 
   /* ---------- Saisons et carrière (archive sans effacer) ---------- */
   function saisonDe(date) {
-    const numero = Math.max(1, Math.floor((new Date(date) - ANCRE_SAISON) / DUREE_SAISON) + 1);
+    const d = dateValide(date) || new Date(ANCRE_SAISON);
+    const numero = Math.min(10000, Math.max(1,
+      Math.floor((d.getTime() - ANCRE_SAISON) / DUREE_SAISON) + 1));
     const debut = ANCRE_SAISON + (numero - 1) * DUREE_SAISON;
     return { numero, debut: new Date(debut).toISOString(),
       fin: new Date(debut + DUREE_SAISON - 1).toISOString() };
   }
-  function carriereSaisons(historique = [], maintenant = new Date(), archives = []) {
+  function carriereSaisons(historique = [], maintenantBrut = new Date(), archivesBrut = []) {
+    const maintenant = dateValide(maintenantBrut) || new Date();
+    const archives = tableau(archivesBrut).filter(a => a && typeof a === 'object')
+      .map(a => reparerArchive(a));
     const ev = evenements(historique), par = {};
     ev.forEach(h => { const s = saisonDe(h.date);
       (par[s.numero] = par[s.numero] || { ...s, parties: [] }).parties.push(h); });
@@ -303,22 +355,39 @@ const EMOVIE_CARRIERE = (() => {
     }).sort((a, b) => b.numero - a.numero);
     if (!saisons.some(s => s.actuelle)) saisons.unshift({ ...saisonDe(maintenant),
       actuelle: true, parties: 0, victoires: 0, tauxVictoire: 0, points: 0,
-      niveauAtteint: niveauDepuisXp(ev.reduce((a, h) => a + num(h.xp), 0)),
+      niveauAtteint: niveauDepuisXp(ev.reduce((a, h) => a + Math.max(0, num(h.xp)), 0)),
       divisionAtteinte: null, meilleurClassement: null, trophees: [] });
     const mouvements = archives.filter(a => a.mouvement)
       .map(a => ({ saison: a.numero, mouvement: a.mouvement }));
     return { saisons, mouvements };
   }
   /* Archive la saison écoulée sans toucher à l'historique de carrière. */
-  function archiverSaison(etat, numero, bilan) {
-    if (etat.archivesSaisons.some(a => a.numero === numero)) return { ok: false, raison: 'déjà archivée' };
-    etat.archivesSaisons.push({ numero, ...bilan, archiveeLe: new Date().toISOString() });
+  function reparerArchive(brut) {
+    const a = objet(brut);
+    return { ...a, numero: entier(a.numero, 1, 10000, 1),
+      niveauAtteint: a.niveauAtteint == null ? null : entier(a.niveauAtteint,1,999,1),
+      divisionAtteinte: chaine(a.divisionAtteinte,60) || null,
+      meilleurClassement: a.meilleurClassement == null ? null
+        : entier(a.meilleurClassement,1,1000000,1),
+      trophees: tableau(a.trophees).filter(x => chaine(x,120))
+        .map(x => chaine(x,120)).slice(0,100),
+      mouvement: chaine(a.mouvement,80) || null,
+      archiveeLe: dateISO(a.archiveeLe) };
+  }
+  function archiverSaison(etatBrut, numeroBrut, bilan) {
+    const etat = etatSain(etatBrut), numero = entier(numeroBrut,1,10000,0);
+    if (!numero) return { ok: false, raison: 'saison invalide' };
+    if (etat.archivesSaisons.some(a => a && a.numero === numero))
+      return { ok: false, raison: 'déjà archivée' };
+    etat.archivesSaisons.push(reparerArchive(
+      { ...objet(bilan), numero, archiveeLe: new Date().toISOString() }));
     return { ok: true };
   }
 
   /* ---------- Confidentialité ---------- */
   const VISIBILITES = ['public', 'amis', 'prive'];
-  function peutVoir(prefs, relation, quoi) {
+  function peutVoir(prefsBrut, relation, quoi) {
+    const prefs = objet(prefsBrut);
     if (relation === 'soi') return true;
     const vis = VISIBILITES.includes(prefs.visibilite) ? prefs.visibilite : 'public';
     if (vis === 'prive') return false;
@@ -331,36 +400,47 @@ const EMOVIE_CARRIERE = (() => {
   }
 
   /* ---------- Hall of Fame (depuis données réelles fournies) ---------- */
-  function hallOfFame(src = {}) {
+  function hallOfFame(srcBrut = {}) {
+    const src = objet(srcBrut);
     const trophees = [];
-    (src.competitions || []).forEach(c => {
+    tableau(src.competitions).filter(c => c && typeof c === 'object').forEach(c => {
       const moi = src.pseudo;
       if (c.statut === 'terminee' && norm(c.vainqueur) === norm(moi))
         trophees.push({ type: c.format === 'championnat' || c.format === 'ligue-privee'
-            ? 'Championnat gagné' : 'Tournoi remporté', icone: '🏆', nom: c.nom,
-          description: 'Vainqueur · ' + (c.format || 'compétition'), date: c.fin || c.debut });
-      else if (c.statut === 'terminee' && (c.participants || []).some(p => norm(p) === norm(moi)))
-        trophees.push({ type: 'Finale / compétition disputée', icone: '🎖️', nom: c.nom,
-          description: 'Vainqueur : ' + (c.vainqueur || '—'), date: c.fin || c.debut });
+            ? 'Championnat gagné' : 'Tournoi remporté', icone: '🏆', nom: chaine(c.nom,120),
+          description: 'Vainqueur · ' + (chaine(c.format,40) || 'compétition'),
+          date: dateISO(c.fin || c.debut) });
+      else if (c.statut === 'terminee' && tableau(c.participants).some(p => norm(p) === norm(moi)))
+        trophees.push({ type: 'Finale / compétition disputée', icone: '🎖️',
+          nom: chaine(c.nom,120), description: 'Vainqueur : ' + (chaine(c.vainqueur,20) || '—'),
+          date: dateISO(c.fin || c.debut) });
     });
-    (src.tournois || []).filter(t => norm(t.vainqueur) === norm(src.pseudo))
-      .forEach(t => trophees.push({ type: 'Tournoi remporté', icone: '🏆', nom: t.nom,
-        description: 'Format ' + (t.format || 'élimination'), date: t.date || null }));
-    (src.badges || []).forEach(b => trophees.push({
+    tableau(src.tournois).filter(t => t && typeof t === 'object'
+        && norm(t.vainqueur) === norm(src.pseudo))
+      .forEach(t => trophees.push({ type: 'Tournoi remporté', icone: '🏆',
+        nom: chaine(t.nom,120),
+        description: 'Format ' + (chaine(t.format,40) || 'élimination'),
+        date: dateISO(t.date) }));
+    tableau(src.badges).filter(b => b && typeof b === 'object').forEach(b => trophees.push({
       type: ['epique', 'legendaire'].includes(b.rarete) ? 'Badge rare' : 'Succès débloqué',
-      icone: b.icone || '🏅', nom: b.nom, description: b.condition || b.categorie || '',
-      date: b.date || null }));
-    (src.titres || []).filter(t => t.debloque).forEach(t => trophees.push({
-      type: 'Titre obtenu', icone: '🏷️', nom: t.nom, description: t.condition || '', date: null }));
-    (src.albums || []).filter(a => a.complet).forEach(a => trophees.push({
-      type: 'Collection terminée', icone: '🃏', nom: (a.album && a.album.nom) || a.nom,
-      description: 'Album complété', date: null }));
-    (src.recompenses || []).forEach(r => trophees.push({
-      type: 'Récompense spéciale', icone: '🎁', nom: r.nom || r.titre,
-      description: r.description || '', date: r.date || null }));
-    (src.distinctions || []).forEach(d => trophees.push({
-      type: 'Distinction saisonnière', icone: '🌟', nom: d.nom,
-      description: d.description || '', date: d.date || null }));
+      icone: chaine(b.icone,20) || '🏅', nom: chaine(b.nom,120),
+      description: chaine(b.condition,200) || chaine(b.categorie,80),
+      date: dateISO(b.date) }));
+    tableau(src.titres).filter(t => t && typeof t === 'object' && t.debloque)
+      .forEach(t => trophees.push({ type: 'Titre obtenu', icone: '🏷️',
+        nom: chaine(t.nom,120), description: chaine(t.condition,200), date: null }));
+    tableau(src.albums).filter(a => a && typeof a === 'object' && a.complet)
+      .forEach(a => trophees.push({ type: 'Collection terminée', icone: '🃏',
+        nom: chaine(objet(a.album).nom,120) || chaine(a.nom,120),
+        description: 'Album complété', date: null }));
+    tableau(src.recompenses).filter(r => r && typeof r === 'object')
+      .forEach(r => trophees.push({ type: 'Récompense spéciale', icone: '🎁',
+        nom: chaine(r.nom,120) || chaine(r.titre,120),
+        description: chaine(r.description,200), date: dateISO(r.date) }));
+    tableau(src.distinctions).filter(d => d && typeof d === 'object')
+      .forEach(d => trophees.push({ type: 'Distinction saisonnière', icone: '🌟',
+        nom: chaine(d.nom,120), description: chaine(d.description,200),
+        date: dateISO(d.date) }));
     return trophees.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   }
 
@@ -371,15 +451,42 @@ const EMOVIE_CARRIERE = (() => {
         tropheesVisibles: true, activiteMasquee: false },
       journalModifications: [] };
   }
+  function reparerEtat(brut) {
+    const e = objet(brut), base = etatInitial(), conf = objet(e.confidentialite);
+    return { ...base, ...e, version: 1,
+      specialitesFavorites: [...new Set(tableau(e.specialitesFavorites)
+        .filter(x => SPECIALITES.some(sp => sp.id === x)))].slice(0, 3),
+      archivesSaisons: tableau(e.archivesSaisons)
+        .filter(a => a && typeof a === 'object').map(a => reparerArchive(a)).slice(0, 200),
+      confidentialite: {
+        visibilite: VISIBILITES.includes(conf.visibilite) ? conf.visibilite : 'public',
+        statsPubliques: conf.statsPubliques !== false,
+        historiquePrive: conf.historiquePrive === true,
+        tropheesVisibles: conf.tropheesVisibles !== false,
+        activiteMasquee: conf.activiteMasquee === true },
+      journalModifications: tableau(e.journalModifications)
+        .filter(j => j && typeof j === 'object')
+        .map(j => ({ date: dateISO(j.date) || new Date(0).toISOString(),
+          action: chaine(j.action,60), valeur: chaine(j.valeur,60) })).slice(0, 200) };
+  }
+  function etatSain(etat) {
+    if (!etat || typeof etat !== 'object') return etatInitial();
+    if (!Array.isArray(etat.specialitesFavorites)) etat.specialitesFavorites = [];
+    if (!Array.isArray(etat.archivesSaisons)) etat.archivesSaisons = [];
+    if (!Array.isArray(etat.journalModifications)) etat.journalModifications = [];
+    etat.confidentialite = objet(etat.confidentialite);
+    return etat;
+  }
   function restaurer(json) {
     try { const e = JSON.parse(json);
-      if (!e || e.version !== 1) return etatInitial();
-      return { ...etatInitial(), ...e,
-        confidentialite: { ...etatInitial().confidentialite, ...(e.confidentialite || {}) } };
+      if (e && typeof e === 'object' && !Array.isArray(e)) return reparerEtat(e);
     } catch { return etatInitial(); }
+    return etatInitial();
   }
   const serialiser = etat => JSON.stringify(etat);
-  function basculerFavorite(etat, id) {
+  function basculerFavorite(etatBrut, id) {
+    const etat = etatSain(etatBrut);
+    if (!SPECIALITES.some(sp => sp.id === id)) return { ok: false, raison: 'spécialité inconnue' };
     const i = etat.specialitesFavorites.indexOf(id);
     if (i >= 0) etat.specialitesFavorites.splice(i, 1);
     else { if (etat.specialitesFavorites.length >= 3) return { ok: false, raison: '3 favorites maximum' };
@@ -400,7 +507,8 @@ const EMOVIE_CARRIERE = (() => {
   const api = { estValidee, evenements, suspectes, statsGlobales, statsParJeu, EXTRACTEURS,
     records, SPECIALITES, specialites, filtrerHistorique, seriesHebdo, comparerPeriodes,
     comparer, saisonDe, carriereSaisons, archiverSaison, VISIBILITES, peutVoir, hallOfFame,
-    etatInitial, restaurer, serialiser, basculerFavorite, CONTRAT_ONLINE, REGLES_CLASSEMENTS,
+    etatInitial, restaurer, serialiser, basculerFavorite, reparerEtat,
+    CONTRAT_ONLINE, REGLES_CLASSEMENTS,
     niveauDepuisXp, norm };
   if (typeof document === 'undefined') return api;
 
@@ -408,53 +516,72 @@ const EMOVIE_CARRIERE = (() => {
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  let etat = restaurer(localStorage.getItem('emovie-carriere-v1') || 'null');
-  const sauver = () => localStorage.setItem('emovie-carriere-v1', serialiser(etat));
+  const CLE = 'emovie-carriere-v1';
+  let brut = null; try { brut = localStorage.getItem(CLE); } catch {}
+  let etat = restaurer(brut || 'null');
+  try { const lu = JSON.parse(brut || 'null');
+    if (brut && (!lu || typeof lu !== 'object' || Array.isArray(lu) || lu.version !== 1))
+      localStorage.setItem(CLE + ':quarantaine', brut);
+  } catch { try { if (brut) localStorage.setItem(CLE + ':quarantaine', brut); } catch {} }
+  const sauver = () => { try { localStorage.setItem(CLE, serialiser(etat)); return true; }
+    catch { return false; } };
   let onglet = 'vue', filtreHist = { jeuId: '', issue: '', mode: '', periode: '' }, detailId = null;
   let compareAvec = '';
 
   function contexte() {
-    const soc = window.QIDUEL_SOCIAL ? QIDUEL_SOCIAL.etat() : { profil: { pseudo: 'Invité' }, historique: [], amis: [] };
-    const profil = soc.profil, historique = soc.historique || [];
-    const comp = window.QIDUEL_COMP ? QIDUEL_COMP.etat() : { joueurs: {}, tournois: [], resultats: [] };
-    const moiComp = comp.joueurs[norm(profil.pseudo)] || { points: 1000, parties: 0, victoires: 0 };
-    const division = window.QIDUEL_COMP ? QIDUEL_COMP.division(moiComp.points)
-      : { nom: 'Bronze', icone: '🥉', palier: 'III' };
-    const prog = window.QIDUEL_PROG ? QIDUEL_PROG.etat() : { journalXP: [] };
-    const xpBonus = (prog.journalXP || []).reduce((a, j) => a + (j.xp || 0), 0);
+    const soc = objet(window.QIDUEL_SOCIAL ? QIDUEL_SOCIAL.etat()
+      : { profil: { pseudo: 'Invité' }, historique: [], amis: [] });
+    const profil = objet(soc.profil);
+    const historique = tableau(soc.historique);
+    const comp = objet(window.QIDUEL_COMP ? QIDUEL_COMP.etat()
+      : { joueurs: {}, tournois: [], resultats: [] });
+    comp.joueurs = objet(comp.joueurs); comp.tournois = tableau(comp.tournois);
+    const moiComp = objet(comp.joueurs[norm(profil.pseudo)]);
+    moiComp.points = num(moiComp.points) || 1000;
+    const division = objet(window.QIDUEL_COMP ? QIDUEL_COMP.division(moiComp.points)
+      : { nom: 'Bronze', icone: '🥉', palier: 'III' });
+    const prog = objet(window.QIDUEL_PROG ? QIDUEL_PROG.etat() : { journalXP: [] });
+    const xpBonus = tableau(prog.journalXP).filter(j => j && typeof j === 'object')
+      .reduce((a, j) => a + Math.max(0, num(j.xp)), 0);
     const competitions = (() => { try {
-      return JSON.parse(localStorage.getItem('emovie-competitions-v1') || 'null')?.competitions || [];
+      return tableau(objet(JSON.parse(
+        localStorage.getItem('emovie-competitions-v1') || 'null')).competitions);
     } catch { return []; } })();
     const cartes = (() => { try {
-      return JSON.parse(localStorage.getItem('emovie-cartes-v1') || 'null') || {};
+      return objet(JSON.parse(localStorage.getItem('emovie-cartes-v1') || 'null'));
     } catch { return {}; } })();
     const st = statsGlobales(historique, {
-      tournois: competitions.filter(c => (c.participants || []).some(p => norm(p) === norm(profil.pseudo))).length
-        + (comp.tournois || []).length });
+      tournois: competitions.filter(c => c && tableau(c.participants)
+          .some(p => norm(p) === norm(profil.pseudo))).length
+        + comp.tournois.length });
     const xpTotal = st.xp + xpBonus;
     const badges = window.QIDUEL_PROG
       ? QIDUEL_PROG.badges({ ...st, niveau: niveauDepuisXp(xpTotal), parUnivers: {}, parJeu: {} }, historique)
       : [];
     const titres = window.QIDUEL_PROG
       ? QIDUEL_PROG.titres({ ...st, niveau: niveauDepuisXp(xpTotal) }, historique, { badges: badges.length }) : [];
-    const albums = (cartes.albumsReclames || []).map(id => ({ complet: true, nom: 'Album ' + id }));
+    const albums = tableau(cartes.albumsReclames).filter(id => chaine(id,140))
+      .map(id => ({ complet: true, nom: 'Album ' + id }));
     const trophees = hallOfFame({ pseudo: profil.pseudo, competitions,
-      tournois: comp.tournois || [], badges, titres, albums });
+      tournois: comp.tournois, badges: tableau(badges), titres: tableau(titres), albums });
     st.trophees = trophees.length;
     st.tournoisGagnes = trophees.filter(t => /remporté|gagné/.test(t.type)).length;
     st.niveau = niveauDepuisXp(xpTotal);
     return { soc, profil, historique, comp, moiComp, division, st, xpTotal, trophees, competitions };
   }
-  const fmtDuree = ms => ms >= 36e5 ? Math.round(ms / 36e5 * 10) / 10 + ' h'
-    : Math.round(ms / 6e4) + ' min';
-  const fmtDate = d => d ? new Date(d).toLocaleDateString('fr-FR') : '—';
+  const fmtDuree = msBrut => { const ms = Math.max(0, num(msBrut));
+    return ms >= 36e5 ? Math.round(ms / 36e5 * 10) / 10 + ' h'
+      : Math.round(ms / 6e4) + ' min'; };
+  const fmtDate = d => dateISO(d) ? new Date(d).toLocaleDateString('fr-FR') : '—';
   const tuiles = liste => '<div class="profil-stats">' + liste.map(([v, l]) =>
     '<div><b>' + esc(v) + '</b><span>' + esc(l) + '</span></div>').join('') + '</div>';
-  function barres(serie, cle, format) {
-    const max = Math.max(1, ...serie.map(x => x[cle] || 0));
+  function barres(serieBrut, cle, format) {
+    const serie = tableau(serieBrut).filter(x => x && typeof x === 'object');
+    const max = Math.max(1, ...serie.map(x => Math.max(0, num(x[cle]))));
     return '<div class="carr-graph" role="img" aria-label="Graphique">' + serie.map(x =>
       '<div class="carr-col"><span>' + esc(format ? format(x[cle]) : (x[cle] ?? '—')) + '</span>'
-      + '<i style="height:' + Math.max(4, Math.round(100 * (x[cle] || 0) / max)) + '%"></i>'
+      + '<i style="height:' + Math.min(100, Math.max(4,
+          Math.round(100 * Math.max(0, num(x[cle])) / max))) + '%"></i>'
       + '<small>' + esc(x.label) + '</small></div>').join('') + '</div>';
   }
 
@@ -462,14 +589,15 @@ const EMOVIE_CARRIERE = (() => {
     const parJeu = statsParJeu(c.historique);
     const specs = specialites(c.historique).filter(s => s.obtenue);
     const avatar = window.QIDUEL_SOCIAL
-      ? (QIDUEL_SOCIAL.AVATARS.find(a => a.id === c.profil.avatar) || {}).icone || '⚔️' : '⚔️';
+      ? chaine((tableau(QIDUEL_SOCIAL.AVATARS).find(a => a && a.id === c.profil.avatar) || {}).icone,20) || '⚔️' : '⚔️';
     return '<div class="carr-fiche"><div class="carr-ava" style="border-color:'
-      + esc(c.profil.couleur || '#FF5A5F') + '">' + avatar + '</div><div>'
+      + (/^#[0-9a-fA-F]{3,8}$/.test(chaine(c.profil.couleur,10))
+          ? c.profil.couleur : '#FF5A5F') + '">' + esc(avatar) + '</div><div>'
       + '<h3>' + esc(c.profil.pseudo) + '</h3><p>' + esc(c.profil.idPublic || '')
       + ' · Niveau ' + c.st.niveau + ' · ' + c.xpTotal + ' XP</p>'
-      + '<p>' + c.division.icone + ' ' + esc(c.division.nom) + ' ' + esc(c.division.palier)
-      + ' · ' + c.moiComp.points + ' pts compétitifs · inscrit le ' + fmtDate(c.profil.creeLe) + '</p>'
-      + '<p>' + (specs.length ? specs.map(s => s.icone + ' ' + esc(s.nom)).join(' · ')
+      + '<p>' + esc(c.division.icone) + ' ' + esc(c.division.nom) + ' ' + esc(c.division.palier)
+      + ' · ' + num(c.moiComp.points) + ' pts compétitifs · inscrit le ' + fmtDate(c.profil.creeLe) + '</p>'
+      + '<p>' + (specs.length ? specs.map(s => esc(s.icone) + ' ' + esc(s.nom)).join(' · ')
         : 'Spécialités à débloquer : 5+ parties et 50 % de victoires dans une famille.') + '</p></div></div>'
       + tuiles([[c.st.parties, 'parties'], [c.st.victoires, 'victoires'], [c.st.defaites, 'défaites'],
         [c.st.tauxVictoire + ' %', 'taux de victoire'], [c.st.serieActuelle, 'série actuelle'],
@@ -526,7 +654,7 @@ const EMOVIE_CARRIERE = (() => {
   }
   function corpsPalmares(c) {
     return c.trophees.length ? '<div class="carr-trophees">' + c.trophees.map(t =>
-      '<div class="carr-trophee"><span>' + t.icone + '</span><b>' + esc(t.nom) + '</b><small>'
+      '<div class="carr-trophee"><span>' + esc(t.icone) + '</span><b>' + esc(t.nom) + '</b><small>'
       + esc(t.type) + (t.description ? ' · ' + esc(t.description) : '')
       + (t.date ? ' · ' + fmtDate(t.date) : '') + '</small></div>').join('') + '</div>'
       : '<p class="salon-note">Ton Hall of Fame est vide pour l’instant : tournois, badges rares, titres et albums complétés viendront s’y exposer.</p>';
@@ -554,8 +682,8 @@ const EMOVIE_CARRIERE = (() => {
         '<option value="' + v + '"' + (filtreHist.periode === v ? ' selected' : '') + '>' + l + '</option>').join('')
       + '</select></label></div>'
       + (detail ? '<div class="comp-tournoi"><b>' + esc(detail.jeuNom || detail.jeuId) + '</b> <small>'
-        + fmtDate(detail.date) + ' · ' + esc(detail.issue) + ' · rang ' + (detail.rang || '—') + '/'
-        + (detail.joueurs || '—') + ' · ' + num(detail.score) + ' pts · '
+        + fmtDate(detail.date) + ' · ' + esc(detail.issue) + ' · rang ' + (detail.rang ?? '—') + '/'
+        + (detail.joueurs ?? '—') + ' · ' + num(detail.score) + ' pts · '
         + Math.round(num(detail.dureeMs) / 1000) + ' s · mode ' + esc(detail.mode || 'local')
         + (detail.competition ? ' · ' + esc(detail.competition) : '')
         + ' · source ' + esc(detail.source) + '</small>'
@@ -571,22 +699,25 @@ const EMOVIE_CARRIERE = (() => {
   }
   function corpsSpecialites(c) {
     return specialites(c.historique).map(s => '<div class="ami-ligne"><span>'
-      + s.icone + ' <b>' + esc(s.nom) + '</b> ' + (s.obtenue ? '✅' : '🔒')
+      + esc(s.icone) + ' <b>' + esc(s.nom) + '</b> ' + (s.obtenue ? '✅' : '🔒')
       + '<br><small>' + s.parties + ' parties · ' + s.victoires + ' victoires · ' + s.taux
       + ' % · critère : ' + esc(s.critere) + '</small>'
-      + '<span class="barre-prog"><i style="width:' + s.progression + '%"></i></span></span>'
-      + '<button type="button" data-favorite="' + s.id + '">'
+      + '<span class="barre-prog"><i style="width:' + entier(s.progression,0,100,0) + '%"></i></span></span>'
+      + '<button type="button" data-favorite="' + esc(s.id) + '">'
       + (etat.specialitesFavorites.includes(s.id) ? '⭐ Favorite' : '☆ Mettre en avant') + '</button></div>').join('');
   }
   function corpsComparaisons(c) {
-    const autres = Object.values(c.comp.joueurs || {})
-      .filter(j => norm(j.pseudo) !== norm(c.profil.pseudo));
+    const autres = Object.values(objet(c.comp.joueurs))
+      .filter(j => j && typeof j === 'object' && chaine(j.pseudo,20)
+        && norm(j.pseudo) !== norm(c.profil.pseudo));
     if (!autres.length) return '<p class="salon-note">Aucun autre joueur local enregistré : joue une partie à plusieurs sur cet appareil, puis compare vos carrières ici. La comparaison entre appareils attend Supabase.</p>';
     const autre = autres.find(j => norm(j.pseudo) === norm(compareAvec)) || autres[0];
-    const statsAutre = { parties: autre.parties || 0, victoires: autre.victoires || 0,
-      tauxVictoire: autre.parties ? pct(autre.victoires, autre.parties) : 0,
-      points: autre.points || 1000, niveau: autre.niveau || 1,
-      meilleureSerie: autre.meilleureSerie || 0, tournoisGagnes: 0, tempsReponseMoyenMs: null };
+    const statsAutre = { parties: Math.max(0,num(autre.parties)),
+      victoires: Math.max(0,num(autre.victoires)),
+      tauxVictoire: pct(autre.victoires, autre.parties),
+      points: num(autre.points) || 1000, niveau: entier(autre.niveau,1,999,1),
+      meilleureSerie: Math.max(0,num(autre.meilleureSerie)),
+      tournoisGagnes: 0, tempsReponseMoyenMs: null };
     const statsMoi = { ...c.st, points: c.moiComp.points };
     const cmp = comparer(statsMoi, statsAutre);
     const parJeuMoi = statsParJeu(c.historique);
@@ -603,12 +734,14 @@ const EMOVIE_CARRIERE = (() => {
       + '<h3>Classements</h3><p class="salon-note">' + esc(REGLES_CLASSEMENTS) + '</p>'
       + (window.QIDUEL_COMP ? [['Général', {}], ['Hebdomadaire', { periode: 'semaine' }],
           ['Saison', { periode: 'saison' }],
-          ['Amis', { amis: [c.profil.pseudo, ...(c.soc.amis || []).map(a => a.pseudo)] }]]
+          ['Amis', { amis: [c.profil.pseudo, ...tableau(c.soc.amis)
+              .filter(a => a && chaine(a.pseudo,20)).map(a => a.pseudo)] }]]
           .map(([nom, opts]) => { const lignes = QIDUEL_COMP.lignes(c.comp, opts);
-            const moi = lignes.find(x => norm(x.pseudo) === norm(c.profil.pseudo));
+            const moi = tableau(lignes).find(x => x && norm(x.pseudo) === norm(c.profil.pseudo));
             return '<p class="salon-note">' + nom + ' : ' + (moi
-              ? 'position ' + moi.position + '/' + lignes.length + ' · ' + moi.points + ' pts · évolution '
-                + (moi.evolution >= 0 ? '▲ +' : '▼ ') + moi.evolution
+              ? 'position ' + entier(moi.position,1,1000000,1) + '/' + tableau(lignes).length
+                + ' · ' + num(moi.points) + ' pts · évolution '
+                + (num(moi.evolution) >= 0 ? '▲ +' : '▼ ') + num(moi.evolution)
               : 'pas encore classé') + '</p>'; }).join('')
           + '<p class="salon-note">Par mini-jeu et par spécialité : onglet Classements de l’accueil, filtres dédiés.</p>'
         : '');
@@ -621,8 +754,8 @@ const EMOVIE_CARRIERE = (() => {
       + '</small><p class="salon-note">' + s.parties + ' parties · ' + s.victoires + ' victoires · '
       + s.tauxVictoire + ' % · ' + s.points + ' pts · niveau atteint ' + s.niveauAtteint
       + (s.divisionAtteinte ? ' · division ' + esc(s.divisionAtteinte) : '')
-      + (s.meilleurClassement ? ' · meilleur classement ' + s.meilleurClassement : '')
-      + (s.trophees.length ? ' · trophées : ' + s.trophees.map(esc).join(', ') : '') + '</p></div>').join('')
+      + (s.meilleurClassement ? ' · meilleur classement ' + entier(s.meilleurClassement,1,1000000,1) : '')
+      + (tableau(s.trophees).length ? ' · trophées : ' + tableau(s.trophees).map(esc).join(', ') : '') + '</p></div>').join('')
       + (mouvements.length ? '<p class="salon-note">Promotions / rétrogradations : '
         + mouvements.map(m => 'S' + m.saison + ' ' + esc(m.mouvement)).join(' · ') + '</p>'
         : '<p class="salon-note">Fin de saison : résultats archivés, historique de carrière jamais effacé.</p>')

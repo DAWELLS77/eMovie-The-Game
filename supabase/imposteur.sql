@@ -1,5 +1,7 @@
 -- eMovie : The Game — Imposteur Football online (pause 2026-12-23)
--- À appliquer APRÈS schema.sql, dans le même projet Supabase eMovie.
+-- Projet Supabase eMovie. ⚠️ schema.sql du repo est périmé (voir son
+-- en-tête) : ne pas le réappliquer en live avant ce fichier ; ce fichier
+-- seul est réapplicable (helpers redéclarés à l'identique ci-dessous).
 -- Autorité serveur : sujet et imposteur choisis ici, jamais par un téléphone.
 -- Aucune lecture directe des tables : RLS activée, zéro policy, RPC seulement.
 -- L'imposteur ne reçoit jamais le sujet avant la phase revelation.
@@ -301,3 +303,14 @@ grant execute on function public.emovie_imposteur_demarrer(uuid),
   public.emovie_imposteur_indice(uuid, text), public.emovie_imposteur_ouvrir_vote(uuid),
   public.emovie_imposteur_vote(uuid, uuid), public.emovie_imposteur_forcer(uuid)
   to authenticated;
+
+-- Helpers fermés : jamais appelables via l'API REST.
+-- qiduel_is_member reste exécutable par authenticated (policies RLS).
+revoke all on function public.qiduel_system_msg(uuid, text),
+  public.qiduel_touch(uuid),
+  public.emovie_norm(text),
+  public.emovie_imposteur_joueurs(uuid),
+  public.emovie_imposteur_avancer(uuid)
+  from public, anon, authenticated;
+revoke all on function public.qiduel_is_member(uuid) from public, anon;
+grant execute on function public.qiduel_is_member(uuid) to authenticated;

@@ -4,13 +4,25 @@
    en ligne et validation serveur attendent Supabase, aucun faux total. */
 const EMOVIE_MISSIONS = (() => {
   /* ---------- Dates locales (fuseau de l'utilisateur) ---------- */
-  const jourCle = d => { const x = new Date(d); return x.getFullYear() + '-' +
-    String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-  function debutJour(d){ const x = new Date(d); x.setHours(0,0,0,0); return x; }
+  const objet = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const tableau = v => Array.isArray(v) ? v : [];
+  const nombre = (v, defaut = 0) => { const n = Number(v); return Number.isFinite(n) ? n : defaut; };
+  const entier = (v, min, max, defaut) => Math.min(max, Math.max(min, Math.floor(nombre(v, defaut))));
+  const chaine = (v, max = 120) => typeof v === 'string' ? v.slice(0, max) : '';
+  const dateValide = v => { if (v == null || v === '' || typeof v === 'boolean') return null;
+    const d = v instanceof Date ? new Date(v.getTime()) : new Date(v);
+    return Number.isFinite(d.getTime()) ? d : null; };
+  const dateISO = v => { const d = dateValide(v); return d ? d.toISOString() : null; };
+  const jourCle = d => { const x = dateValide(d); if (!x) return '';
+    return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0')
+      + '-' + String(x.getDate()).padStart(2, '0'); };
+  function debutJour(d){ const x = dateValide(d) || new Date(); x.setHours(0,0,0,0); return x; }
   function debutSemaine(d){ const x = debutJour(d); const j = (x.getDay() + 6) % 7; x.setDate(x.getDate() - j); return x; }
-  const semaineCle = d => 'S' + jourCle(debutSemaine(d));
-  const ajouterJours = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-  function hash(s){ let h = 2166136261; for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+  const semaineCle = d => dateValide(d) ? 'S' + jourCle(debutSemaine(d)) : '';
+  const ajouterJours = (d, n) => { const x = dateValide(d) || new Date();
+    x.setDate(x.getDate() + entier(n, -10000, 10000, 0)); return x; };
+  function hash(s){ s = chaine(s, 500); let h = 2166136261;
+    for (let i = 0; i < s.length; i++){ h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
   function rng(seed){ let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
   /* ---------- Métriques mesurables depuis l'historique validé ---------- */
@@ -28,7 +40,7 @@ const EMOVIE_MISSIONS = (() => {
   const METRIQUES = {
     parties:      { nom:'parties jouées',      mesure:h => h.length },
     victoires:    { nom:'victoires',           mesure:h => h.filter(x => x.issue === 'victoire').length },
-    jeuxDifferents:{ nom:'mini-jeux différents', mesure:h => new Set(h.map(x => x.jeuId)).size },
+    jeuxDifferents:{ nom:'mini-jeux différents', mesure:h => new Set(h.map(x => chaine(x.jeuId,120)).filter(Boolean)).size },
     quiz:         { nom:'parties de quiz',     mesure:h => h.filter(x => dansCategorie(x,'quiz')).length },
     identifier:   { nom:'joueurs identifiés (défis foot)', mesure:h => h.filter(x => String(x.jeuId||'').includes('defi') || dansCategorie(x,'quiz')).length },
     memoire:      { nom:'défis mémoire',       mesure:h => h.filter(x => dansCategorie(x,'memoire')).length },
@@ -39,10 +51,11 @@ const EMOVIE_MISSIONS = (() => {
     strategie:    { nom:'jeux de stratégie',   mesure:h => h.filter(x => dansCategorie(x,'strategie')).length },
     rapidite:     { nom:'jeux de rapidité',    mesure:h => h.filter(x => dansCategorie(x,'rapidite')).length },
     creativite:   { nom:'jeux créatifs',       mesure:h => h.filter(x => dansCategorie(x,'creativite')).length },
-    avecAmis:     { nom:'parties entre amis (3+ joueurs)', mesure:h => h.filter(x => (x.joueurs || 0) >= 3).length },
-    points:       { nom:'points marqués',      mesure:h => h.reduce((a,x) => a + (x.score || 0), 0) },
+    avecAmis:     { nom:'parties entre amis (3+ joueurs)', mesure:h => h.filter(x => nombre(x.joueurs) >= 3
+      || (Array.isArray(x.joueurs) && x.joueurs.length >= 3)).length },
+    points:       { nom:'points marqués',      mesure:h => Math.max(0, h.reduce((a,x) => a + nombre(x.score), 0)) },
     serieVictoires:{ nom:'victoires consécutives', mesure:h => { let m=0,c=0; [...h].reverse().forEach(x => { c = x.issue==='victoire' ? c+1 : 0; m = Math.max(m,c); }); return m; } },
-    univers:      { nom:'univers découverts',  mesure:h => new Set(h.map(x => x.univers)).size },
+    univers:      { nom:'univers découverts',  mesure:h => new Set(h.map(x => chaine(x.univers,40)).filter(Boolean)).size },
     football:     { nom:'parties football',    mesure:h => h.filter(x => (x.univers || 'football') === 'football').length },
   };
 
@@ -129,7 +142,8 @@ const EMOVIE_MISSIONS = (() => {
       recompense:{ xp:190, pack:'premium', titre:'Architecte du XI' } },
   ];
   /* Cycle déterministe : chaque événement dure 7 jours, un actif, un à venir, un passé. */
-  function calendrierEvenements(maintenant = new Date()){
+  function calendrierEvenements(maintenantBrut = new Date()){
+    const maintenant = dateValide(maintenantBrut) || new Date();
     const base = debutSemaine(new Date(2026, 0, 5)); // lundi de référence
     const semaine = Math.floor((debutSemaine(maintenant) - base) / (7 * 864e5));
     return EVENEMENTS.map((ev, i) => {
@@ -145,26 +159,28 @@ const EMOVIE_MISSIONS = (() => {
   }
 
   /* ---------- Générateur configurable ---------- */
-  function genererMissions(contexte = {}, maintenant = new Date()){
-    const niveau = Math.max(1, contexte.niveau || 1);
-    const historique = contexte.historique || [];
-    const recentes = new Set(contexte.missionsRecentes || []); // ids des 3 derniers jours
-    const preferees = contexte.jeuxPreferes || [];
+  function genererMissions(contexteBrut = {}, maintenantBrut = new Date()){
+    const contexte = objet(contexteBrut);
+    const maintenant = dateValide(maintenantBrut) || new Date();
+    const niveau = entier(contexte.niveau, 1, 999, 1);
+    const recentes = new Set(tableau(contexte.missionsRecentes).filter(x => chaine(x,160)));
+    const preferees = tableau(contexte.jeuxPreferes).filter(x => chaine(x,120));
     const choisir = (pool, nombre, graine) => {
       const r = rng(hash(graine));
       const notes = pool.map(m => ({ m, score: r()
         + (recentes.has(m.id) ? -2 : 0)                                   // anti-répétition courte période
         + (preferees.some(p => m.metrique.includes(p)) ? 0.35 : 0)        // préférences
         + (m.difficulte <= (niveau >= 7 ? 3 : niveau >= 4 ? 2 : 1) ? 0.2 : -0.6) })); // niveau
-      return notes.sort((a,b) => b.score - a.score).slice(0, nombre).map(x => x.m);
+      return notes.sort((a,b) => b.score - a.score)
+        .slice(0, entier(nombre, 0, 50, 0)).map(x => x.m);
     };
     const facteur = niveau >= 10 ? 1.5 : niveau >= 5 ? 1.25 : 1;         // objectif adapté, jamais impossible
     const jour = jourCle(maintenant), sem = semaineCle(maintenant);
-    const quotidiennes = choisir(QUOTIDIENNES, 4, 'jour|' + jour + '|' + (contexte.profilId || ''))
+    const quotidiennes = choisir(QUOTIDIENNES, 4, 'jour|' + jour + '|' + chaine(contexte.profilId,120))
       .map(m => ({ ...m, objectif:Math.max(1, Math.round(m.objectif * facteur)),
         periode:jour, debut:debutJour(maintenant).toISOString(),
         expiration:ajouterJours(debutJour(maintenant), 1).toISOString() }));
-    const hebdomadaires = choisir(HEBDOMADAIRES, 3, 'sem|' + sem + '|' + (contexte.profilId || ''))
+    const hebdomadaires = choisir(HEBDOMADAIRES, 3, 'sem|' + sem + '|' + chaine(contexte.profilId,120))
       .map(m => ({ ...m, periode:sem, debut:debutSemaine(maintenant).toISOString(),
         expiration:ajouterJours(debutSemaine(maintenant), 7).toISOString() }));
     const semaineIndex = Math.floor((debutSemaine(maintenant) - debutSemaine(new Date(2026,0,5))) / (7*864e5));
@@ -176,49 +192,135 @@ const EMOVIE_MISSIONS = (() => {
 
   /* ---------- Progression depuis événements de jeu fiables ---------- */
   function historiquePeriode(historique, debut, fin){
-    return (historique || []).filter(h => { const t = new Date(h.date).getTime();
-      return t >= new Date(debut).getTime() && t < new Date(fin).getTime(); });
+    const d = dateValide(debut), f = dateValide(fin);
+    if (!d || !f) return [];
+    return tableau(historique).filter(h => { if (!h || typeof h !== 'object') return false;
+      const t = dateValide(h.date); return !!t && t >= d && t < f; });
   }
-  function evaluerMission(mission, historique, etat, maintenant = new Date()){
+  function evaluerMission(missionBrut, historique, etatBrut, maintenantBrut = new Date()){
+    const mission = objet(missionBrut), etat = etatSain(etatBrut);
+    const maintenant = dateValide(maintenantBrut) || new Date();
+    const objectif = Math.max(1, nombre(mission.objectif, 1));
     const h = historiquePeriode(historique, mission.debut, mission.expiration);
-    const brut = METRIQUES[mission.metrique] ? METRIQUES[mission.metrique].mesure(h) : 0;
-    const progres = Math.min(mission.objectif, brut);
-    const cle = mission.id + '|' + mission.periode;
-    const expiree = maintenant >= new Date(mission.expiration);
+    const brut = METRIQUES[mission.metrique]
+      ? Math.max(0, nombre(METRIQUES[mission.metrique].mesure(h))) : 0;
+    const progres = Math.min(objectif, brut);
+    const cle = chaine(mission.id,160) + '|' + chaine(mission.periode,60);
+    const expiration = dateValide(mission.expiration);
+    const expiree = !expiration || maintenant >= expiration;
     const statut = etat.reclamees.includes(cle) ? 'recompense-recuperee'
-      : progres >= mission.objectif ? 'terminee'
+      : progres >= objectif ? 'terminee'
       : expiree ? 'expiree' : progres > 0 ? 'en-cours' : 'disponible';
-    return { ...mission, progres, statut, cle,
-      pct: Math.min(100, Math.round(100 * progres / Math.max(1, mission.objectif))) };
+    return { ...mission, objectif, progres, statut, cle,
+      pct: Math.min(100, Math.max(0, Math.round(100 * progres / objectif))) };
   }
 
   /* ---------- État local ---------- */
   function etatInitial(){ return { version:1, reclamees:[], historiqueMissions:[], points:0,
     inventaire:[], joursVisite:[], paliersReclames:[], defisAmis:[], missionsAdmin:[],
     evenementsAdmin:[], journal:[], seq:0 }; }
-  function restaurer(json){ try { const e = JSON.parse(json); if (e && e.version === 1)
-    return { ...etatInitial(), ...e }; } catch {} return etatInitial(); }
+  function reparerRecompense(brut){ const r = objet(brut); const out = {};
+    if (nombre(r.xp) > 0) out.xp = Math.min(100000, nombre(r.xp));
+    if (nombre(r.points) > 0) out.points = Math.min(100000, nombre(r.points));
+    ['pack','badge','titre','embleme','cosmetique'].forEach(k => {
+      if (chaine(r[k], 120)) out[k] = chaine(r[k], 120); });
+    return out; }
+  function reparerEtat(brut){
+    const e = objet(brut), base = etatInitial();
+    const chaines = (v, max) => [...new Set(tableau(v)
+      .filter(x => chaine(x, 220)).map(x => chaine(x, 220)))].slice(0, max);
+    return { ...base, ...e, version:1,
+      reclamees: chaines(e.reclamees, 3000),
+      historiqueMissions: tableau(e.historiqueMissions)
+        .filter(m => m && typeof m === 'object')
+        .map(m => ({ cle:chaine(m.cle,220), titre:chaine(m.titre,120),
+          type:chaine(m.type,40), recompense:reparerRecompense(m.recompense),
+          date:dateISO(m.date) || new Date(0).toISOString() }))
+        .filter(m => m.cle).slice(0, 500),
+      points: Math.max(0, nombre(e.points)),
+      inventaire: tableau(e.inventaire).filter(i => i && typeof i === 'object')
+        .map(i => ({ type:chaine(i.type,40), valeur:chaine(i.valeur,120),
+          source:chaine(i.source,120),
+          date:dateISO(i.date) || new Date(0).toISOString() }))
+        .filter(i => i.type).slice(0, 500),
+      joursVisite: chaines(e.joursVisite, 3000)
+        .filter(v => /^\d{4}-\d{2}-\d{2}$/.test(v) && dateValide(v)),
+      paliersReclames: chaines(e.paliersReclames, 100),
+      defisAmis: tableau(e.defisAmis).filter(d => d && typeof d === 'object')
+        .map((d,i) => ({ id:chaine(d.id,140) || 'defi-restaure-' + i,
+          nom:chaine(d.nom,60) || 'Défi entre amis',
+          metrique:METRIQUES[d.metrique] ? d.metrique : 'parties',
+          code:chaine(d.code,40),
+          debut:dateISO(d.debut) || new Date(0).toISOString(),
+          fin:dateISO(d.fin) || new Date(0).toISOString(),
+          participants:[...new Map(tableau(d.participants)
+            .filter(x => chaine(x,20).trim())
+            .map(x => [chaine(x,20).trim().toLowerCase(), chaine(x,20).trim()])).values()]
+            .slice(0,50),
+          scoresManuels:Object.fromEntries(Object.entries(objet(d.scoresManuels))
+            .slice(0,100).filter(([k]) => chaine(k,20))
+            .map(([k,v]) => [chaine(k,20), nombre(v)])) })).slice(0, 100),
+      missionsAdmin: tableau(e.missionsAdmin).filter(m => m && typeof m === 'object')
+        .map((m,i) => ({ id:chaine(m.id,140) || 'admin-restaure-' + i,
+          type:'speciale', titre:chaine(m.titre,80) || 'Mission',
+          description:chaine(m.description,160),
+          metrique:METRIQUES[m.metrique] ? m.metrique : 'parties',
+          objectif:Math.max(1, nombre(m.objectif,1)),
+          recompense:reparerRecompense(m.recompense),
+          difficulte:entier(m.difficulte,1,3,2), periode:chaine(m.periode,60),
+          debut:dateISO(m.debut) || new Date(0).toISOString(),
+          expiration:dateISO(m.expiration) || new Date(0).toISOString(),
+          publiee:m.publiee !== false })).slice(0, 200),
+      evenementsAdmin: tableau(e.evenementsAdmin)
+        .filter(x => x && typeof x === 'object').slice(0, 100),
+      journal: tableau(e.journal).filter(j => j && typeof j === 'object')
+        .map(j => ({ ...j, date:dateISO(j.date) || new Date(0).toISOString(),
+          action:chaine(j.action,60), titre:chaine(j.titre,120),
+          cle:chaine(j.cle,220), code:chaine(j.code,40) })).slice(0, 200),
+      seq: entier(e.seq, 0, 1000000000, 0) };
+  }
+  function etatSain(etat){
+    if (!etat || typeof etat !== 'object') return etatInitial();
+    ['reclamees','historiqueMissions','inventaire','joursVisite','paliersReclames',
+     'defisAmis','missionsAdmin','evenementsAdmin','journal'].forEach(k => {
+      if (!Array.isArray(etat[k])) etat[k] = []; });
+    etat.points = Math.max(0, nombre(etat.points));
+    etat.seq = entier(etat.seq, 0, 1000000000, 0);
+    return etat;
+  }
+  function restaurer(json){ try { const e = JSON.parse(json);
+      if (e && typeof e === 'object' && !Array.isArray(e)) return reparerEtat(e);
+    } catch {} return etatInitial(); }
   const serialiser = e => JSON.stringify(e);
 
   /* Réclamation unique : jamais deux fois la même récompense. */
-  function reclamer(etat, missionEvaluee){
+  function reclamer(etatBrut, missionBrut){
+    const etat = etatSain(etatBrut), missionEvaluee = objet(missionBrut);
+    if (!chaine(missionEvaluee.cle,220))
+      return { ok:false, raison:'mission invalide' };
     if (missionEvaluee.statut !== 'terminee') return { ok:false, raison:'mission non terminée ou déjà récupérée' };
     if (etat.reclamees.includes(missionEvaluee.cle)) return { ok:false, raison:'récompense déjà récupérée' };
     etat.reclamees.push(missionEvaluee.cle);
-    const r = missionEvaluee.recompense || {};
+    const r = reparerRecompense(missionEvaluee.recompense);
     if (r.points) etat.points += r.points;
     ['pack','badge','titre','embleme','cosmetique'].forEach(k => {
-      if (r[k]) etat.inventaire.push({ type:k, valeur:r[k], source:missionEvaluee.titre, date:new Date().toISOString() }); });
-    etat.historiqueMissions.unshift({ cle:missionEvaluee.cle, titre:missionEvaluee.titre,
-      type:missionEvaluee.type, recompense:r, date:new Date().toISOString() });
+      if (r[k]) etat.inventaire.push({ type:k, valeur:r[k],
+        source:chaine(missionEvaluee.titre,120), date:new Date().toISOString() }); });
+    etat.historiqueMissions.unshift({ cle:missionEvaluee.cle,
+      titre:chaine(missionEvaluee.titre,120),
+      type:chaine(missionEvaluee.type,40), recompense:r, date:new Date().toISOString() });
     etat.journal.unshift({ date:new Date().toISOString(), action:'recompense', cle:missionEvaluee.cle, recompense:r });
     return { ok:true, recompense:r };
   }
 
   /* ---------- Séries et régularité (pause jamais punie fort) ---------- */
-  function serie(etat, historique, maintenant = new Date()){
-    const jours = new Set([...(etat.joursVisite || []),
-      ...(historique || []).map(h => jourCle(h.date))]);
+  function serie(etatBrut, historique, maintenantBrut = new Date()){
+    const etat = etatSain(etatBrut);
+    const maintenant = dateValide(maintenantBrut) || new Date();
+    const jours = new Set([...etat.joursVisite
+        .filter(v => /^\d{4}-\d{2}-\d{2}$/.test(chaine(v,10))),
+      ...tableau(historique).filter(h => h && typeof h === 'object')
+        .map(h => jourCle(h.date)).filter(Boolean)]);
     let actuelle = 0; let curseur = debutJour(maintenant);
     if (!jours.has(jourCle(curseur))) curseur = ajouterJours(curseur, -1); // aujourd'hui pas encore joué : série intacte
     while (jours.has(jourCle(curseur))){ actuelle++; curseur = ajouterJours(curseur, -1); }
@@ -231,10 +333,12 @@ const EMOVIE_MISSIONS = (() => {
     return { actuelle, meilleure, joursActifs:jours.size, paliers,
       historique:[...jours].sort().slice(-30) };
   }
-  function reclamerPalier(etat, s, n){
-    const p = s.paliers.find(x => x.jours === n);
+  function reclamerPalier(etatBrut, sBrut, nBrut){
+    const etat = etatSain(etatBrut), s = objet(sBrut), n = entier(nBrut,0,10000,0);
+    const p = tableau(s.paliers).find(x => x && x.jours === n);
     if (!p || !p.atteint || p.reclame) return { ok:false, raison:'palier non atteint ou déjà récupéré' };
     etat.paliersReclames.push('serie-' + n);
+    p.recompense = reparerRecompense(p.recompense);
     if (p.recompense.pack) etat.inventaire.push({ type:'pack', valeur:p.recompense.pack,
       source:'Série de ' + n + ' jours', date:new Date().toISOString() });
     etat.journal.unshift({ date:new Date().toISOString(), action:'palier-serie', jours:n, recompense:p.recompense });
@@ -242,7 +346,8 @@ const EMOVIE_MISSIONS = (() => {
   }
 
   /* ---------- Communauté : contribution locale réelle, jamais faux total ---------- */
-  function objectifCommunautaire(historique, maintenant = new Date()){
+  function objectifCommunautaire(historique, maintenantBrut = new Date()){
+    const maintenant = dateValide(maintenantBrut) || new Date();
     const ev = calendrierEvenements(maintenant).find(e => e.statut === 'actif');
     const h = historiquePeriode(historique, ev.debut, ev.fin);
     /* Anti-répétition : max 20 contributions comptées par jour et par appareil. */
@@ -256,44 +361,70 @@ const EMOVIE_MISSIONS = (() => {
   }
 
   /* ---------- Défis entre amis (local, code d’invitation) ---------- */
-  function creerDefiAmi(etat, { nom, metrique, dureeJours, participants }, maintenant = new Date()){
+  function creerDefiAmi(etatBrut, optsBrut, maintenantBrut = new Date()){
+    const etat = etatSain(etatBrut), opts = objet(optsBrut);
+    const maintenant = dateValide(maintenantBrut) || new Date();
+    const nom = chaine(opts.nom,60).trim(), metrique = opts.metrique;
     if (!nom || !METRIQUES[metrique]) return { ok:false, raison:'nom et métrique valides requis' };
     const code = 'AMI-' + hash(nom + maintenant.getTime()).toString(36).toUpperCase().slice(0, 6);
     const defi = { id:'defi-' + (++etat.seq), nom, metrique, code,
-      debut:maintenant.toISOString(), fin:ajouterJours(maintenant, Math.min(30, Math.max(1, dureeJours || 7))).toISOString(),
-      participants:[...(participants || [])], scoresManuels:{} };
+      debut:maintenant.toISOString(),
+      fin:ajouterJours(maintenant, entier(opts.dureeJours,1,30,7)).toISOString(),
+      participants:[...new Map(tableau(opts.participants)
+        .filter(x => chaine(x,20).trim())
+        .map(x => [chaine(x,20).trim().toLowerCase(), chaine(x,20).trim()])).values()]
+        .slice(0,50),
+      scoresManuels:{} };
     etat.defisAmis.unshift(defi);
     etat.journal.unshift({ date:maintenant.toISOString(), action:'defi-ami-cree', code });
     return { ok:true, defi };
   }
-  function classementDefiAmi(defi, historique, pseudo){
+  function classementDefiAmi(defiBrut, historique, pseudo){
+    const defi = objet(defiBrut);
     const h = historiquePeriode(historique, defi.debut, defi.fin);
-    const lignes = defi.participants.map(p => ({ pseudo:p,
-      score: p === pseudo ? METRIQUES[defi.metrique].mesure(h) : (defi.scoresManuels[p] || 0),
+    const mesure = METRIQUES[defi.metrique]
+      ? Math.max(0, nombre(METRIQUES[defi.metrique].mesure(h))) : 0;
+    const lignes = tableau(defi.participants).filter(p => chaine(p,20)).map(p => ({ pseudo:p,
+      score: p === pseudo ? mesure : nombre(objet(defi.scoresManuels)[p]),
       source: p === pseudo ? 'parties validées sur cet appareil' : 'score saisi localement' }));
-    return lignes.sort((a,b) => b.score - a.score);
+    return lignes.sort((a,b) => b.score - a.score || a.pseudo.localeCompare(b.pseudo));
   }
 
   /* ---------- Admin : missions fixes, événements, équilibre ---------- */
-  function creerMissionAdmin(etat, { titre, description, metrique, objectif, xp, expiration, publiee }, maintenant = new Date()){
-    if (!titre || !METRIQUES[metrique] || !(objectif > 0)) return { ok:false, raison:'titre, métrique et objectif valides requis' };
-    const m = { id:'admin-' + (++etat.seq), type:'speciale', titre, description:description || '',
-      metrique, objectif, recompense:{ xp:Math.max(0, xp || 50) }, difficulte:2,
+  function creerMissionAdmin(etatBrut, optsBrut, maintenantBrut = new Date()){
+    const etat = etatSain(etatBrut), opts = objet(optsBrut);
+    const maintenant = dateValide(maintenantBrut) || new Date();
+    const titre = chaine(opts.titre,80).trim(), metrique = opts.metrique;
+    const objectif = nombre(opts.objectif, NaN);
+    if (!titre || !METRIQUES[metrique] || !(objectif > 0))
+      return { ok:false, raison:'titre, métrique et objectif valides requis' };
+    const m = { id:'admin-' + (++etat.seq), type:'speciale', titre,
+      description:chaine(opts.description,160),
+      metrique, objectif:Math.min(100000, objectif),
+      recompense:{ xp:Math.min(100000, Math.max(0, nombre(opts.xp, 50))) }, difficulte:2,
       periode:'admin-' + jourCle(maintenant), debut:maintenant.toISOString(),
-      expiration: expiration || ajouterJours(maintenant, 7).toISOString(), publiee:publiee !== false };
+      expiration: dateISO(opts.expiration) || ajouterJours(maintenant, 7).toISOString(),
+      publiee:opts.publiee !== false };
     etat.missionsAdmin.unshift(m);
     etat.journal.unshift({ date:maintenant.toISOString(), action:'mission-admin', titre, publiee:m.publiee });
     return { ok:true, mission:m };
   }
-  function apercuMission(m){ return { titre:m.titre, objectifTexte:m.objectif + ' ' + (METRIQUES[m.metrique]?.nom || m.metrique),
-    recompenseTexte:Object.entries(m.recompense || {}).map(([k,v]) => k + ' : ' + v).join(' · '),
-    expiration:m.expiration }; }
-  function statistiques(etat, missionsEvaluees){
+  function apercuMission(mBrut){ const m = objet(mBrut);
+    return { titre:chaine(m.titre,80),
+      objectifTexte:Math.max(1,nombre(m.objectif,1)) + ' '
+        + (METRIQUES[m.metrique]?.nom || chaine(m.metrique,40)),
+      recompenseTexte:Object.entries(reparerRecompense(m.recompense))
+        .map(([k,v]) => k + ' : ' + v).join(' · '),
+      expiration:dateISO(m.expiration) }; }
+  function statistiques(etatBrut, missionsBrut){
+    const etat = etatSain(etatBrut);
+    const missionsEvaluees = tableau(missionsBrut).filter(m => m && typeof m === 'object');
     const total = missionsEvaluees.length;
     const terminees = missionsEvaluees.filter(m => ['terminee','recompense-recuperee'].includes(m.statut)).length;
     const malEquilibrees = missionsEvaluees.filter(m =>
-      (m.statut === 'expiree' && m.progres === 0) || (m.pct === 100 && m.type === 'quotidienne' && m.objectif <= 1))
-      .map(m => m.titre);
+      (m.statut === 'expiree' && nombre(m.progres) === 0)
+      || (nombre(m.pct) === 100 && m.type === 'quotidienne' && nombre(m.objectif) <= 1))
+      .map(m => chaine(m.titre,80));
     return { total, terminees, taux: total ? Math.round(100 * terminees / total) : 0,
       reclamees:etat.reclamees.length, points:etat.points, malEquilibrees };
   }
@@ -307,40 +438,54 @@ const EMOVIE_MISSIONS = (() => {
   const api = { METRIQUES, QUOTIDIENNES, HEBDOMADAIRES, SPECIALES, EVENEMENTS, CONTRAT_ONLINE,
     jourCle, semaineCle, debutSemaine, genererMissions, calendrierEvenements, evaluerMission,
     etatInitial, restaurer, serialiser, reclamer, serie, reclamerPalier,
-    objectifCommunautaire, creerDefiAmi, classementDefiAmi, creerMissionAdmin, apercuMission, statistiques };
+    objectifCommunautaire, creerDefiAmi, classementDefiAmi, creerMissionAdmin,
+    apercuMission, statistiques, reparerEtat };
   if (typeof document === 'undefined') return api;
 
   /* ---------- UI navigateur ---------- */
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  let etat = restaurer(localStorage.getItem('emovie-missions-v1') || 'null');
-  const sauver = () => localStorage.setItem('emovie-missions-v1', serialiser(etat));
+  const CLE = 'emovie-missions-v1';
+  let brut = null; try { brut = localStorage.getItem(CLE); } catch {}
+  let etat = restaurer(brut || 'null');
+  try { const lu = JSON.parse(brut || 'null');
+    if (brut && (!lu || typeof lu !== 'object' || Array.isArray(lu) || lu.version !== 1))
+      localStorage.setItem(CLE + ':quarantaine', brut);
+  } catch { try { if (brut) localStorage.setItem(CLE + ':quarantaine', brut); } catch {} }
+  const sauver = () => { try { localStorage.setItem(CLE, serialiser(etat)); return true; }
+    catch { return false; } };
   const aujourdhui = jourCle(new Date());
   if (!etat.joursVisite.includes(aujourdhui)){ etat.joursVisite.push(aujourdhui); sauver(); }
   let onglet = 'jour';
 
   function contexte(){
     let soc = { historique:[], profil:{} };
-    try { soc = JSON.parse(localStorage.getItem('qiduel-social-v1') || 'null') || soc; } catch {}
-    const xp = (soc.historique || []).reduce((a,h) => a + (h.xp || 0), 0);
-    const niveau = window.QIDUEL_PROG ? window.QIDUEL_PROG.niveau(xp) : 1;
+    try { const lu = JSON.parse(localStorage.getItem('qiduel-social-v1') || 'null');
+      if (lu && typeof lu === 'object' && !Array.isArray(lu)) soc = lu; } catch {}
+    const historique = tableau(soc.historique).filter(h => h && typeof h === 'object');
+    const xp = historique.reduce((a,h) => a + Math.max(0, nombre(h.xp)), 0);
+    const niveau = window.QIDUEL_PROG
+      ? entier(window.QIDUEL_PROG.niveau(xp), 1, 999, 1) : 1;
     const compteJeux = {};
-    (soc.historique || []).forEach(h => { compteJeux[h.jeuId] = (compteJeux[h.jeuId] || 0) + 1; });
+    historique.forEach(h => { const id = chaine(h.jeuId,120);
+      if (id) compteJeux[id] = (compteJeux[id] || 0) + 1; });
     const preferes = Object.entries(compteJeux).sort((a,b) => b[1] - a[1]).slice(0,3).map(x => x[0]);
-    return { historique:soc.historique || [], profil:soc.profil || {}, niveau, preferes };
+    return { historique, profil:objet(soc.profil), niveau, preferes };
   }
   function missionsActuelles(){
     const c = contexte(), maintenant = new Date();
-    const recentes = etat.historiqueMissions.slice(0, 12).map(m => m.cle.split('|')[0]);
+    const recentes = etat.historiqueMissions.slice(0, 12)
+      .map(m => chaine(objet(m).cle,220).split('|')[0]).filter(Boolean);
     const gen = genererMissions({ niveau:c.niveau, historique:c.historique,
-      profilId:c.profil.idPublic || c.profil.pseudo || '', jeuxPreferes:c.preferes,
+      profilId:chaine(c.profil.idPublic,120) || chaine(c.profil.pseudo,20),
+      jeuxPreferes:c.preferes,
       missionsRecentes:recentes }, maintenant);
     const admin = etat.missionsAdmin.filter(m => m.publiee);
     const toutes = [...gen.quotidiennes, ...gen.hebdomadaires, ...gen.speciales, ...admin];
     return { c, maintenant, gen,
       evaluees: toutes.map(m => evaluerMission(m, c.historique, etat, maintenant)) };
   }
-  function texteRecompense(r){ return Object.entries(r || {}).map(([k,v]) =>
+  function texteRecompense(r){ return Object.entries(reparerRecompense(r)).map(([k,v]) =>
     k === 'xp' ? '+' + v + ' XP' : k === 'points' ? '+' + v + ' points collection'
     : k === 'pack' ? 'Pack ' + v : k + ' : ' + v).join(' · '); }
   function carteMission(m){
@@ -348,26 +493,35 @@ const EMOVIE_MISSIONS = (() => {
       'recompense-recuperee':'Récompense récupérée', 'expiree':'Expirée' }[m.statut];
     return `<div class="comp-tournoi"><b>${esc(m.titre)}</b>
       <p class="salon-note">${esc(m.description)}<br>
-      Objectif : ${m.objectif} ${esc(METRIQUES[m.metrique]?.nom || m.metrique)} ·
+      Objectif : ${Math.max(1,nombre(m.objectif,1))} ${esc(METRIQUES[m.metrique]?.nom || chaine(m.metrique,40))} ·
       Récompense annoncée : ${esc(texteRecompense(m.recompense))}<br>
-      Expire le ${new Date(m.expiration).toLocaleString('fr-FR')} · ${statutTexte}</p>
-      <div class="prog-barre" role="progressbar" aria-valuenow="${m.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${m.pct}%"></i></div>
-      <p class="salon-note">${m.progres}/${m.objectif} (${m.pct} %)</p>
+      Expire le ${dateISO(m.expiration) ? new Date(m.expiration).toLocaleString('fr-FR') : 'date inconnue'} · ${esc(statutTexte || m.statut)}</p>
+      <div class="prog-barre" role="progressbar" aria-valuenow="${entier(m.pct,0,100,0)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${entier(m.pct,0,100,0)}%"></i></div>
+      <p class="salon-note">${Math.max(0,nombre(m.progres))}/${Math.max(1,nombre(m.objectif,1))} (${entier(m.pct,0,100,0)} %)</p>
       ${m.statut === 'terminee' ? `<button class="btn btn-principal" type="button" data-reclamer="${esc(m.cle)}">Récupérer ma récompense</button>` : ''}
     </div>`;
   }
-  function appliquerRecompense(r, source){
+  function appliquerRecompense(rBrut, source){
+    const r = reparerRecompense(rBrut);
     if (r.xp && window.QIDUEL_PROG){
-      const prog = window.QIDUEL_PROG.etat();
-      prog.journalXP.unshift({ date:new Date().toISOString(), xp:r.xp, raison:'mission ' + source });
-      localStorage.setItem('qiduel-progression-v1', JSON.stringify(prog));
+      try { const prog = objet(window.QIDUEL_PROG.etat());
+        prog.journalXP = tableau(prog.journalXP);
+        prog.journalXP.unshift({ date:new Date().toISOString(), xp:r.xp,
+          raison:'mission ' + chaine(source,120) });
+        localStorage.setItem('qiduel-progression-v1', JSON.stringify(prog));
+      } catch {}
     }
     if (r.pack){
-      try { const cartes = JSON.parse(localStorage.getItem('emovie-cartes-v1') || 'null');
-        if (cartes && Array.isArray(cartes.packs)){
-          cartes.packs.push({ id:'pack-mission-' + Date.now(), type:r.pack, source, date:new Date().toISOString() });
-          localStorage.setItem('emovie-cartes-v1', JSON.stringify(cartes));
-        } } catch {}
+      try { const lu = JSON.parse(localStorage.getItem('emovie-cartes-v1') || 'null');
+        const cartes = lu && typeof lu === 'object' && !Array.isArray(lu) ? lu : {};
+        if (!cartes.collection || typeof cartes.collection !== 'object'
+          || Array.isArray(cartes.collection)) cartes.collection = {};
+        cartes.packs = tableau(cartes.packs);
+        cartes.seq = entier(cartes.seq,0,1000000000,0) + 1;
+        cartes.packs.push({ id:'pack-mission-' + Date.now() + '-' + cartes.seq,
+          type:r.pack, source:chaine(source,80), recuLe:new Date().toISOString() });
+        localStorage.setItem('emovie-cartes-v1', JSON.stringify(cartes));
+      } catch {}
     }
   }
   function ouvrir(){
@@ -395,14 +549,14 @@ const EMOVIE_MISSIONS = (() => {
           recompense:ev.recompense, periode:jourCle(ev.debut), debut:ev.debut, expiration:ev.fin },
           c.historique, etat, maintenant);
         const jours = Math.ceil(ev.tempsRestantMs / 864e5);
-        return `<div class="comp-tournoi" style="border-left:6px solid ${ev.couleur}">
-          <b>${ev.icone} ${esc(ev.nom)}</b> <small>${ev.statut === 'actif' ? 'EN COURS · encore ' + jours + ' jour(s)'
-            : ev.statut === 'a-venir' ? 'À venir le ' + new Date(ev.debut).toLocaleDateString('fr-FR') : 'Terminé'}</small>
+        return `<div class="comp-tournoi" style="border-left:6px solid ${/^#[0-9a-fA-F]{3,8}$/.test(chaine(ev.couleur,10)) ? ev.couleur : '#7C3AED'}">
+          <b>${esc(ev.icone)} ${esc(ev.nom)}</b> <small>${ev.statut === 'actif' ? 'EN COURS · encore ' + jours + ' jour(s)'
+            : ev.statut === 'a-venir' ? 'À venir le ' + (dateISO(ev.debut) ? new Date(ev.debut).toLocaleDateString('fr-FR') : 'date inconnue') : 'Terminé'}</small>
           <p class="salon-note">${esc(ev.description)}<br>${esc(ev.regles)}<br>
           Jeux associés : ${ev.jeux.map(esc).join(' · ')}<br>
-          ${new Date(ev.debut).toLocaleDateString('fr-FR')} → ${new Date(ev.fin).toLocaleDateString('fr-FR')}
+          ${dateISO(ev.debut) ? new Date(ev.debut).toLocaleDateString('fr-FR') : '—'} → ${dateISO(ev.fin) ? new Date(ev.fin).toLocaleDateString('fr-FR') : '—'}
           (ton fuseau) · Récompense : ${esc(texteRecompense(ev.recompense))}</p>
-          ${ev.statut === 'actif' ? `<div class="prog-barre"><i style="width:${m.pct}%"></i></div>
+          ${ev.statut === 'actif' ? `<div class="prog-barre"><i style="width:${entier(m.pct,0,100,0)}%"></i></div>
             <p class="salon-note">${m.progres}/${m.objectif} ${esc(METRIQUES[ev.metrique].nom)}</p>
             ${m.statut === 'terminee' ? `<button class="btn btn-principal" type="button" data-reclamer-ev="${esc(ev.id)}">Récupérer la récompense d’événement</button>` : ''}` : ''}
         </div>`; }).join('');
@@ -410,7 +564,7 @@ const EMOVIE_MISSIONS = (() => {
       <div class="comp-tournoi"><b>${esc(comm.evenement)}</b>
       <p class="salon-note">Ta contribution sur cet appareil : <b>${comm.contribution}/${comm.objectifLocal}</b>
       défis cette semaine (plafond anti-répétition 20/jour). Récompense visée : ${esc(texteRecompense(comm.recompense))}.</p>
-      <div class="prog-barre"><i style="width:${comm.pct}%"></i></div>
+      <div class="prog-barre"><i style="width:${entier(comm.pct,0,100,0)}%"></i></div>
       <p class="salon-note">${esc(comm.note)}</p></div>`;
     else if (onglet === 'amis') corps = `<h3>👥 Défis entre amis</h3>
       <form id="form-defi-ami" class="salon-form">
@@ -421,17 +575,17 @@ const EMOVIE_MISSIONS = (() => {
         <label>Participants (séparés par des virgules)<input name="participants" placeholder="Toi, Ami1, Ami2"></label>
         <button class="btn btn-principal" type="submit">Créer le défi privé</button></form>`
       + etat.defisAmis.map(d => `<div class="comp-tournoi"><b>${esc(d.nom)}</b>
-          <p class="salon-note">Code d’invitation : <b>${esc(d.code)}</b> · ${esc(METRIQUES[d.metrique].nom)} ·
-          jusqu’au ${new Date(d.fin).toLocaleDateString('fr-FR')}</p>
+          <p class="salon-note">Code d’invitation : <b>${esc(d.code)}</b> · ${esc(METRIQUES[d.metrique]?.nom || d.metrique)} ·
+          jusqu’au ${dateISO(d.fin) ? new Date(d.fin).toLocaleDateString('fr-FR') : 'date inconnue'}</p>
           ${classementDefiAmi(d, c.historique, c.profil.pseudo).map((l,i) =>
-            `<div class="ami-ligne"><span>${i+1}. ${esc(l.pseudo)} <small>${esc(l.source)}</small></span><b>${l.score}</b></div>`).join('')}
+            `<div class="ami-ligne"><span>${i+1}. ${esc(l.pseudo)} <small>${esc(l.source)}</small></span><b>${nombre(l.score)}</b></div>`).join('')}
           <button class="btn btn-local" type="button" data-copier-defi="${esc(d.code)}">Copier le code à partager</button></div>`).join('');
     else if (onglet === 'historique') corps = `<h3>🗂️ Historique des missions</h3>`
       + (etat.historiqueMissions.length ? etat.historiqueMissions.map(m =>
           `<div class="ami-ligne"><span>✅ <b>${esc(m.titre)}</b> <small>${esc(m.type)} ·
-          ${new Date(m.date).toLocaleDateString('fr-FR')}</small></span><b>${esc(texteRecompense(m.recompense))}</b></div>`).join('')
+          ${dateISO(m.date) ? new Date(m.date).toLocaleDateString('fr-FR') : 'date inconnue'}</small></span><b>${esc(texteRecompense(m.recompense))}</b></div>`).join('')
         : '<p class="salon-note">Aucune mission récupérée pour l’instant. Termine une mission du jour pour commencer ton historique.</p>')
-      + `<p class="salon-note">Points de collection missions : <b>${etat.points}</b> ·
+      + `<p class="salon-note">Points de collection missions : <b>${Math.max(0,nombre(etat.points))}</b> ·
         Inventaire : ${etat.inventaire.length ? etat.inventaire.map(i => esc(i.type + ' ' + i.valeur)).join(', ') : 'vide'}</p>`;
     else if (onglet === 'admin'){ const st = statistiques(etat, evaluees);
       corps = `<h3>🛠️ Administration des missions</h3>
@@ -451,7 +605,7 @@ const EMOVIE_MISSIONS = (() => {
       + etat.missionsAdmin.map(m => { const a = apercuMission(m);
           return `<div class="comp-tournoi"><b>${esc(a.titre)}</b> <small>${m.publiee ? 'publiée' : 'brouillon'}</small>
           <p class="salon-note">Aperçu : ${esc(a.objectifTexte)} · ${esc(a.recompenseTexte)} ·
-          expire ${new Date(a.expiration).toLocaleDateString('fr-FR')}</p>
+          expire ${dateISO(a.expiration) ? new Date(a.expiration).toLocaleDateString('fr-FR') : 'date inconnue'}</p>
           <button class="btn btn-local" type="button" data-basculer-admin="${esc(m.id)}">${m.publiee ? 'Désactiver' : 'Publier'}</button></div>`; }).join('')
       + `<p class="salon-note">En ligne : ${esc(CONTRAT_ONLINE.serveur)} — ${CONTRAT_ONLINE.garanties.map(esc).join(' ; ')}.</p>`; }
 

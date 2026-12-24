@@ -886,6 +886,7 @@ begin
   if auth.uid() is null then raise exception 'Connexion requise'; end if;
   select * into r from qiduel_rooms where id = p_room;
   if not found or r.host_user <> auth.uid() then raise exception 'Action réservée à l’hôte.'; end if;
+  if r.game_id <> 'soiree' then raise exception 'Ce salon n’est pas un salon Soirée.'; end if;
   if r.status in ('ferme','expire') then raise exception 'Salon fermé : la partie a commencé ou l’hôte l’a fermé.'; end if;
   cfg := emovie_soiree_config(p_format, p_univers);  -- lève si format masqué
   if cfg is null then raise exception 'Format soirée inconnu : %.', p_format; end if;
@@ -894,7 +895,19 @@ begin
   select coalesce(jsonb_agg(user_id::text order by joined_at), '[]'::jsonb), count(*)
     into joueurs, n from qiduel_room_players
    where room_id = p_room and connection <> 'parti' and role <> 'spectateur';
-  if n < 2 then raise exception 'Soirée : il faut au moins 2 joueurs présents.'; end if;
+  if n < greatest(2, least(r.players_min, r.players_max)) then
+    raise exception 'Soirée : il faut au moins % joueurs présents.',
+      greatest(2, least(r.players_min, r.players_max));
+  end if;
+  -- Premier lancement (lobby) : tout le monde prêt, comme l'écran client.
+  -- La revanche (salon déjà en-cours) n'est pas bloquée par les prêts.
+  if r.status = 'lobby' and exists (
+      select 1 from qiduel_room_players
+       where room_id = p_room and connection <> 'parti'
+         and role <> 'spectateur' and user_id <> r.host_user
+         and not ready) then
+    raise exception 'Tous les joueurs doivent se déclarer prêts avant le lancement.';
+  end if;
   if p_format = 'imposteur-texte' and n < 3 then
     raise exception 'Imposteur texte : il faut au moins 3 joueurs présents.'; end if;
   if (select count(*) from emovie_soiree_entites where univers = p_univers) < 20 then

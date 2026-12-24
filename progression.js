@@ -7,28 +7,45 @@ const QIDUEL_PROG = (() => {
   const PLAFOND_JOUR = 400, PLAFOND_PARTIE = 120;
   /* Seuils croissants : niveau n à 100*(n-1)^2 XP, titres par palier. */
   const TITRES_NIVEAU = [[1,'Recrue'],[2,'Duelliste'],[3,'Challenger'],[5,'Stratège'],[7,'Visionnaire'],[10,'Champion'],[14,'Maître du Quiz'],[18,'Légende eMovie'],[25,'Mythe vivant']];
-  const seuil = n => 100 * Math.pow(Math.max(1, n) - 1, 2);
-  function niveau(xp){ let n = 1; while (seuil(n + 1) <= Math.max(0, xp || 0)) n++; return n; }
-  function titreNiveau(n){ let t = TITRES_NIVEAU[0][1]; TITRES_NIVEAU.forEach(([p, nom]) => { if (n >= p) t = nom; }); return t; }
-  function progressionNiveau(xp){ const n = niveau(xp), a = seuil(n), b = seuil(n + 1);
-    return { niveau:n, titre:titreNiveau(n), xp, seuilActuel:a, seuilSuivant:b, manquant:b - xp, pct:Math.min(100, Math.round(100 * (xp - a) / (b - a))) }; }
-  const niveauUnivers = xp => niveau((xp || 0) / 2);
+  /* Coercitions défensives : une valeur restaurée (chaîne, NaN, Infinity)
+     ne doit jamais bloquer ni fausser le calcul. */
+  const nombre = (v, defaut = 0) => { const n = Number(v); return Number.isFinite(n) ? n : defaut; };
+  const entier = (v, min, max, defaut = min) => Math.min(max, Math.max(min, Math.floor(nombre(v, defaut))));
+  const objet = v => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const tableau = v => Array.isArray(v) ? v : [];
+  const chaine = (v, max = 200) => typeof v === 'string' ? v.slice(0, max) : '';
+  const dateValide = v => { if (v == null || v === '' || typeof v === 'boolean') return null;
+    const d = v instanceof Date ? new Date(v.getTime()) : new Date(v); return Number.isFinite(d.getTime()) ? d : null; };
+  const seuil = n => 100 * Math.pow(entier(n, 1, 100000, 1) - 1, 2);
+  /* Forme fermée (pas de boucle) : xp = Infinity ou énorme reste borné. */
+  function niveau(xp){ const x = Math.max(0, nombre(xp));
+    return Math.min(999, Math.floor(Math.sqrt(x / 100)) + 1); }
+  function titreNiveau(n){ const niv = entier(n, 1, 999, 1); let t = TITRES_NIVEAU[0][1];
+    TITRES_NIVEAU.forEach(([p, nom]) => { if (niv >= p) t = nom; }); return t; }
+  function progressionNiveau(xpBrut){ const xp = Math.max(0, nombre(xpBrut));
+    const n = niveau(xp), a = seuil(n), b = seuil(n + 1);
+    return { niveau:n, titre:titreNiveau(n), xp, seuilActuel:a, seuilSuivant:b,
+      manquant:Math.max(0, b - xp),
+      pct:Math.min(100, Math.max(0, Math.round(100 * (xp - a) / Math.max(1, b - a)))) }; }
+  const niveauUnivers = xp => niveau(Math.max(0, nombre(xp)) / 2);
 
   /* XP d'une partie validée : participation + issue + performance + difficulté,
      rendement décroissant si même jeu répété le même jour, plafond journalier. */
-  function calculerXP(ctx){
-    const issue = ctx.issue, diff = Math.min(3, Math.max(1, ctx.difficulte || 1));
+  function calculerXP(ctxBrut){
+    const ctx = objet(ctxBrut);
+    const issue = ctx.issue, diff = entier(ctx.difficulte, 1, 3, 1);
+    const serie = Math.max(0, nombre(ctx.serie)), dureeMs = Math.max(0, nombre(ctx.dureeMs));
     let xp = 15 + (issue === 'victoire' ? 35 : issue === 'egalite' ? 18 : 5);
-    xp += Math.min(25, Math.round(Math.max(0, ctx.score || 0) / 20));       // performance plafonnée
+    xp += Math.min(25, Math.round(Math.max(0, nombre(ctx.score)) / 20));     // performance plafonnée
     xp += (diff - 1) * 10;                                                   // difficulté
     if (ctx.decouverte) xp += 20;                                            // nouveau mini-jeu
     if (ctx.avecAmis) xp += 10;                                              // défi entre amis
-    if (ctx.serie >= 3) xp += Math.min(20, ctx.serie * 3);                   // série
-    if ((ctx.dureeMs || 0) > 0 && ctx.dureeMs < 5000) xp = Math.round(xp / 2); // partie éclair suspecte
-    const repetitions = Math.max(0, ctx.repetitionsJour || 0);
+    if (serie >= 3) xp += Math.min(20, serie * 3);                           // série
+    if (dureeMs > 0 && dureeMs < 5000) xp = Math.round(xp / 2);              // partie éclair suspecte
+    const repetitions = Math.max(0, nombre(ctx.repetitionsJour));
     xp = Math.round(xp * Math.pow(0.7, Math.min(6, repetitions)));          // anti-farming
-    xp = Math.min(PLAFOND_PARTIE, xp);
-    const resteJour = Math.max(0, PLAFOND_JOUR - (ctx.xpJour || 0));
+    xp = Math.min(PLAFOND_PARTIE, Math.max(0, xp));
+    const resteJour = Math.max(0, PLAFOND_JOUR - Math.max(0, nombre(ctx.xpJour)));
     return Math.min(xp, resteJour);
   }
 
@@ -51,7 +68,13 @@ const QIDUEL_PROG = (() => {
     ['social','Âme sociale','👥','social','rare','Jouer avec 5 adversaires différents',(s,h)=>new Set(h.map(x=>x.id)).size>=5&&s.parties>=5],
     ['evenement','Participant événement','🎉','evenements','epique','Terminer une mission spéciale',(s,h,e)=>!!(e&&e.missionsSpeciales>=1)],
   ].map(([id,nom,icone,categorie,rarete,condition,test])=>({id,nom,icone,categorie,rarete,condition,test}));
-  function badges(stats, historique = [], extra = {}){ return BADGES.filter(b => b.test(stats, historique, extra)); }
+  function statsSaines(stats){ const s = objet(stats);
+    return { ...s, parties:Math.max(0, nombre(s.parties)), victoires:Math.max(0, nombre(s.victoires)),
+      meilleureSerie:Math.max(0, nombre(s.meilleureSerie)), niveau:entier(s.niveau, 1, 999, 1),
+      parUnivers:objet(s.parUnivers), parJeu:objet(s.parJeu) }; }
+  const historiqueSain = h => tableau(h).filter(x => x && typeof x === 'object');
+  function badges(stats, historique = [], extra = {}){
+    return BADGES.filter(b => b.test(statsSaines(stats), historiqueSain(historique), objet(extra))); }
 
   const TITRES = [
     ['stratege','Le Stratège','Atteindre le niveau 5',s=>s.niveau>=5],
@@ -62,11 +85,14 @@ const QIDUEL_PROG = (() => {
     ['collectionneur','Le Collectionneur','Débloquer 6 badges',(s,h,e)=>(e.badges||0)>=6],
     ['maitre-quiz','Le Maître du Quiz','Atteindre le niveau 10',s=>s.niveau>=10],
   ].map(([id,nom,condition,test])=>({id,nom,condition,test}));
-  function titres(stats, historique = [], extra = {}){ return TITRES.map(t => ({...t, debloque: t.test(stats, historique, extra)})); }
+  function titres(stats, historique = [], extra = {}){
+    const s = statsSaines(stats), h = historiqueSain(historique), e = objet(extra);
+    return TITRES.map(t => ({...t, debloque: !!t.test(s, h, e)})); }
 
   /* Missions : progression calculée depuis l'historique daté + actions. */
-  const jourCle = d => d.toISOString().slice(0, 10);
-  function semaineCle(d){ const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+  const jourCle = d => { const x = dateValide(d); return x ? x.toISOString().slice(0, 10) : ''; };
+  function semaineCle(d){ const src = dateValide(d); if (!src) return '';
+    const x = new Date(Date.UTC(src.getUTCFullYear(), src.getUTCMonth(), src.getUTCDate()));
     const j = (x.getUTCDay() + 6) % 7; x.setUTCDate(x.getUTCDate() - j); return 'S' + jourCle(x); }
   const MISSIONS = [
     ['quot-3-parties','quotidienne','Jouer 3 parties',3,30,(h)=>h.length],
@@ -80,45 +106,92 @@ const QIDUEL_PROG = (() => {
     ['spec-badge','speciale','Débloquer un badge',1,50,(h,a)=>a.badges||0],
   ].map(([id,type,nom,objectif,xp,mesure])=>({id,type,nom,objectif,xp,mesure}));
   function missions(historique = [], actions = {}, maintenant = new Date()){
-    const jour = jourCle(maintenant), sem = semaineCle(maintenant);
+    const quand = dateValide(maintenant) || new Date();
+    const jour = jourCle(quand), sem = semaineCle(quand);
+    const hist = historiqueSain(historique), act = objet(actions);
     return MISSIONS.map(m => {
       const periode = m.type === 'quotidienne' ? jour : m.type === 'hebdomadaire' ? sem : 'speciale';
-      const h = historique.filter(x => { const d = String(x.date || '').slice(0, 10);
-        return m.type === 'quotidienne' ? d === jour : m.type === 'hebdomadaire' ? semaineCle(new Date(x.date)) === sem : true; });
-      const progres = Math.min(m.objectif, m.mesure(h, actions));
+      const h = hist.filter(x => { const d = jourCle(x.date);
+        return m.type === 'quotidienne' ? d === jour
+          : m.type === 'hebdomadaire' ? (d !== '' && semaineCle(x.date) === sem) : true; });
+      const progres = Math.min(m.objectif, Math.max(0, nombre(m.mesure(h, act))));
       return { id:m.id, type:m.type, nom:m.nom, objectif:m.objectif, xp:m.xp, periode, progres, terminee:progres >= m.objectif };
     });
   }
 
   const RECOMPENSES_NIVEAU = { 2:'Avatar rare débloqué', 3:'Cadre Lime victoire', 4:'Avatar épique débloqué', 5:'Cadre Or légende + titre Le Stratège', 6:'Avatar légendaire Buteur', 7:'Titre Le Visionnaire', 10:'Titre Le Maître du Quiz' };
   function etatInitial(){ return { titreEquipe:'', missionsReclamees:[], actions:{invitations:0}, journalXP:[] }; }
+  /* Réparation d'un état restauré : les champs valides sont conservés,
+     les formes cassées sont coercées ou écartées entrée par entrée. */
+  function reparerEtat(brut){
+    const e = objet(brut), base = etatInitial();
+    const reclamees = [...new Set(tableau(e.missionsReclamees)
+      .filter(x => typeof x === 'string' && x).map(x => x.slice(0, 120)))].slice(0, 2000);
+    const journalXP = tableau(e.journalXP)
+      .filter(j => j && typeof j === 'object' && Number.isFinite(Number(j.xp)))
+      .map(j => ({ ...j, date: dateValide(j.date) ? new Date(j.date).toISOString() : new Date(0).toISOString(),
+        xp: Math.max(-100000, Math.min(100000, Number(j.xp))), raison: chaine(j.raison, 80) }))
+      .slice(0, 2000);
+    return { ...base, ...e,
+      titreEquipe: chaine(e.titreEquipe, 60), missionsReclamees: reclamees,
+      actions: { ...base.actions, ...objet(e.actions),
+        invitations: entier(objet(e.actions).invitations, 0, 1000000, 0) },
+      journalXP };
+  }
+  function restaurer(json){
+    try { const e = JSON.parse(json);
+      return (e && typeof e === 'object' && !Array.isArray(e)) ? reparerEtat(e) : etatInitial();
+    } catch { return etatInitial(); }
+  }
   /* Réclame les missions terminées une seule fois par période, XP bonus journalisé. */
   function reclamerMissions(etat, liste){
+    if (!etat || typeof etat !== 'object') return { xp:0, nouvelles:[] };
+    Object.assign(etat, reparerEtat(etat));
     let xp = 0; const nouvelles = [];
-    liste.forEach(m => { const cle = m.id + '|' + m.periode;
-      if (m.terminee && !etat.missionsReclamees.includes(cle)) { etat.missionsReclamees.push(cle); xp += m.xp; nouvelles.push(m); } });
+    tableau(liste).forEach(m => { if (!m || typeof m !== 'object' || !m.id) return;
+      const cle = String(m.id).slice(0, 80) + '|' + String(m.periode || '').slice(0, 40);
+      const gain = Math.max(0, Math.min(100000, nombre(m.xp)));
+      if (m.terminee && !etat.missionsReclamees.includes(cle)) {
+        etat.missionsReclamees.push(cle); xp += gain; nouvelles.push(m); } });
     if (xp) etat.journalXP.unshift({ date:new Date().toISOString(), xp, raison:'missions' });
     return { xp, nouvelles };
   }
-  function xpBonus(etat){ return etat.journalXP.reduce((a, j) => a + (j.xp || 0), 0); }
+  function xpBonus(etat){ const e = objet(etat);
+    return tableau(e.journalXP).reduce((a, j) =>
+      a + (j && typeof j === 'object' ? Math.max(-100000, Math.min(100000, nombre(j.xp))) : 0), 0); }
   function xpUnivers(historique = []){ const u = { football:0, anime:0, cinema:0 };
-    historique.forEach(h => { if (u[h.univers] !== undefined) u[h.univers] += h.xp || 0; }); return u; }
+    historiqueSain(historique).forEach(h => {
+      if (u[h.univers] !== undefined) u[h.univers] += Math.max(0, nombre(h.xp)); }); return u; }
 
   const api = { UNIVERS, PLAFOND_JOUR, PLAFOND_PARTIE, seuil, niveau, titreNiveau, progressionNiveau,
     niveauUnivers, calculerXP, BADGES, badges, TITRES, titres, MISSIONS, missions, jourCle, semaineCle,
-    RECOMPENSES_NIVEAU, etatInitial, reclamerMissions, xpBonus, xpUnivers };
+    RECOMPENSES_NIVEAU, etatInitial, reparerEtat, restaurer, reclamerMissions, xpBonus, xpUnivers };
   if (typeof document === 'undefined') return api;
 
   /* ---------- UI navigateur ---------- */
   const $ = s => document.querySelector(s);
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  let etat; try { etat = JSON.parse(localStorage.getItem('qiduel-progression-v1') || 'null'); } catch { etat = null; }
-  if (!etat) etat = etatInitial();
-  const sauver = () => localStorage.setItem('qiduel-progression-v1', JSON.stringify(etat));
+  const CLE = 'qiduel-progression-v1';
+  let brut = null; try { brut = localStorage.getItem(CLE); } catch {}
+  let etat = restaurer(brut || 'null');
+  /* Quarantaine : si le contenu stocké est illisible ou d'une forme
+     inconnue, on en garde une copie avant toute réécriture réparée. */
+  try { const lu = JSON.parse(brut || 'null');
+    if (brut && (!lu || typeof lu !== 'object' || Array.isArray(lu)))
+      localStorage.setItem(CLE + ':quarantaine', brut);
+  } catch { try { if (brut) localStorage.setItem(CLE + ':quarantaine', brut); } catch {} }
+  const sauver = () => { try { localStorage.setItem(CLE, JSON.stringify(etat)); return true; }
+    catch { return false; } };
   function contexte(){
-    const S = window.QIDUEL_SOCIAL, soc = S ? S.etat() : { historique:[], profil:{} };
-    const st = S ? S.stats(soc.historique) : { xp:0, niveau:1, parties:0, victoires:0, parJeu:{}, parUnivers:{}, meilleureSerie:0 };
-    const xpTotal = st.xp + xpBonus(etat);
+    const S = window.QIDUEL_SOCIAL;
+    const socBrut = S ? S.etat() : null;
+    const soc = { historique: tableau(socBrut && socBrut.historique),
+      profil: objet(socBrut && socBrut.profil) };
+    const stBrut = S ? S.stats(soc.historique) : null;
+    const st = { xp:0, niveau:1, parties:0, victoires:0, parJeu:{}, parUnivers:{}, meilleureSerie:0,
+      ...objet(stBrut) };
+    st.parJeu = objet(st.parJeu); st.parUnivers = objet(st.parUnivers);
+    const xpTotal = Math.max(0, nombre(st.xp)) + xpBonus(etat);
     const bd = badges({...st, niveau:niveau(xpTotal)}, soc.historique, { missionsSpeciales: etat.missionsReclamees.filter(c => c.startsWith('spec-')).length });
     return { soc, st, xpTotal, bd };
   }
@@ -139,8 +212,10 @@ const QIDUEL_PROG = (() => {
     const p = progressionNiveau(xpTotal), xu = xpUnivers(soc.historique);
     const liste = missions(soc.historique, { invitations: etat.actions.invitations || 0, badges: bd.length });
     const tt = titres({...st, niveau:p.niveau}, soc.historique, { badges: bd.length });
-    const avatars = window.QIDUEL_SOCIAL ? window.QIDUEL_SOCIAL.AVATARS : [];
-    const cadres = window.QIDUEL_SOCIAL ? window.QIDUEL_SOCIAL.CADRES : [];
+    const avatars = tableau(window.QIDUEL_SOCIAL && window.QIDUEL_SOCIAL.AVATARS)
+      .filter(a => a && typeof a === 'object');
+    const cadres = tableau(window.QIDUEL_SOCIAL && window.QIDUEL_SOCIAL.CADRES)
+      .filter(c => c && typeof c === 'object');
     const filtre = f.dataset.filtre || 'tout';
     const inv = [
       ...bd.map(b => ({ type:'badges', icone:b.icone, nom:b.nom, detail:b.categorie + ' · ' + b.rarete, ok:true })),
@@ -159,7 +234,7 @@ const QIDUEL_PROG = (() => {
       <h3>Collection & inventaire</h3>
       <div class="chips">${['tout','badges','titres','avatars','cadres'].map(x =>
         `<button type="button" class="chip" data-filtre-inv="${x}" ${filtre === x ? 'aria-current="true"' : ''}>${x}</button>`).join('')}</div>
-      <div class="avatar-galerie">${inv.map(x => `<button type="button" ${x.titreId && x.ok ? `data-equiper-titre="${x.titreId}"` : 'disabled'} class="${x.ok ? 'choisi' : ''}"><span>${x.icone}</span><b>${esc(x.nom)}</b><small>${esc(x.detail)}</small></button>`).join('')}</div>
+      <div class="avatar-galerie">${inv.map(x => `<button type="button" ${x.titreId && x.ok ? `data-equiper-titre="${esc(x.titreId)}"` : 'disabled'} class="${x.ok ? 'choisi' : ''}"><span>${esc(x.icone)}</span><b>${esc(x.nom)}</b><small>${esc(x.detail)}</small></button>`).join('')}</div>
       <section class="compte-carte prog-sync">
         <div class="compte-haut"><h3>☁️ Progression synchronisée</h3><span class="compte-etat ${window.EMOVIE_COMPTE?.etat().snapshot?'ok':'invite'}">${window.EMOVIE_COMPTE?.etat().snapshot?'À jour':'Sur cet appareil'}</span></div>
         <p>Ta progression se synchronise avec ton compte quand tu es en ligne. Hors ligne, elle est gardée sur cet appareil puis envoyée dès le retour du réseau${window.EMOVIE_COMPTE&&window.EMOVIE_COMPTE.fileProgression().length?' · '+window.EMOVIE_COMPTE.fileProgression().length+' résultat(s) en attente d’envoi':''}.</p>
@@ -187,7 +262,8 @@ const QIDUEL_PROG = (() => {
       window.toast?.(etat.titreEquipe ? 'Titre équipé sur ton profil' : 'Titre retiré'); });
   }
   api.ouvrirProgression = ouvrirProgression; api.apresResultat = apresResultat; api.etat = () => etat;
-  api.noterInvitation = () => { etat.actions.invitations = (etat.actions.invitations || 0) + 1; sauver(); apresResultat(); };
+  api.noterInvitation = () => { etat.actions = objet(etat.actions);
+    etat.actions.invitations = entier(etat.actions.invitations, 0, 1000000, 0) + 1; sauver(); apresResultat(); };
   return api;
 })();
 if (typeof window !== 'undefined') window.QIDUEL_PROG = QIDUEL_PROG;

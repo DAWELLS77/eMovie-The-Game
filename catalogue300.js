@@ -1061,6 +1061,11 @@
     eviter = eviter || {};
     for (var essai = 0; essai < 60; essai++) {
       var q = genererUne(code, niveau, rng);
+      if (q && Array.isArray(q.choix) && q.reponse && !q.choix.includes(q.reponse)) {
+        var cle = function (x) { return String(x).toLowerCase().replace(/[^a-z0-9]+/g, ''); };
+        var trouve = q.choix.find(function (c) { return cle(c) === cle(q.reponse); });
+        if (trouve) q.reponse = trouve; else q = null;
+      }
       if (q && !eviter[q.entiteId]) return q;
       if (q && essai > 40) return q; /* pool épuisé : répétition assumée plutôt que blocage */
     }
@@ -2736,12 +2741,16 @@
     if (visuelsChargement) { visuelsChargement.push(suite); return; }
     visuelsChargement = [suite];
     var finir = function (ok) {
+      if (!visuelsChargement) return;
       var callbacks = visuelsChargement; visuelsChargement = null;
       callbacks.forEach(function (cb) { cb(ok); });
     };
     var chargerScript = function (src, ok, ko) {
       var script = document.createElement('script');
-      script.src = src; script.onload = ok; script.onerror = ko;
+      var fini = false; // anti-boucle / anti-double-callback
+      script.src = src;
+      script.onload = function () { if (!fini) { fini = true; ok(); } };
+      script.onerror = function () { if (!fini) { fini = true; ko(); } };
       document.body.appendChild(script);
     };
     chargerScript('visuels-data.js', function () {
@@ -2773,15 +2782,23 @@
   /* Pack A/C à la demande : un seul script, mis en cache runtime par le
      service worker après le premier chargement. Échec = repli honnête,
      la fiche reste lisible et le bouton réessaie. */
-  var dataACChargement = {};
+  var dataACChargement = {}, dataACEssais = {};
   function chargerDataAC(code, suite) {
     var lettre = code[0];
     if (code === 'F074' && !global.EMOVIE_DATA_AUDIO_FOOT &&
         typeof document !== 'undefined') {
+      dataACEssais.audio = (dataACEssais.audio || 0) + 1;
+      if (dataACEssais.audio > 2) { suite(false); return; } // anti-boucle
       var scriptAudio = document.createElement('script');
+      var finiAudio = false;
       scriptAudio.src = 'data-audio-foot.js';
-      scriptAudio.onload = function () { chargerDataAC(code, suite); };
-      scriptAudio.onerror = function () { suite(false); };
+      scriptAudio.onload = function () {
+        if (finiAudio) return; finiAudio = true;
+        if (global.EMOVIE_DATA_AUDIO_FOOT) chargerDataAC(code, suite);
+        else suite(false); // chargé mais global absent : pas de récursion
+      };
+      scriptAudio.onerror = function () {
+        if (!finiAudio) { finiAudio = true; suite(false); } };
       document.body.appendChild(scriptAudio);
       return;
     }
@@ -2790,6 +2807,7 @@
     if (dataACChargement[lettre]) { dataACChargement[lettre].push(suite); return; }
     dataACChargement[lettre] = [suite];
     var finir = function (ok) {
+      if (!dataACChargement[lettre]) return; // déjà fini : anti-double
       var pack = packAC(lettre);
       if (ok && pack && lettre === 'A' && global.EMOVIE_ANIME_IMAGES_V48) {
         Object.keys(global.EMOVIE_ANIME_IMAGES_V48.images).forEach(function (chemin) {
@@ -2807,16 +2825,21 @@
     var script = document.createElement('script');
     script.src = lettre === 'A' ? 'data-anime.js'
       : lettre === 'C' ? 'data-cinema.js' : 'data-foot-extra.js';
+    var scriptFini = false;
     script.onload = function () {
+      if (scriptFini) return; scriptFini = true;
       var imgSrc = lettre === 'A' ? 'images-anime-v48.js'
         : lettre === 'C' ? 'images-cinema-v48.js' : null;
       var imgCle = lettre === 'A' ? 'EMOVIE_ANIME_IMAGES_V48' : 'EMOVIE_IMAGES_CINEMA_V48';
       if (imgSrc && !global[imgCle]) { var si = document.createElement('script');
-        si.src = imgSrc; si.onload = function () { finir(!!packAC(lettre)); };
-        si.onerror = function () { finir(!!packAC(lettre)); };
+        var imgFini = false;
+        si.src = imgSrc;
+        si.onload = function () { if (!imgFini) { imgFini = true; finir(!!packAC(lettre)); } };
+        si.onerror = function () { if (!imgFini) { imgFini = true; finir(!!packAC(lettre)); } };
         document.body.appendChild(si); return; }
       finir(!!packAC(lettre)); };
-    script.onerror = function () { finir(false); };
+    script.onerror = function () {
+      if (!scriptFini) { scriptFini = true; finir(false); } };
     document.body.appendChild(script);
   }
   function htmlProvenanceAC(fiche) {
@@ -3446,9 +3469,10 @@
   var online = { roomId: null, codeSalon: null, fiche: null, timer: null,
     chronoTimer: null, signature: null, session: null, reglages: null,
     offsetMs: 0, deadlineMs: null, chronoSec: 0,
-    brouillon: brouillonVide(''), cache: null, envoiCle: null };
+    brouillon: brouillonVide(''), cache: null, envoiCle: null,
+    pollEnCours: false, pollEchecs: 0, pollProchain: 0, pollErreur: '',
+    rendreDemande: false, envoiEnCours: false, reglagesBrouillon: null };
   try {
-    online.session = JSON.parse(global.localStorage.getItem('emovie-online-session') || 'null');
     var repriseOn = JSON.parse(global.localStorage.getItem('emovie-catalogue300-salon') || 'null');
     if (repriseOn) { online.roomId = repriseOn.roomId; online.codeSalon = repriseOn.code;
       online.fiche = repriseOn.fiche; online.reglages = repriseOn.reglages || null; }
@@ -3468,38 +3492,113 @@
     if (online.timer) clearInterval(online.timer);
     if (online.chronoTimer) clearInterval(online.chronoTimer);
     online.timer = online.chronoTimer = null;
+    online.pollEchecs = 0; online.pollProchain = 0; online.rendreDemande = false;
   }
-  async function authOnline() {
-    if (online.session && online.session.access_token && online.session.expires_at &&
-        online.session.expires_at * 1000 > Date.now() + 60000) return online.session;
-    if (online.session && online.session.refresh_token) {
-      var rr = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST',
-        headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: online.session.refresh_token }) });
-      if (rr.ok) { online.session = await rr.json();
-        try { global.localStorage.setItem('emovie-online-session', JSON.stringify(online.session)); } catch (e) {}
-        return online.session; }
-    }
-    var r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', {
-      method: 'POST',
-      headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: {} }) });
-    if (!r.ok) throw new Error('Connexion invité refusée par Supabase. Vérifie que les connexions anonymes sont activées.');
-    online.session = await r.json();
-    try { global.localStorage.setItem('emovie-online-session', JSON.stringify(online.session)); } catch (e) {}
-    return online.session;
+  /* Erreurs joueur traduites : jamais de code serveur brut. */
+  function erreurJoueur(err) {
+    var brut = String((err && (err.message || err.msg || err.hint)) || err || '');
+    var bas = brut.toLowerCase(), statut = err && err.statut;
+    if (statut === 404 || /pgrst202|schema cache|could not find the function|does not exist/.test(bas))
+      return 'En ligne bientôt pour ce jeu. Réessaie plus tard ou joue en local.';
+    if (/failed to fetch|network|load failed/.test(bas))
+      return 'Connexion impossible pour le moment, réessaie dans un instant.';
+    if (statut === 429 || bas.indexOf('rate limit') >= 0 || bas.indexOf('trop de tentatives') >= 0)
+      return 'Trop de tentatives, attends une minute puis réessaie.';
+    if (statut === 401 || statut === 403 || /jwt|invalid refresh|refresh token|session.*expir/.test(bas))
+      return 'Ta session a expiré, reconnecte-toi.';
+    if (/duplicate key|violates|constraint|column|syntax|permission denied|row-level/.test(bas))
+      return 'Oups, ça n’a pas marché. Réessaie dans un instant.';
+    if (/[àâéèêëîïôöùûüç]/i.test(brut) ||
+        /^(salon|joueur|action|pas assez|tous les|il faut|ce salon|partie|réponse|donne un|complète|draft|touche d’abord|choisis|entre le|connexion requise)/i.test(brut))
+      return brut;
+    return 'Oups, ça n’a pas marché. Réessaie dans un instant.';
+  }
+  function sessionLiee(sess) { return !!(sess && sess.user &&
+    (sess.user.email || (sess.user.identities || []).length ||
+     sess.user.is_anonymous === false)); }
+  function lireSession() {
+    try { return JSON.parse(global.localStorage.getItem('emovie-online-session') || 'null'); }
+    catch (e) { return null; }
+  }
+  function sessionValide(sess) { return !!(sess && sess.access_token && sess.expires_at &&
+    sess.expires_at * 1000 > Date.now() + 60000); }
+  /* Auth partagée : window.EMOVIE_AUTH si présent, sinon session relue
+     dans localStorage à chaque auth. Refresh dédupliqué. Jamais de nouvel
+     invité si une session existe et que son refresh échoue. */
+  var authEnCours = null;
+  function authOnline() {
+    if (authEnCours) return authEnCours;
+    authEnCours = (async function () {
+      var A = global.EMOVIE_AUTH;
+      if (A) {
+        var fn = typeof A === 'function' ? A
+          : (A.auth || A.assurerSession || A.getSession || A.session);
+        if (fn) {
+          var res = await fn.call(A);
+          var sess = res && (res.session || res);
+          if (sess && sess.access_token) { online.session = sess; return sess; }
+          online.session = lireSession();
+          if (sessionValide(online.session)) return online.session;
+          if (!online.session) throw new Error('Ta session a expiré, reconnecte-toi.');
+        }
+      }
+      online.session = lireSession(); // relue à chaque auth
+      if (sessionValide(online.session)) return online.session;
+      if (online.session && online.session.refresh_token) {
+        var rr = null;
+        try {
+          rr = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
+            method: 'POST',
+            headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refresh_token: online.session.refresh_token }) });
+        } catch (e) {}
+        if (rr && rr.ok) { online.session = await rr.json();
+          try { global.localStorage.setItem('emovie-online-session', JSON.stringify(online.session)); } catch (e) {}
+          return online.session; }
+        throw new Error(sessionLiee(online.session)
+          ? 'Ta session a expiré, reconnecte-toi.'
+          : 'Connexion impossible pour le moment, réessaie dans un instant.');
+      }
+      if (online.session) throw new Error('Ta session a expiré, reconnecte-toi.');
+      var r;
+      try {
+        r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', {
+          method: 'POST',
+          headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: {} }) });
+      } catch (e) { throw new Error('Connexion impossible pour le moment, réessaie dans un instant.'); }
+      if (!r.ok) throw new Error('Connexion impossible pour le moment, réessaie dans un instant.');
+      online.session = await r.json();
+      try { global.localStorage.setItem('emovie-online-session', JSON.stringify(online.session)); } catch (e) {}
+      return online.session;
+    })().finally(function () { authEnCours = null; });
+    return authEnCours;
   }
   async function rpcOnline(nom, args) {
+    var A = global.EMOVIE_AUTH;
+    if (A && typeof A.rpc === 'function') {
+      try { return await A.rpc(nom, args || {}); }
+      catch (e) { throw new Error(erreurJoueur(e)); }
+    }
     var s = await authOnline();
-    var r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/rest/v1/rpc/' + nom, {
-      method: 'POST',
-      headers: { apikey: QIDUEL_ONLINE.publishableKey,
-        Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(args || {}) });
+    var r;
+    try {
+      r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/rest/v1/rpc/' + nom, {
+        method: 'POST',
+        headers: { apikey: QIDUEL_ONLINE.publishableKey,
+          Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(args || {}) });
+    } catch (e) { throw new Error(erreurJoueur(e)); }
     var data = await r.json().catch(function () { return null; });
-    if (!r.ok) throw new Error((data && (data.message || data.hint)) || 'Erreur serveur');
+    if (!r.ok) { var err = new Error((data && (data.message || data.hint)) || '');
+      err.statut = r.status; throw new Error(erreurJoueur(err)); }
     return data;
+  }
+  function verrouiller(f, promesse) {
+    var boutons = f ? Array.prototype.slice.call(f.querySelectorAll('button')) : [];
+    boutons.forEach(function (b) { b.disabled = true; });
+    return Promise.resolve(promesse).finally(function () {
+      boutons.forEach(function (b) { if (b.isConnected) b.disabled = false; }); });
   }
   function reglagesDefaut(fiche) {
     return { manches: 5, niveau: 'normal', chronoSec: chronoOptions(fiche.moteur)[0][0] };
@@ -3764,7 +3863,7 @@
       '<p class="c300-erreur" id="c300-on-erreur" role="alert"></p>' +
       '<button class="suggestion" type="button" id="c300-on-retour">Retour à la fiche</button> ' +
       '<button class="fermer" type="button" id="c300-on-fermer">Fermer</button>');
-    function erreur(e) { f.querySelector('#c300-on-erreur').textContent = '⚠️ ' + e.message; }
+    function erreur(e) { f.querySelector('#c300-on-erreur').textContent = '⚠️ ' + erreurJoueur(e); }
     f.querySelector('#c300-on-retour').onclick = function () { ouvrirFiche(code); };
     f.querySelector('#c300-on-fermer').onclick = fermer;
     var bRep = f.querySelector('#c300-on-reprendre');
@@ -3773,37 +3872,51 @@
     if (bOub) bOub.onclick = function () {
       online.roomId = online.codeSalon = online.fiche = null; sauverSalonOnline(); ouvrirOnline(code); };
     f.querySelector('#c300-on-creer').onclick = async function () {
+      if (online.envoiEnCours) return;
       var p = f.querySelector('#c300-on-pseudo').value.trim();
       if (!p) return erreur(new Error('Choisis un pseudo'));
+      online.envoiEnCours = true;
       try {
         var reg = reglagesDefaut(fiche);
-        var r = await rpcOnline('qiduel_create_room', { p_pseudo: p, p_game_id: 'catalogue300',
+        var r = await verrouiller(f, rpcOnline('qiduel_create_room', { p_pseudo: p, p_game_id: 'catalogue300',
           p_visibility: 'prive', p_players_min: 2, p_players_max: 12,
           p_teams_mode: 'individuel', p_variant: code,
-          p_round_seconds: reg.chronoSec, p_difficulty: 2 });
+          p_round_seconds: reg.chronoSec, p_difficulty: 2 }));
         online.roomId = r.room_id; online.codeSalon = r.code; online.fiche = code;
         online.reglages = reg; online.signature = null; sauverSalonOnline();
         rendreOnline(false); demarrerPollOnline();
-      } catch (e) { erreur(e); }
+      } catch (e) { erreur(e); } finally { online.envoiEnCours = false; }
     };
     f.querySelector('#c300-on-rejoindre').onclick = async function () {
+      if (online.envoiEnCours) return;
       var p = f.querySelector('#c300-on-pseudo').value.trim();
       var c = f.querySelector('#c300-on-code').value.trim().toUpperCase();
       if (!p) return erreur(new Error('Choisis un pseudo'));
       if (!c) return erreur(new Error('Entre le code du salon'));
+      online.envoiEnCours = true;
       try {
-        var r = await rpcOnline('qiduel_join_room', { p_code: c, p_pseudo: p });
+        var r = await verrouiller(f, rpcOnline('qiduel_join_room', { p_code: c, p_pseudo: p }));
         online.roomId = r.room_id; online.codeSalon = r.code || c; online.fiche = code;
         online.reglages = reglagesDefaut(fiche); online.signature = null; sauverSalonOnline();
         rendreOnline(false); demarrerPollOnline();
-      } catch (e) { erreur(e); }
+      } catch (e) { erreur(e); } finally { online.envoiEnCours = false; }
     };
   }
   function demarrerPollOnline() {
     if (online.timer) clearInterval(online.timer);
     online.timer = setInterval(function () {
-      if (ui.feuille && ui.feuille.classList.contains('ouvert')) rendreOnline(true);
+      if (ui.feuille && ui.feuille.classList.contains('ouvert') &&
+          !online.pollEnCours && Date.now() >= online.pollProchain)
+        rendreOnline(true);
     }, 1500);
+    if (!global.__emovieC300Fermeture) {
+      global.__emovieC300Fermeture = function (e) {
+        var id = e && e.detail && (e.detail.id || e.detail.feuille);
+        if (!id || id === 'feuille-catalogue300') arreterOnline();
+      };
+      document.addEventListener('emovie:feuille-fermee',
+        global.__emovieC300Fermeture);
+    }
     if (online.focusHandler) { document.removeEventListener('visibilitychange', online.focusHandler);
       global.removeEventListener('focus', online.focusHandler); }
     online.focusHandler = function () {
@@ -3843,17 +3956,34 @@
   }
   async function rendreOnline(silencieux) {
     if (!online.roomId) return;
+    if (online.pollEnCours) { // anti-chevauchement : demande mémorisée
+      if (!silencieux) online.rendreDemande = true;
+      return;
+    }
+    online.pollEnCours = true;
+    var room = online.roomId;
     var snap, etat;
     try {
-      snap = normaliserSnapshot(await rpcOnline('qiduel_room_snapshot', { p_room: online.roomId }));
-      etat = await rpcOnline('emovie_moteur_etat', { p_room: online.roomId });
-      rpcOnline('qiduel_heartbeat', { p_room: online.roomId }).catch(function () {});
+      snap = normaliserSnapshot(await rpcOnline('qiduel_room_snapshot', { p_room: room }));
+      etat = await rpcOnline('emovie_moteur_etat', { p_room: room });
+      if (online.roomId !== room) return; // quitté / fermé entre-temps
+      rpcOnline('qiduel_heartbeat', { p_room: room }).catch(function () {});
+      online.pollEchecs = 0; online.pollProchain = 0; online.pollErreur = '';
     } catch (e) {
-      if (silencieux) return;
+      online.pollEchecs++;
+      online.pollProchain = Date.now() +
+        Math.min(15000, 1500 * 2 ** online.pollEchecs);
+      online.pollErreur = '⚠️ ' + erreurJoueur(e) +
+        ' Nouvelle tentative automatique…';
+      if (silencieux) {
+        var zPoll = document.querySelector('#c300-on-poll-erreur');
+        if (zPoll) zPoll.textContent = online.pollErreur;
+        return;
+      }
       arreterOnline();
-      var manquant = /emovie_moteur_|function|schema cache|Could not find/i.test(e.message);
+      var manquant = /bientôt/.test(erreurJoueur(e));
       var fErr = montrer('<h2>🌐 Salon ' + esc(online.codeSalon || '') + '</h2>' +
-        '<p role="alert">⚠️ ' + esc(e.message) + '</p>' +
+        '<p role="alert">⚠️ ' + esc(erreurJoueur(e)) + '</p>' +
         (manquant ? '<p class="salon-alerte">En ligne bientôt pour ce jeu. Réessaie plus tard ou joue en local.</p>' : '') +
         '<button class="btn btn-local" type="button" id="c300-on-reessayer">Réessayer</button> ' +
         '<button class="suggestion" type="button" id="c300-on-quitter-err">Quitter le salon</button> ' +
@@ -3863,6 +3993,14 @@
       fErr.querySelector('#c300-on-quitter-err').onclick = quitterOnline;
       fErr.querySelector('#c300-on-fermer-err').onclick = fermer;
       return;
+    } finally {
+      online.pollEnCours = false;
+      if (online.rendreDemande && online.roomId === room &&
+          ui.feuille && ui.feuille.classList.contains('ouvert')) {
+        online.rendreDemande = false;
+        online.pollProchain = 0;
+        rendreOnline(false);
+      }
     }
     online.cache = { snap: snap, etat: etat };
     rendreEtatOnline(snap, etat, silencieux);
@@ -3871,6 +4009,32 @@
      génériques ordre/liste/paires/draft, sans refetch à chaque toucher ;
      le brouillon survit aux polls tant que la manche ne change pas). */
   function rendreEtatOnline(snap, etat, silencieux) {
+    if (['ferme', 'fermé', 'expire', 'expiré', 'closed', 'expired']
+        .indexOf(String(snap.statut || '').toLowerCase()) >= 0) {
+      arreterOnline(); online.signature = null;
+      var fSortie = montrer('<h2>🌐 Salon ' + esc(snap.code || online.codeSalon || '') + '</h2>' +
+        '<p class="salon-alerte">' +
+        (String(snap.statut).toLowerCase().indexOf('exp') === 0
+          ? 'Ce salon a expiré. Demande un nouveau code à ton ami ou crée un salon.'
+          : 'Ce salon est fermé. Crée un nouveau salon ou rejoins-en un autre.') +
+        '</p><button class="btn btn-local" type="button" id="c300-on-sortir">Sortir du salon</button>' +
+        '<button class="fermer" type="button" id="c300-on-fermer-sortie">Fermer</button>');
+      fSortie.querySelector('#c300-on-fermer-sortie').onclick = fermer;
+      fSortie.querySelector('#c300-on-sortir').onclick = quitterOnline;
+      return;
+    }
+    /* Préserver réglages hôte + saisie/focus au rerender (poll). */
+    var champAvant = document.querySelector('#c300-on-reponse');
+    if (champAvant) {
+      if (etat.type_reponse === 'liste') online.brouillon.listeSaisie = champAvant.value;
+      else if (online.brouillon.cle) online.brouillon.saisie = champAvant.value;
+    }
+    var reponseFocus = champAvant && document.activeElement === champAvant;
+    ['c300-on-manches', 'c300-on-chrono', 'c300-on-niveau'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) { online.reglagesBrouillon = online.reglagesBrouillon || {};
+        online.reglagesBrouillon[id] = el.value; }
+    });
     online.codeSalon = snap.code;
     if (snap.variante && PAR_CODE[snap.variante]) online.fiche = snap.variante;
     else if (etat.code && PAR_CODE[etat.code]) online.fiche = etat.code;
@@ -3905,6 +4069,11 @@
       snap.joueurs.length + '/12 joueurs · partage le code, chacun son téléphone.</p>';
     if (etat.phase === 'attente') {
       var reg = online.reglages || reglagesDefaut(fiche);
+      if (online.reglagesBrouillon) reg = {
+        manches: Number(online.reglagesBrouillon['c300-on-manches']) || reg.manches,
+        chronoSec: online.reglagesBrouillon['c300-on-chrono'] != null
+          ? Number(online.reglagesBrouillon['c300-on-chrono']) : reg.chronoSec,
+        niveau: online.reglagesBrouillon['c300-on-niveau'] || reg.niveau };
       corps += joueursOnlineHtml(snap.joueurs, false) +
         '<div class="salon-actions"><button class="btn btn-local" type="button" id="c300-on-pret">' +
         (moiSnap && moiSnap.pret ? '✅ Prêt' : 'Je suis prêt') + '</button></div>';
@@ -3976,20 +4145,36 @@
       }
     }
     corps += '<p class="c300-erreur" id="c300-on-erreur" role="alert"></p>' +
+      '<p class="c300-meta" id="c300-on-poll-erreur" role="status">' +
+      esc(online.pollErreur || '') + '</p>' +
       '<button class="btn btn-local" type="button" id="c300-on-quitter">Quitter le salon</button> ' +
       '<button class="fermer" type="button" id="c300-on-fermer">Fermer (reprendre plus tard)</button>';
     var f = montrer(corps);
-    function erreur(e) { var z = f.querySelector('#c300-on-erreur'); if (z) z.textContent = '⚠️ ' + e.message; }
-    async function agir(promesse) {
-      try { await promesse; online.signature = null; rendreOnline(false); }
+    if (reponseFocus) { var champApres = f.querySelector('#c300-on-reponse');
+      if (champApres) { champApres.focus({ preventScroll: true });
+        try { champApres.setSelectionRange(champApres.value.length, champApres.value.length); } catch (e) {} } }
+    ['c300-on-manches', 'c300-on-chrono', 'c300-on-niveau'].forEach(function (id) {
+      var el = f.querySelector('#' + id);
+      if (el) el.addEventListener('change', function () {
+        online.reglagesBrouillon = online.reglagesBrouillon || {};
+        online.reglagesBrouillon[id] = el.value; });
+    });
+    function erreur(e) { var z = f.querySelector('#c300-on-erreur'); if (z) z.textContent = '⚠️ ' + erreurJoueur(e); }
+    async function agir(action) {
+      if (online.envoiEnCours) { online.envoiCle = null; return; }
+      online.envoiEnCours = true;
+      try { await verrouiller(f, typeof action === 'function' ? action() : action);
+        online.signature = null; rendreOnline(false); }
       catch (e) { online.envoiCle = null; erreur(e); }
+      finally { online.envoiEnCours = false; }
     }
     f.querySelector('#c300-on-fermer').onclick = fermer;
     f.querySelector('#c300-on-quitter').onclick = quitterOnline;
     var b;
     if ((b = f.querySelector('#c300-on-pret'))) b.onclick = function () {
-      agir(rpcOnline('qiduel_set_ready', { p_room: online.roomId, p_ready: !(moiSnap && moiSnap.pret) })); };
+      agir(function () { return rpcOnline('qiduel_set_ready', { p_room: online.roomId, p_ready: !(moiSnap && moiSnap.pret) }); }); };
     if ((b = f.querySelector('#c300-on-lancer'))) b.onclick = async function () {
+      if (online.envoiEnCours) return; online.envoiEnCours = true;
       try {
         if (snap.joueurs.length < 2) throw new Error('Il faut au moins 2 joueurs présents, chacun son téléphone.');
         if (!snap.joueurs.every(function (j) { return j.pret || j.role === 'hote'; }))
@@ -3997,25 +4182,27 @@
         var reg2 = { manches: Number(f.querySelector('#c300-on-manches').value),
           chronoSec: Number(f.querySelector('#c300-on-chrono').value),
           niveau: f.querySelector('#c300-on-niveau') ? f.querySelector('#c300-on-niveau').value : 'normal' };
-        online.reglages = reg2; sauverSalonOnline();
-        if (snap.statut === 'lobby') await rpcOnline('qiduel_start_game', { p_room: online.roomId });
-        await rpcOnline('emovie_moteur_demarrer', { p_room: online.roomId, p_code: fiche.code,
-          p_manches: reg2.manches, p_niveau: reg2.niveau, p_chrono_sec: reg2.chronoSec });
+        online.reglages = reg2; online.reglagesBrouillon = null; sauverSalonOnline();
+        await verrouiller(f, (async function () {
+          if (snap.statut === 'lobby') await rpcOnline('qiduel_start_game', { p_room: online.roomId });
+          await rpcOnline('emovie_moteur_demarrer', { p_room: online.roomId, p_code: fiche.code,
+            p_manches: reg2.manches, p_niveau: reg2.niveau, p_chrono_sec: reg2.chronoSec });
+        })());
         online.signature = null; rendreOnline(false);
       } catch (e) {
         erreur(e);
-      }
+      } finally { online.envoiEnCours = false; }
     };
     if ((b = f.querySelector('#c300-on-revanche'))) b.onclick = function () {
       var reg3 = online.reglages || reglagesDefaut(fiche);
-      agir(rpcOnline('emovie_moteur_demarrer', { p_room: online.roomId, p_code: fiche.code,
-        p_manches: reg3.manches, p_niveau: reg3.niveau, p_chrono_sec: reg3.chronoSec })); };
+      agir(function () { return rpcOnline('emovie_moteur_demarrer', { p_room: online.roomId, p_code: fiche.code,
+        p_manches: reg3.manches, p_niveau: reg3.niveau, p_chrono_sec: reg3.chronoSec }); }); };
     if ((b = f.querySelector('#c300-on-suivante'))) b.onclick = function () {
-      agir(rpcOnline('emovie_moteur_suivante', { p_room: online.roomId })); };
+      agir(function () { return rpcOnline('emovie_moteur_suivante', { p_room: online.roomId }); }); };
     if ((b = f.querySelector('#c300-on-forcer'))) b.onclick = function () {
-      agir(rpcOnline('emovie_moteur_forcer', { p_room: online.roomId })); };
+      agir(function () { return rpcOnline('emovie_moteur_forcer', { p_room: online.roomId }); }); };
     if ((b = f.querySelector('#c300-on-indice'))) b.onclick = function () {
-      agir(rpcOnline('emovie_moteur_indice', { p_room: online.roomId })); };
+      agir(function () { return rpcOnline('emovie_moteur_indice', { p_room: online.roomId }); }); };
     /* Réponse générique : un seul envoi par manche, payload selon
        type_reponse (p_valeur texte ou p_reponse jsonb). */
     function envoyerReponseOnline(payload) {
@@ -4026,7 +4213,7 @@
          appliqué, il ne faut pas casser F001–F015. */
       var argsReponse = { p_room: online.roomId, p_valeur: payload.p_valeur };
       if (payload.p_reponse != null) argsReponse.p_reponse = payload.p_reponse;
-      agir(rpcOnline('emovie_moteur_repondre', argsReponse));
+      agir(function () { return rpcOnline('emovie_moteur_repondre', argsReponse); });
     }
     function repondreOnline(valeur) {
       envoyerReponseOnline({ p_valeur: valeur, p_reponse: null });
@@ -4181,12 +4368,15 @@
     }
   }
   async function quitterOnline() {
+    if (online.envoiEnCours) return;
+    online.envoiEnCours = true;
     arreterOnline();
     var room = online.roomId;
     online.roomId = online.codeSalon = online.fiche = null; online.signature = null;
     online.brouillon = brouillonVide(''); online.cache = null; online.envoiCle = null;
     sauverSalonOnline();
     if (room) { try { await rpcOnline('qiduel_leave_room', { p_room: room }); } catch (e) {} }
+    online.envoiEnCours = false; online.reglagesBrouillon = null;
     ouvrirCatalogue();
   }
 

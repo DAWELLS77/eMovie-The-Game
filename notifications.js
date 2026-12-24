@@ -37,84 +37,190 @@ const QIDUEL_NOTIFS = (() => {
   const MAX_ITEMS = 120, FENETRE_DOUBLON_MS = 10 * 60 * 1000, MAX_PAR_HEURE = 30;
 
   function etatInitial() { return { version:1, seq:0, items:[], prefs:{ ...PREFS_DEFAUT }, journalErreurs:[] }; }
-  function dansPlageSilencieuse(prefs, date = new Date()) {
-    if (!prefs.plageDebut || !prefs.plageFin) return false;
-    const m = date.getHours() * 60 + date.getMinutes();
-    const [dh, dm] = prefs.plageDebut.split(':').map(Number), [fh, fm] = prefs.plageFin.split(':').map(Number);
+  /* Coercitions défensives pour les formes restaurées. */
+  const objet = (v) => (v && typeof v === 'object' && !Array.isArray(v)) ? v : {};
+  const tableau = (v) => Array.isArray(v) ? v : [];
+  const chaine = (v, max = 200) => typeof v === 'string' ? v.slice(0, max) : '';
+  const nombre = (v, defaut = 0) => { const n = Number(v); return Number.isFinite(n) ? n : defaut; };
+  const PRIORITES = ['importante', 'normale', 'informative'];
+  const heureValide = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : '';
+  function reparerPrefs(brut) {
+    const p = objet(brut), out = { ...PREFS_DEFAUT };
+    Object.keys(PREFS_DEFAUT).forEach((k) => {
+      if (k === 'plageDebut' || k === 'plageFin') out[k] = heureValide(p[k]);
+      else if (typeof p[k] === 'boolean') out[k] = p[k];
+    });
+    return out;
+  }
+  function reparerAction(brut) {
+    const a = objet(brut);
+    if (!chaine(a.kind, 60)) return null;
+    return { kind: chaine(a.kind, 60), cible: chaine(a.cible, 120) };
+  }
+  /* Un item restauré est coercé champ par champ : type/catégorie/priorité/
+     icône repassent par le registre, dates et compteur redeviennent
+     numériques, aucun champ libre ne part tel quel dans le HTML. */
+  function reparerItem(brut, maintenant = Date.now()) {
+    const i = objet(brut);
+    if (!chaine(i.id, 120) || !chaine(i.cle, 200)) return null;
+    const def = TYPES[i.type] || null;
+    const creeLe = nombre(i.creeLe, NaN);
+    const cree = Number.isFinite(creeLe) && creeLe > 0 ? creeLe : maintenant;
+    const expire = nombre(i.expireLe, NaN);
+    return { id: chaine(i.id, 120), cle: chaine(i.cle, 200),
+      type: def ? i.type : chaine(i.type, 60) || 'mise-a-jour',
+      categorie: def ? def.categorie
+        : (CATEGORIES[i.categorie] ? i.categorie : 'plateforme'),
+      priorite: PRIORITES.includes(i.priorite) ? i.priorite : (def ? def.priorite : 'normale'),
+      icone: def ? def.icone : (chaine(i.icone, 8) || '🔔'),
+      titre: chaine(i.titre, 90) || (def ? def.libelle : 'Notification'),
+      texte: chaine(i.texte, 180), acteur: chaine(i.acteur, 60),
+      jeuId: chaine(i.jeuId, 80), jeuNom: chaine(i.jeuNom, 80),
+      action: reparerAction(i.action), creeLe: cree, lu: i.lu === true,
+      compteur: Math.max(1, Math.min(999, Math.floor(nombre(i.compteur, 1)))),
+      expireLe: Number.isFinite(expire) && expire > 0 ? expire : cree + 30 * 86400000 };
+  }
+  function reparerEtat(brut) {
+    const e = objet(brut), base = etatInitial(), vus = new Set(), items = [];
+    tableau(e.items).forEach((i) => { const r = reparerItem(i);
+      if (r && !vus.has(r.id)) { vus.add(r.id); items.push(r); } });
+    items.sort((a, b) => b.creeLe - a.creeLe);
+    return { ...base, ...e, version: 1,
+      seq: Math.max(0, Math.floor(nombre(e.seq))),
+      items: items.slice(0, MAX_ITEMS), prefs: reparerPrefs(e.prefs),
+      journalErreurs: tableau(e.journalErreurs)
+        .filter((j) => j && typeof j === 'object')
+        .map((j) => ({ date: nombre(j.date), message: chaine(j.message, 200) })).slice(0, 20) };
+  }
+  function restaurer(json) {
+    try { const e = JSON.parse(json);
+      return (e && typeof e === 'object' && !Array.isArray(e)) ? reparerEtat(e) : etatInitial();
+    } catch { return etatInitial(); }
+  }
+  function dansPlageSilencieuse(prefsBrut, date = new Date()) {
+    const prefs = objet(prefsBrut);
+    const debut = heureValide(prefs.plageDebut), fin = heureValide(prefs.plageFin);
+    const quand = date instanceof Date && Number.isFinite(date.getTime()) ? date : new Date();
+    if (!debut || !fin) return false;
+    const m = quand.getHours() * 60 + quand.getMinutes();
+    const [dh, dm] = debut.split(':').map(Number), [fh, fm] = fin.split(':').map(Number);
     const d = dh * 60 + dm, f = fh * 60 + fm;
     return d <= f ? (m >= d && m < f) : (m >= d || m < f);
   }
   function alerteAutorisee(etat, date = new Date()) {
-    return !etat.prefs.silencieux && !dansPlageSilencieuse(etat.prefs, date);
+    const prefs = objet(objet(etat).prefs);
+    return !prefs.silencieux && !dansPlageSilencieuse(prefs, date);
   }
   /* Émission depuis un événement fiable. Anti-doublons par clé (regroupe
      en compteur), anti-abus par plafond horaire, préférences respectées,
      expiration par défaut 30 jours (invitations : 1 jour). */
-  function emettre(etat, ev, maintenant = Date.now()) {
+  function emettre(etat, evBrut, maintenantBrut = Date.now()) {
     try {
+      if (!etat || typeof etat !== 'object') return { ok:false, raison:'état absent' };
+      etat.items = tableau(etat.items); etat.prefs = reparerPrefs(etat.prefs);
+      etat.journalErreurs = tableau(etat.journalErreurs);
+      etat.seq = Math.max(0, Math.floor(nombre(etat.seq)));
+      const ev = objet(evBrut);
+      const maintenant = Number.isFinite(Number(maintenantBrut)) && Number(maintenantBrut) > 0
+        ? Number(maintenantBrut) : Date.now();
       const def = TYPES[ev.type];
       if (!def) return { ok:false, raison:'type inconnu' };
       if (etat.prefs[def.pref] === false) return { ok:false, raison:'catégorie désactivée' };
-      const cle = ev.cle || (ev.type + '|' + (ev.acteur || '') + '|' + (ev.jeuId || '') + '|' + (ev.titre || ''));
-      const existante = etat.items.find((i) => i.cle === cle && maintenant - i.creeLe < FENETRE_DOUBLON_MS);
-      if (existante) { existante.compteur = (existante.compteur || 1) + 1; existante.creeLe = maintenant; existante.lu = false;
+      const cle = chaine(ev.cle, 200) || (ev.type + '|' + chaine(ev.acteur, 60) + '|'
+        + chaine(ev.jeuId, 80) + '|' + chaine(ev.titre, 90));
+      const existante = etat.items.find((i) => i && i.cle === cle
+        && maintenant - nombre(i.creeLe) < FENETRE_DOUBLON_MS
+        && maintenant - nombre(i.creeLe) >= 0);
+      if (existante) { existante.compteur = Math.min(999, Math.max(1, Math.floor(nombre(existante.compteur, 1))) + 1);
+        existante.creeLe = maintenant; existante.lu = false;
         return { ok:true, regroupee:true, item:existante }; }
-      const recentes = etat.items.filter((i) => maintenant - i.creeLe < 3600000).length;
+      const recentes = etat.items.filter((i) => i
+        && maintenant - nombre(i.creeLe) < 3600000 && maintenant - nombre(i.creeLe) >= 0).length;
       if (recentes >= MAX_PAR_HEURE && def.priorite !== 'importante') return { ok:false, raison:'plafond anti-abus' };
+      const expireMs = Math.max(60000, Math.min(90 * 86400000,
+        nombre(ev.expireMs, def.priorite === 'importante' ? 86400000 : 30 * 86400000)));
       const item = { id:'notif-' + (++etat.seq) + '-' + maintenant.toString(36), cle, type:ev.type,
-        categorie:def.categorie, priorite:ev.priorite || def.priorite, icone:def.icone,
-        titre:String(ev.titre || def.libelle).slice(0, 90), texte:String(ev.texte || '').slice(0, 180),
-        acteur:ev.acteur || '', jeuId:ev.jeuId || '', jeuNom:ev.jeuNom || '',
-        action:ev.action || null, creeLe:maintenant, lu:false, compteur:1,
-        expireLe:maintenant + (ev.expireMs || (def.priorite === 'importante' ? 86400000 : 30 * 86400000)) };
+        categorie:def.categorie,
+        priorite:PRIORITES.includes(ev.priorite) ? ev.priorite : def.priorite, icone:def.icone,
+        titre:(chaine(ev.titre, 90) || def.libelle), texte:chaine(ev.texte, 180),
+        acteur:chaine(ev.acteur, 60), jeuId:chaine(ev.jeuId, 80), jeuNom:chaine(ev.jeuNom, 80),
+        action:reparerAction(ev.action), creeLe:maintenant, lu:false, compteur:1,
+        expireLe:maintenant + expireMs };
       etat.items.unshift(item);
       etat.items = etat.items.slice(0, MAX_ITEMS);
       return { ok:true, item, alerter:alerteAutorisee(etat, new Date(maintenant)) };
-    } catch (err) { etat.journalErreurs.unshift({ date:maintenant, message:String(err && err.message || err) });
-      etat.journalErreurs = etat.journalErreurs.slice(0, 20); return { ok:false, raison:'erreur interne' }; }
+    } catch (err) { try { etat.journalErreurs = tableau(etat.journalErreurs);
+        etat.journalErreurs.unshift({ date:Date.now(), message:String(err && err.message || err).slice(0, 200) });
+        etat.journalErreurs = etat.journalErreurs.slice(0, 20); } catch {}
+      return { ok:false, raison:'erreur interne' }; }
   }
-  function purgerExpirees(etat, maintenant = Date.now()) {
+  function purgerExpirees(etat, maintenantBrut = Date.now()) {
+    if (!etat || typeof etat !== 'object') return 0;
+    const maintenant = Number.isFinite(Number(maintenantBrut)) ? Number(maintenantBrut) : Date.now();
+    etat.items = tableau(etat.items).map((i) => reparerItem(i, maintenant)).filter(Boolean);
     const avant = etat.items.length;
     etat.items = etat.items.filter((i) => i.expireLe > maintenant);
     return avant - etat.items.length;
   }
-  const nonLues = (etat) => etat.items.filter((i) => !i.lu).length;
-  function marquerLu(etat, id) { const i = etat.items.find((x) => x.id === id); if (!i) return false; i.lu = true; return true; }
-  function toutMarquerLu(etat) { etat.items.forEach((i) => { i.lu = true; }); return etat.items.length; }
-  function supprimer(etat, id) { const n = etat.items.length; etat.items = etat.items.filter((i) => i.id !== id); return n !== etat.items.length; }
+  const itemsDe = (etat) => tableau(objet(etat).items).filter((i) => i && typeof i === 'object');
+  const nonLues = (etat) => itemsDe(etat).filter((i) => !i.lu).length;
+  function marquerLu(etat, id) { const i = itemsDe(etat).find((x) => x.id === id);
+    if (!i) return false; i.lu = true; return true; }
+  function toutMarquerLu(etat) { const items = itemsDe(etat);
+    items.forEach((i) => { i.lu = true; }); return items.length; }
+  function supprimer(etat, id) { if (!etat || typeof etat !== 'object') return false;
+    const n = tableau(etat.items).length;
+    etat.items = tableau(etat.items).filter((i) => !i || i.id !== id);
+    return n !== etat.items.length; }
   function filtrer(etat, categorie) {
-    const tri = [...etat.items].sort((a, b) => b.creeLe - a.creeLe);
+    const tri = itemsDe(etat).map((i) => reparerItem(i)).filter(Boolean)
+      .sort((a, b) => b.creeLe - a.creeLe);
     return categorie ? tri.filter((i) => i.categorie === categorie) : tri;
   }
   /* Action contextuelle : jamais exécutée si l'état réel ne la permet plus. */
   function actionValide(item, contexte = {}) {
     if (!item || !item.action) return { ok:false, raison:'aucune action' };
-    if (item.expireLe <= (contexte.maintenant || Date.now())) return { ok:false, raison:'notification expirée' };
-    const a = item.action;
-    if (a.kind === 'rejoindre-salon' && contexte.salonFerme) return { ok:false, raison:'salon fermé' };
-    if (a.kind === 'repondre-ami' && contexte.demandeResolue) return { ok:false, raison:'demande déjà traitée' };
-    if (a.kind === 'decouvrir-jeu' && contexte.jeuInconnu) return { ok:false, raison:'jeu introuvable' };
-    return { ok:true, kind:a.kind, cible:a.cible || '' };
+    const ctx = objet(contexte);
+    const maintenant = Number.isFinite(Number(ctx.maintenant)) ? Number(ctx.maintenant) : Date.now();
+    if (nombre(item.expireLe, Infinity) <= maintenant) return { ok:false, raison:'notification expirée' };
+    const a = reparerAction(item.action);
+    if (!a) return { ok:false, raison:'aucune action' };
+    if (a.kind === 'rejoindre-salon' && ctx.salonFerme) return { ok:false, raison:'salon fermé' };
+    if (a.kind === 'repondre-ami' && ctx.demandeResolue) return { ok:false, raison:'demande déjà traitée' };
+    if (a.kind === 'decouvrir-jeu' && ctx.jeuInconnu) return { ok:false, raison:'jeu introuvable' };
+    return { ok:true, kind:a.kind, cible:a.cible };
   }
   /* Reprise après déconnexion : fusion idempotente d'un lot distant. */
   function fusionner(etat, lot = []) {
+    if (!etat || typeof etat !== 'object') return 0;
+    etat.items = itemsDe(etat).map((i) => reparerItem(i)).filter(Boolean);
     let ajoutees = 0;
-    for (const i of lot) { if (i && i.id && TYPES[i.type] && !etat.items.some((x) => x.id === i.id || x.cle === i.cle)) { etat.items.push(i); ajoutees++; } }
-    etat.items.sort((a, b) => b.creeLe - a.creeLe); etat.items = etat.items.slice(0, MAX_ITEMS);
+    for (const brut of tableau(lot)) {
+      const i = reparerItem(brut);
+      if (i && TYPES[i.type] && !etat.items.some((x) => x.id === i.id || x.cle === i.cle)) {
+        etat.items.push(i); ajoutees++; } }
+    etat.items.sort((a, b) => b.creeLe - a.creeLe);
+    etat.items = etat.items.slice(0, MAX_ITEMS);
     return ajoutees;
   }
   const api = { TYPES, CATEGORIES, PREFS_DEFAUT, etatInitial, emettre, purgerExpirees, nonLues,
-    marquerLu, toutMarquerLu, supprimer, filtrer, actionValide, fusionner, dansPlageSilencieuse, alerteAutorisee };
+    marquerLu, toutMarquerLu, supprimer, filtrer, actionValide, fusionner, dansPlageSilencieuse, alerteAutorisee,
+    reparerEtat, restaurer, reparerItem };
   if (typeof document === 'undefined') return api;
 
   /* ---------- UI navigateur ---------- */
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  let etat; try { etat = JSON.parse(localStorage.getItem('qiduel-notifs-v1') || 'null'); } catch { etat = null; }
-  if (!etat || !Array.isArray(etat.items)) etat = etatInitial();
-  etat.prefs = { ...PREFS_DEFAUT, ...(etat.prefs || {}) };
+  const CLE = 'qiduel-notifs-v1';
+  let brut = null; try { brut = localStorage.getItem(CLE); } catch {}
+  let etat = restaurer(brut || 'null');
+  try { const lu = JSON.parse(brut || 'null');
+    if (brut && (!lu || typeof lu !== 'object' || Array.isArray(lu) || !Array.isArray(lu.items)))
+      localStorage.setItem(CLE + ':quarantaine', brut);
+  } catch { try { if (brut) localStorage.setItem(CLE + ':quarantaine', brut); } catch {} }
   purgerExpirees(etat);
-  function sauver() { localStorage.setItem('qiduel-notifs-v1', JSON.stringify(etat)); rendreBadge(); }
+  function sauver() { try { localStorage.setItem(CLE, JSON.stringify(etat)); } catch {}
+    rendreBadge(); }
   function rendreBadge() {
     const b = document.querySelector('[data-ouvrir="feuille-notifs"]'); if (!b) return;
     const n = nonLues(etat);
@@ -142,12 +248,15 @@ const QIDUEL_NOTIFS = (() => {
   document.addEventListener('qiduel-notification', (e) => recevoir(e.detail || {}));
   window.addEventListener('storage', (e) => { /* autre onglet = temps réel local */
     if (e.key !== 'qiduel-notifs-v1' || !e.newValue) return;
-    try { const distant = JSON.parse(e.newValue); if (fusionner(etat, distant.items)) { sauver(); rendreBadge(); } } catch {}
+    try { const distant = JSON.parse(e.newValue);
+      if (distant && fusionner(etat, distant.items)) { sauver(); rendreBadge(); } } catch {}
   });
 
   let filtreActif = '';
   function quand(ts) {
-    const d = new Date(ts), auj = new Date();
+    const d = new Date(nombre(ts, NaN));
+    if (!Number.isFinite(d.getTime())) return 'date inconnue';
+    const auj = new Date();
     const memeJour = d.toDateString() === auj.toDateString();
     return (memeJour ? '' : d.toLocaleDateString('fr-FR') + ' · ') +
       d.toLocaleTimeString('fr-FR', { hour:'2-digit', minute:'2-digit' });
@@ -164,15 +273,15 @@ const QIDUEL_NOTIFS = (() => {
       '<div class="chips">' + [['','Toutes'], ...Object.entries(CATEGORIES)].map(([id, nom]) =>
         '<button type="button" class="chip' + (filtreActif === id ? ' chip-actif' : '') + '" data-notif-filtre="' + id + '">' + nom + '</button>').join('') + '</div>' +
       (items.length ? '<div class="notif-liste">' + items.slice(0, 40).map((i) =>
-        '<article class="notif-item' + (i.lu ? '' : ' non-lu') + ' prio-' + i.priorite + '">' +
+        '<article class="notif-item' + (i.lu ? '' : ' non-lu') + ' prio-' + esc(i.priorite) + '">' +
         '<span class="notif-icone" aria-hidden="true">' + i.icone + '</span><div class="notif-corps">' +
-        '<b>' + esc(i.titre) + (i.compteur > 1 ? ' ×' + i.compteur : '') + '</b>' +
+        '<b>' + esc(i.titre) + (i.compteur > 1 ? ' ×' + Math.min(999, Math.max(1, Math.floor(nombre(i.compteur, 1)))) : '') + '</b>' +
         (i.texte ? '<p>' + esc(i.texte) + '</p>' : '') +
-        '<small>' + esc(CATEGORIES[i.categorie]) + ' · ' + quand(i.creeLe) +
+        '<small>' + esc(CATEGORIES[i.categorie] || 'Plateforme') + ' · ' + quand(i.creeLe) +
         (i.acteur ? ' · ' + esc(i.acteur) : '') + (i.jeuNom ? ' · ' + esc(i.jeuNom) : '') + '</small>' +
         '<div class="notif-actions">' +
-        (i.action && LIB_ACTION[i.action.kind] ? '<button type="button" data-notif-action="' + i.id + '">' + LIB_ACTION[i.action.kind] + '</button>' : '') +
-        (i.lu ? '' : '<button type="button" data-notif-lu="' + i.id + '">Marquer lu</button>') +
+        (i.action && LIB_ACTION[i.action.kind] ? '<button type="button" data-notif-action="' + esc(i.id) + '">' + LIB_ACTION[i.action.kind] + '</button>' : '') +
+        (i.lu ? '' : '<button type="button" data-notif-lu="' + esc(i.id) + '">Marquer lu</button>') +
         '<button type="button" data-notif-suppr="' + i.id + '" aria-label="Supprimer">Supprimer</button></div>' +
         '</div></article>').join('') + '</div>'
         : '<p class="notif-vide">🌙 Rien pour l’instant. Tes invitations, badges et nouveautés arriveront ici, sans te harceler.</p>') +
@@ -203,7 +312,11 @@ const QIDUEL_NOTIFS = (() => {
     if (!v.ok) { window.toast?.(v.raison); return; }
     marquerLu(etat, id); sauver();
     $('#feuille-notifs')?.classList.remove('ouvert'); $('#fond')?.classList.remove('ouvert');
-    if (v.kind === 'decouvrir-jeu') document.querySelector('[data-jeu="' + v.cible + '"]')?.click();
+    if (v.kind === 'decouvrir-jeu') {
+      const cible = [...document.querySelectorAll('[data-jeu]')]
+        .find((el) => el.dataset.jeu === v.cible);
+      cible?.click();
+    }
     else if (v.kind === 'voir-badge' || v.kind === 'repondre-ami' || v.kind === 'ouvrir-profil') window.QIDUEL_SOCIAL?.ouvrirProfil();
     else if (v.kind === 'ouvrir-local' || v.kind === 'rejoindre-salon' || v.kind === 'repondre-defi') window.ouvrirFeuille?.('feuille-local');
   }

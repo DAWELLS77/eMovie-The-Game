@@ -667,6 +667,9 @@ begin
   if not found or r.host_user <> auth.uid() then
     raise exception 'Action réservée à l’hôte';
   end if;
+  if r.game_id <> 'soiree' then
+    raise exception 'Ce salon n’est pas un salon Compose.';
+  end if;
   if r.status not in ('lobby','en_cours','en-cours') then
     raise exception 'Salon fermé';
   end if;
@@ -705,6 +708,9 @@ begin
   select * into r from qiduel_rooms where id = p_room;
   if not found or r.host_user <> auth.uid() then
     raise exception 'Action réservée à l’hôte';
+  end if;
+  if r.game_id <> 'soiree' then
+    raise exception 'Ce salon n’est pas un salon Compose.';
   end if;
   if r.status not in ('lobby','en_cours','en-cours') then
     raise exception 'Salon fermé';
@@ -854,8 +860,13 @@ begin
     select p.connection, p.last_seen into v_connection, v_last_seen
       from qiduel_room_players p
      where p.room_id = p_room and p.user_id = v_autre::uuid;
+    -- Forcer refusé seulement si l'autre est présent ET que la partie a
+    -- bougé il y a moins de 60 s. Silence de jeu >= 60 s (updated_at,
+    -- suivi aussi côté client) : l'hôte peut forcer même si le téléphone
+    -- adverse répond encore aux heartbeats.
     if found and v_connection not in ('absent','parti')
-       and v_last_seen >= now() - interval '60 seconds' then
+       and v_last_seen >= now() - interval '60 seconds'
+       and g.updated_at >= now() - interval '60 seconds' then
       raise exception 'L’autre joueur est encore présent : forcer impossible';
     end if;
     v_sous := p_action->'action';

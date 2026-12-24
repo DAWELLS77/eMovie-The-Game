@@ -20,6 +20,9 @@ const QIDUEL_SOCIAL = (() => {
   const BANNIERES=[{id:'arene',nom:'Arène violette',css:'linear-gradient(120deg,#7C3AED,#160B2E)'},{id:'duel',nom:'Corail contre cyan',css:'linear-gradient(100deg,#FF5A5F,#241243 52%,#22D3EE)'},{id:'stade',nom:'Stade',css:'linear-gradient(120deg,#14532d,#22C55E)'},{id:'shonen',nom:'Shōnen',css:'linear-gradient(120deg,#831843,#F472B6)'},{id:'cinema',nom:'Salle obscure',css:'linear-gradient(120deg,#451a03,#FBBF24)'}];
   const STATUTS=['en-ligne','hors-ligne','en-partie','disponible','occupe'];
   const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  /* Échappement HTML complet, attributs compris : guillemets, apostrophe
+     et backtick. Tout pseudo/id serveur passe par ici avant innerHTML. */
+  const esc=s=>String(s??'').replace(/[&<>"'`]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;'}[c]));
   const idPublic=(rand=Math.random)=>'QD-'+Array.from({length:6},()=>'ABCDEFGHJKMNPQRSTUVWXYZ23456789'[Math.floor(rand()*31)]).join('');
   function profilInitial(pseudo='Invité',rand){return{version:1,pseudo:String(pseudo).slice(0,20)||'Invité',idPublic:idPublic(rand),avatar:'q-duel',cadre:'corail',couleur:'#FF5A5F',banniere:'duel',presentation:'',creeLe:new Date().toISOString(),statut:'disponible',visibilite:'public',masquerStats:false,invitations:'tous',presenceVisible:true,compte:'invite'};}
   function niveau(xp){return (typeof QIDUEL_PROG!=='undefined')?QIDUEL_PROG.niveau(xp):Math.max(1,Math.floor(Math.sqrt(Math.max(0,xp)/100))+1);}
@@ -53,7 +56,56 @@ const QIDUEL_SOCIAL = (() => {
     etat.historique.unshift(entree);etat.historique=etat.historique.slice(0,100);
     return{enregistre:true,entree};
   }
-  function etatInitial(pseudo,rand){return{profil:profilInitial(pseudo,rand),historique:[],amis:[],demandes:[],recents:[],bloques:[],signalements:[]};}
+  function etatInitial(pseudo,rand){return{profil:profilInitial(pseudo,rand),historique:[],amis:[],demandes:[],recents:[],bloques:[],signalements:[],proprietaireUid:'',idPublicEnAttenteServeur:false};}
+  function regenererIdPublic(etat,rand){const ancien=etat.profil.idPublic;let nouveau=ancien;
+    for(let i=0;i<20&&nouveau===ancien;i++)nouveau=idPublic(rand);
+    etat.profil.idPublic=nouveau;etat.idPublicEnAttenteServeur=true;return nouveau;}
+  /* Changement de compte ou déconnexion : les amis et demandes de
+     l'ancien compte disparaissent tout de suite, et l'identifiant
+     public est régénéré en attendant celui que le serveur attribuera
+     (jamais l'ancien, qui appartient à l'ancien compte). */
+  function purgerCompte(etat,options={}){etat.amis=[];etat.demandes=[];
+    etat.proprietaireUid=options.uid||'';regenererIdPublic(etat,options.rand);
+    if(options.compte)etat.profil.compte=options.compte;return etat;}
+  /* Prépare le carnet pour un uid : purge si le propriétaire change,
+     adoption silencieuse au premier branchement (état hérité). */
+  function preparerPourUid(etat,uid){if(!uid)return{change:false};
+    if(etat.proprietaireUid&&etat.proprietaireUid!==uid){purgerCompte(etat,{uid});return{change:true};}
+    if(!etat.proprietaireUid){etat.proprietaireUid=uid;return{change:false,adopte:true};}
+    return{change:false};}
+  /* Fusion serveur -> carnet local (pur) : le serveur fait foi
+     pour ce qui est en ligne, le local seul (hors ligne) est conservé —
+     mais seulement pour le même compte. Ids de demandes encodés : un
+     pseudo hostile ne peut pas casser l'attribut data-accepter. */
+  function appliquerOnlineEtat(etat,{uid='',profil,amis=[],demandes=[],demandesEnvoyees=[],compte}={}){
+    if(uid)preparerPourUid(etat,uid);
+    if(profil&&typeof profil==='object'){
+      const p=etat.profil,prends=(cle,valeur)=>{if(valeur!==null&&valeur!==undefined&&valeur!=='')p[cle]=valeur;};
+      prends('pseudo',profil.pseudo);
+      const idServeur=profil.public_id||profil.id_public||profil.idPublic;
+      if(idServeur){p.idPublic=String(idServeur);etat.idPublicEnAttenteServeur=false;}
+      prends('avatar',profil.avatar);prends('presentation',profil.presentation);
+      prends('visibilite',profil.visibilite);prends('invitations',profil.invitations);
+      prends('statut',profil.statut);
+      if(typeof profil.presence_visible==='boolean')p.presenceVisible=profil.presence_visible;
+      if(typeof profil.presenceVisible==='boolean')p.presenceVisible=profil.presenceVisible;
+    }
+    if(compte)etat.profil.compte=compte;
+    const cleJoueur=x=>norm(x.userId||x.idPublic||x.pseudo);
+    const fusionnerListe=(locale,serveur)=>{
+      const parCle=new Map(locale.filter(x=>!x.online).map(x=>[cleJoueur(x),x]));
+      serveur.forEach(x=>parCle.set(cleJoueur(x),{...(parCle.get(cleJoueur(x))||{}),...x,online:true}));
+      return [...parCle.values()];
+    };
+    etat.amis=fusionnerListe(etat.amis,amis);
+    const demandesLocales=etat.demandes.filter(d=>!d.online);
+    const demandesServeur=[
+      ...demandes.map(a=>({id:'srv-entrante-'+encodeURIComponent(cleJoueur(a)),sens:'entrante',statut:'en-attente',autre:a,online:true,date:new Date().toISOString()})),
+      ...demandesEnvoyees.map(a=>({id:'srv-sortante-'+encodeURIComponent(cleJoueur(a)),sens:'sortante',statut:'en-attente',autre:a,online:true,date:new Date().toISOString()})),
+    ];
+    etat.demandes=[...demandesServeur,...demandesLocales];
+    return etat;
+  }
   function rechercher(etat,q){const n=norm(q);if(!n)return[];
     const pool=[...etat.amis,...etat.recents,...etat.demandes.map(d=>d.autre)];
     return [...new Map(pool.filter(p=>norm(p.pseudo).includes(n)||norm(p.idPublic).includes(n)).map(p=>[norm(p.pseudo)+'|'+norm(p.idPublic),p])).values()]
@@ -78,25 +130,49 @@ const QIDUEL_SOCIAL = (() => {
   function signaler(etat,pseudo,motif){etat.signalements.unshift({pseudo,motif:String(motif||'Autre').slice(0,80),date:new Date().toISOString(),statut:'local-en-attente-online'});return true;}
   function peutVoirProfil(profil,relation){return profil.visibilite==='public'||relation==='soi'||(profil.visibilite==='amis'&&relation==='ami');}
   function invitationAutorisee(profil,relation){return profil.invitations==='tous'||(profil.invitations==='amis'&&relation==='ami');}
-  const api={AVATARS,CADRES,BANNIERES,STATUTS,etatInitial,profilInitial,stats,badges,avatarDebloque,enregistrerResultat,rechercher,demanderAmi,recevoirDemande,repondreDemande,retirerAmi,bloquer,debloquer,signaler,peutVoirProfil,invitationAutorisee,norm};
+  const api={AVATARS,CADRES,BANNIERES,STATUTS,etatInitial,profilInitial,stats,badges,avatarDebloque,enregistrerResultat,rechercher,demanderAmi,recevoirDemande,repondreDemande,retirerAmi,bloquer,debloquer,signaler,peutVoirProfil,invitationAutorisee,norm,esc,regenererIdPublic,purgerCompte,preparerPourUid,appliquerOnlineEtat};
   if(typeof document==='undefined')return api;
 
   /* ---------- UI navigateur ---------- */
-  const $=s=>document.querySelector(s);const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const $=s=>document.querySelector(s);
   let etat;try{etat=JSON.parse(localStorage.getItem('qiduel-social-v1')||'null');}catch{etat=null;}
   if(!etat||!etat.profil){const locaux=(()=>{try{return JSON.parse(localStorage.getItem('qiduel-joueurs-locaux')||'[]');}catch{return[];}})();etat=etatInitial(locaux[0]||'Invité');sauver();}
-  function sauver(){localStorage.setItem('qiduel-social-v1',JSON.stringify(etat));rendreAvatarHeader();}
+  /* Migration douce des états hérités : champs du carnet toujours présents. */
+  for(const cle of['historique','amis','demandes','recents','bloques','signalements'])if(!Array.isArray(etat[cle]))etat[cle]=[];
+  if(typeof etat.proprietaireUid!=='string')etat.proprietaireUid='';
+  etat.idPublicEnAttenteServeur=etat.idPublicEnAttenteServeur===true;
+  if(!etat.profil.idPublic)regenererIdPublic(etat);
+  function sauver(){try{localStorage.setItem('qiduel-social-v1',JSON.stringify(etat));}catch{}rendreAvatarHeader();}
+  /* CSS profil scopé (styles.css hors zone) : débordements pseudo/email
+     longs, identités d'amis et formulaires sur petit écran. */
+  function installerCssProfil(){if(document.getElementById('emovie-profil-css'))return;
+    const style=document.createElement('style');style.id='emovie-profil-css';
+    style.textContent='#feuille-profil *{box-sizing:border-box}'
+      +'#feuille-profil .profil-banniere{flex-wrap:wrap}'
+      +'#feuille-profil .profil-banniere>div{min-width:0;flex:1 1 180px}'
+      +'#feuille-profil .profil-banniere h2,#feuille-profil .profil-banniere p{overflow-wrap:anywhere}'
+      +'#feuille-profil .profil-stats>div{min-width:0}'
+      +'#feuille-profil .compte-carte p,#feuille-profil .compte-carte b{overflow-wrap:anywhere}'
+      +'#feuille-profil .ami-identite{min-width:0}'
+      +'#feuille-profil .ami-identite b,#feuille-profil .ami-identite small{overflow-wrap:anywhere}'
+      +'#feuille-profil .ami-actions{max-width:100%}'
+      +'#feuille-profil .ami-ligne button{max-width:100%;white-space:normal}'
+      +'#feuille-profil .ami-form input{min-width:0}'
+      +'#feuille-profil input,#feuille-profil select{max-width:100%}'
+      +'@media(max-width:480px){#feuille-profil .profil-avatar{width:64px;height:64px;font-size:32px}'
+      +'#feuille-profil .ami-actions{flex-basis:100%}}';
+    document.head.appendChild(style);}
   function avatarDe(p){return AVATARS.find(a=>a.id===p.avatar)||AVATARS[0];}
   function rendreAvatarHeader(){const a=document.querySelector('header .avatar');if(!a)return;a.textContent=avatarDe(etat.profil).icone;a.title=etat.profil.pseudo+' · '+etat.profil.idPublic;a.style.cursor='pointer';a.setAttribute('role','button');a.setAttribute('tabindex','0');a.onclick=()=>ouvrirProfil();a.onkeydown=e=>{if(e.key==='Enter')ouvrirProfil();};}
   function feuille(){let f=$('#feuille-profil');if(f)return f;f=document.createElement('section');f.className='feuille feuille-large';f.id='feuille-profil';f.setAttribute('aria-labelledby','t-profil');document.body.appendChild(f);return f;}
-  function ouvrirProfil(){const f=feuille();const p=etat.profil,st=stats(etat.historique),bd=badges(st),av=avatarDe(p),ban=BANNIERES.find(b=>b.id===p.banniere)||BANNIERES[0];
+  function ouvrirProfil(){installerCssProfil();const f=feuille();const p=etat.profil,st=stats(etat.historique),bd=badges(st),av=avatarDe(p),ban=BANNIERES.find(b=>b.id===p.banniere)||BANNIERES[0];
     const mins=Math.round(st.tempsMs/60000);
-    f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${esc(p.couleur)}">${av.icone}</div><div><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité eMovie : The Game, aucun compte obligatoire.')}</p></div></div>
+    f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${/^#[0-9a-fA-F]{6}$/.test(p.couleur||'')?p.couleur:'#FF5A5F'}">${av.icone}</div><div><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)}${etat.idPublicEnAttenteServeur?' · identifiant en cours d’attribution':''} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité eMovie : The Game, aucun compte obligatoire.')}</p></div></div>
     <div class="profil-stats">${[['Parties',st.parties],['Victoires',st.victoires],['Défaites',st.defaites],['Égalités',st.egalites],['Taux victoire',st.tauxVictoire+' %'],['Temps',mins+' min'],['Meilleure série',st.meilleureSerie],['Meilleur score',st.meilleurScore]].map(x=>`<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>
     <button class="btn-partie" type="button" data-ouvrir-progression>⭐ Progression, missions & collection</button>
     <div id="compte-zone" aria-live="polite"></div><h3>Badges</h3><div class="chips">${bd.length?bd.map(b=>`<span class="chip">${b.icone} ${esc(b.nom)}</span>`).join(''):'<span class="chip">Joue une partie pour débloquer ton premier badge</span>'}</div>
     <h3>Jeux préférés · progression</h3><p class="salon-note">${st.jeuxPreferes.length?st.jeuxPreferes.map(j=>esc(j.jeuId)+' ('+j.parties+')').join(' · '):'Aucune partie validée pour l’instant.'}<br>Univers : ${Object.entries(st.parUnivers).map(([u,n])=>esc(u)+' '+n).join(' · ')||'—'}</p>
-    <h3>Historique récent</h3>${etat.historique.length?etat.historique.slice(0,5).map(h=>`<p class="salon-note">${h.issue==='victoire'?'🏆':h.issue==='egalite'?'🤝':'⚔️'} ${esc(h.jeuNom)} · rang ${h.rang}/${h.joueurs} · ${h.score} pts</p>`).join(''):'<p class="salon-note">Termine un prototype local avec ton pseudo pour alimenter ton profil.</p>'}
+    <h3>Historique récent</h3>${etat.historique.length?etat.historique.slice(0,5).map(h=>`<p class="salon-note">${h.issue==='victoire'?'🏆':h.issue==='egalite'?'🤝':'⚔️'} ${esc(h.jeuNom)} · rang ${Number(h.rang)||0}/${Number(h.joueurs)||0} · ${Number(h.score)||0} pts</p>`).join(''):'<p class="salon-note">Termine un prototype local avec ton pseudo pour alimenter ton profil.</p>'}
     <form id="profil-form" class="salon-form"><label>Pseudo<input id="pf-pseudo" maxlength="20" value="${esc(p.pseudo)}"></label>
     <label>Présentation<input id="pf-presentation" maxlength="90" value="${esc(p.presentation)}" placeholder="Facultatif"></label>
     <label>Statut<select id="pf-statut">${STATUTS.map(s=>`<option ${s===p.statut?'selected':''}>${s}</option>`).join('')}</select></label>
@@ -137,10 +213,10 @@ const QIDUEL_SOCIAL = (() => {
     const noteSync=snapshot
       ? 'Synchronisé'+(derniereSync?' à '+heureSync(derniereSync):'')+' · profil, amis et progression te suivent.'
       : (derniereErreur?derniereErreur+'. Ton profil reste enregistré sur cet appareil.':'Vérification de ton compte…');
-    if(!info||info.invite){
+    if(!info||info.invite||info.inconnu){
       zone.innerHTML=`<section class="compte-carte" aria-labelledby="t-compte">
-        <div class="compte-haut"><h3 id="t-compte">☁️ Compte synchronisé</h3><span class="compte-etat invite">Mode invité</span></div>
-        <p>Tu joues sans compte, tout est ouvert. Lie un email ou Google pour retrouver ton profil, tes amis et ta progression sur un autre téléphone.</p>
+        <div class="compte-haut"><h3 id="t-compte">☁️ Compte synchronisé</h3><span class="compte-etat invite">${info&&info.inconnu?'À reconnecter':'Mode invité'}</span></div>
+        <p>${info&&info.inconnu?'Ta session a expiré : reconnecte-toi pour retrouver ton profil, tes amis et ta progression. Rien n’est perdu.':'Tu joues sans compte, tout est ouvert. Lie un email ou Google pour retrouver ton profil, tes amis et ta progression sur un autre téléphone.'}</p>
         <p class="compte-sync">${esc(noteSync)}</p>
         <button class="btn-google" type="button" data-compte-google><span class="g-logo" aria-hidden="true">G</span> Continuer avec Google</button>
         <form id="compte-form" class="compte-form">
@@ -151,7 +227,8 @@ const QIDUEL_SOCIAL = (() => {
           <button type="button" data-compte-inscription>Créer un compte email</button>
           <button type="button" data-compte-recuperation>Mot de passe oublié ?</button></div>
         </form>
-        <button class="compte-secondaire" type="button" data-compte-sync>🔄 Synchroniser maintenant</button></section>`;
+        <button class="compte-secondaire" type="button" data-compte-sync>🔄 Synchroniser maintenant</button>
+        ${info&&info.inconnu?'<button class="compte-secondaire danger" type="button" data-compte-deconnexion>Repartir en invité</button>':''}</section>`;
     }else{
       const google=(info.providers||[]).includes('google');
       zone.innerHTML=`<section class="compte-carte" aria-labelledby="t-compte">
@@ -232,8 +309,8 @@ const QIDUEL_SOCIAL = (() => {
     zone.innerHTML=(trouves?'<p class="salon-note">'+trouves.length+' résultat(s) parmi tes amis et récents</p>'+trouves.map(x=>ligne(x,'')).join(''):
     '<h4>Amis ('+etat.amis.length+')</h4>'+(etat.amis.map(a=>ligne(a,`<button data-inviter-local="${esc(a.pseudo)}">Inviter en local</button><button data-retirer="${esc(a.pseudo)}">Retirer</button><button data-bloquer="${esc(a.pseudo)}">Bloquer</button><button data-signaler="${esc(a.pseudo)}">Signaler</button>`)).join('')||'<p class="salon-note">Aucun ami confirmé pour l’instant. Demande un pseudo ou un identifiant QD-… ci-dessus.</p>')+
     '<h4>Demandes</h4>'+(etat.demandes.filter(d=>d.statut==='en-attente').map(d=>ligne(d.autre,d.sens==='sortante'
-      ?(d.online?'<small>En attente de sa réponse</small>':`<small>Gardée sur cet appareil</small><button data-annuler="${d.id}">Annuler</button>`)
-      :`<button data-accepter="${d.id}">Accepter</button><button data-refuser="${d.id}">Refuser</button>`)).join('')||'<p class="salon-note">Aucune demande en attente.</p>')+
+      ?(d.online?'<small>En attente de sa réponse</small>':`<small>Gardée sur cet appareil</small><button data-annuler="${esc(d.id)}">Annuler</button>`)
+      :`<button data-accepter="${esc(d.id)}">Accepter</button><button data-refuser="${esc(d.id)}">Refuser</button>`)).join('')||'<p class="salon-note">Aucune demande en attente.</p>')+
     '<h4>Récemment rencontrés</h4>'+(etat.recents.slice(0,8).map(a=>ligne(a,`<button data-demander="${esc(a.pseudo)}">Demander en ami</button><button data-inviter-local="${esc(a.pseudo)}">Inviter en local</button>`)).join('')||'<p class="salon-note">Tes adversaires apparaîtront ici après une partie.</p>')+
     (etat.bloques.length?'<h4>Bloqués</h4>'+etat.bloques.map(a=>ligne(a,`<button data-debloquer="${esc(a.pseudo)}">Débloquer</button>`)).join(''):''));
     const amiParPseudo=pseudo=>etat.amis.find(a=>norm(a.pseudo)===norm(pseudo))||{pseudo};
@@ -261,34 +338,15 @@ const QIDUEL_SOCIAL = (() => {
       if(!noms.some(n=>norm(n)===norm(b.dataset.inviterLocal))&&noms.length<12)noms.push(b.dataset.inviterLocal);
       localStorage.setItem('qiduel-joueurs-locaux',JSON.stringify(noms));window.QIDUEL_PROG?.noterInvitation();window.toast?.(b.dataset.inviterLocal+' ajouté aux joueurs locaux');});
   }
-  /* Fusion de l'état serveur dans le carnet local : le serveur fait foi
-     pour ce qui est en ligne, le local seul (hors ligne) est conservé. */
-  function appliquerOnline({profil,amis=[],demandes=[],demandesEnvoyees=[],compte}={}){
-    if(profil&&typeof profil==='object'){
-      const p=etat.profil,prends=(cle,valeur)=>{if(valeur!==null&&valeur!==undefined&&valeur!=='')p[cle]=valeur;};
-      prends('pseudo',profil.pseudo);prends('idPublic',profil.public_id||profil.id_public||profil.idPublic);
-      prends('avatar',profil.avatar);prends('presentation',profil.presentation);
-      prends('visibilite',profil.visibilite);prends('invitations',profil.invitations);
-      prends('statut',profil.statut);
-      if(typeof profil.presence_visible==='boolean')p.presenceVisible=profil.presence_visible;
-      if(typeof profil.presenceVisible==='boolean')p.presenceVisible=profil.presenceVisible;
-    }
-    if(compte)etat.profil.compte=compte;
-    const cleJoueur=x=>norm(x.userId||x.idPublic||x.pseudo);
-    const fusionnerListe=(locale,serveur)=>{
-      const parCle=new Map(locale.filter(x=>!x.online).map(x=>[cleJoueur(x),x]));
-      serveur.forEach(x=>parCle.set(cleJoueur(x),{...(parCle.get(cleJoueur(x))||{}),...x,online:true}));
-      return [...parCle.values()];
-    };
-    etat.amis=fusionnerListe(etat.amis,amis);
-    const demandesLocales=etat.demandes.filter(d=>!d.online);
-    const demandesServeur=[
-      ...demandes.map(a=>({id:'srv-entrante-'+cleJoueur(a),sens:'entrante',statut:'en-attente',autre:a,online:true,date:new Date().toISOString()})),
-      ...demandesEnvoyees.map(a=>({id:'srv-sortante-'+cleJoueur(a),sens:'sortante',statut:'en-attente',autre:a,online:true,date:new Date().toISOString()})),
-    ];
-    etat.demandes=[...demandesServeur,...demandesLocales];
-    sauver();
-  }
+  function appliquerOnline(payload){appliquerOnlineEtat(etat,payload||{});sauver();
+    if($('#amis-liste'))rendreAmis();}
+  /* Appelés par le compte (EMOVIE_AUTH) dès qu'un changement de compte
+     est détecté : purge immédiate, avant tout réaffichage. */
+  function purgerCompteLocal(uid){purgerCompte(etat,{uid:uid||'',compte:'invite'});sauver();
+    if($('#amis-liste'))rendreAmis();if($('#compte-zone'))rendreCompte();}
+  function preparerPourUidLocal(uid){const r=preparerPourUid(etat,uid);if(r.change||r.adopte)sauver();
+    if(r.change&&$('#amis-liste'))rendreAmis();return r;}
+  function marquerIdPublicEnAttente(){etat.idPublicEnAttenteServeur=true;sauver();}
   api.enregistrerResultatLocal=r=>{const avant=stats(etat.historique),badgesAvant=new Set(badges(avant).map(b=>b.id));
     const res=enregistrerResultat(etat,r);sauver();
     if(res.enregistre){window.QIDUEL_PROG?.apresResultat();
@@ -300,6 +358,7 @@ const QIDUEL_SOCIAL = (() => {
       if(apres.serieActuelle>=3&&apres.serieActuelle>avant.serieActuelle)N.recevoir({type:'serie',cle:'serie|'+res.entree.id,titre:'Série de '+apres.serieActuelle+' victoires !',action:{kind:'ouvrir-profil'}});}
     return res;};
   api.ouvrirProfil=ouvrirProfil;api.etat=()=>etat;api.appliquerOnline=appliquerOnline;api.sauver=sauver;
+  api.purgerCompteLocal=purgerCompteLocal;api.preparerPourUid=preparerPourUidLocal;api.marquerIdPublicEnAttente=marquerIdPublicEnAttente;
   document.addEventListener('DOMContentLoaded',rendreAvatarHeader);rendreAvatarHeader();
   return api;
 })();

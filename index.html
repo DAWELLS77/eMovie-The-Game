@@ -2,18 +2,19 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="emovie-version" content="v50">
 <title>eMovie : The Game — Football, anime, cinéma entre amis</title>
 <meta name="description" content="eMovie : The Game : mini-jeux multijoueurs football, anime et cinéma, en ligne chacun son téléphone ou en local.">
 <meta name="theme-color" content="#160B2E">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon.svg">
+<link rel="icon" href="favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <meta property="og:type" content="website">
 <meta property="og:title" content="eMovie : The Game">
 <meta property="og:description" content="Football, anime, cinéma : mini-jeux multijoueurs entre amis, en ligne ou en local.">
-<meta property="og:image" content="https://dawells77.github.io/eMovie-The-Game/og-emovie.svg">
+<meta property="og:image" content="https://dawells77.github.io/eMovie-The-Game/og-emovie.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://dawells77.github.io/eMovie-The-Game/og-emovie.svg">
+<meta name="twitter:image" content="https://dawells77.github.io/eMovie-The-Game/og-emovie.jpg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -27,7 +28,7 @@
     <a class="icon-btn btn-bug" id="btn-signaler-bug" href="https://wa.me/50937908878" target="_blank" rel="noopener" aria-label="Signaler un bug sur WhatsApp" title="Signaler un bug">🐞</a>
     <button class="icon-btn" type="button" aria-label="Notifications" data-ouvrir="feuille-notifs">🔔</button>
     <button class="icon-btn" type="button" aria-label="Paramètres" data-ouvrir="feuille-reglages">⚙</button>
-    <div class="avatar" aria-label="Profil de Dawells">D</div>
+    <div class="avatar" role="img" aria-label="Avatar du profil">D</div>
   </header>
 
   <div class="hero">
@@ -39,7 +40,7 @@
       <button class="btn btn-local" type="button" data-ouvrir="feuille-local">📱 Mode local, un seul téléphone</button>
     </div>
     <form class="code-row" id="form-code">
-      <label class="sr" for="code" hidden>Code de la salle</label>
+      <label class="sr" for="code">Code de la salle</label>
       <input id="code" inputmode="text" autocomplete="off" maxlength="6" placeholder="CODE DE SALLE">
       <button type="submit">Entrer</button>
     </form>
@@ -93,8 +94,8 @@
   <a href="#" data-section="Plus"><span class="ic">•••</span>Plus</a>
 </nav>
 
-<div class="feuille-fond" id="fond"></div>
-<section class="feuille feuille-large" id="feuille-plus" aria-labelledby="t-plus">
+<div class="feuille-fond" id="fond" aria-hidden="true"></div>
+<section class="feuille feuille-large" id="feuille-plus" aria-labelledby="t-plus" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-plus">Plus</h2>
   <p>Tout le reste d’eMovie, au même endroit.</p>
   <div class="plus-liste">
@@ -111,23 +112,23 @@
   </div>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
-<section class="feuille feuille-large" id="feuille-explorer" aria-labelledby="t-explorer">
+<section class="feuille feuille-large" id="feuille-explorer" aria-labelledby="t-explorer" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-explorer">Explorer les anciens jeux</h2>
   <p class="note-catalogue" id="note-catalogue"></p>
   <div id="exploration"></div>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
-<section class="feuille" id="feuille-creer" aria-labelledby="t-creer">
+<section class="feuille" id="feuille-creer" aria-labelledby="t-creer" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-creer">Créer une partie en ligne</h2>
   <p>Choisis un univers sur l’accueil, ouvre un jeu marqué « jouable en ligne », puis crée ton salon : tu recevras un code à partager à tes amis.</p>
   <button class="fermer" type="button" data-fermer>Compris</button>
 </section>
-<section class="feuille" id="feuille-rejoindre" aria-labelledby="t-rejoindre">
+<section class="feuille" id="feuille-rejoindre" aria-labelledby="t-rejoindre" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-rejoindre">Rejoindre une partie</h2>
   <p>Entre le code de salon que ton ami t’a partagé, en haut de l’accueil, puis rejoins sa partie.</p>
   <button class="fermer" type="button" data-fermer>Compris</button>
 </section>
-<section class="feuille" id="feuille-local" aria-labelledby="t-local">
+<section class="feuille" id="feuille-local" aria-labelledby="t-local" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-local">Mode local, un seul téléphone</h2>
   <p>Ajoute les joueurs qui se passeront le téléphone, puis choisis un univers sur l’accueil. La liste est sauvegardée sur cet appareil.</p>
   <form class="joueur-ligne" id="form-joueur">
@@ -139,21 +140,21 @@
   <ul class="liste-joueurs" id="liste-joueurs"></ul>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
-<section class="feuille" id="feuille-reglages" aria-labelledby="t-reglages">
+<section class="feuille" id="feuille-reglages" aria-labelledby="t-reglages" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-reglages">Réglages</h2>
-  <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
-  <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
-  <div class="reglage"><div><b>Guide intégré</b><span>Petites bulles sur les vrais menus. Tu peux le relancer quand tu veux.</span></div><input type="checkbox" id="reg-guide" checked></div>
+  <div class="reglage"><div><label for="reg-plein-ecran"><b>Plein écran exact</b></label><span id="desc-plein-ecran">Optionnel : verrouille l'agrandissement pour épouser ton écran. Désactivé par défaut, le zoom reste libre.</span></div><input type="checkbox" id="reg-plein-ecran" aria-describedby="desc-plein-ecran"></div>
+  <div class="reglage"><div><label for="reg-anim"><b>Réduire les animations</b></label><span id="desc-anim">Transitions et défilements doux coupés, jeu plus calme.</span></div><input type="checkbox" id="reg-anim" aria-describedby="desc-anim"></div>
+  <div class="reglage"><div><label for="reg-guide"><b>Guide intégré</b></label><span id="desc-guide">Petites bulles sur les vrais menus. Tu peux le relancer quand tu veux.</span></div><input type="checkbox" id="reg-guide" aria-describedby="desc-guide" checked></div>
   <button class="btn btn-local" type="button" id="btn-relancer-guide">🧭 Revoir le guide</button>
   <p>eMovie : The Game — football, anime et cinéma entre amis, en ligne ou en local.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
-<section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs">
+<section class="feuille" id="feuille-notifs" aria-labelledby="t-notifs" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-notifs">Notifications</h2>
   <p>Rien pour l’instant. Les invitations de tes amis arriveront ici.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
-<section class="feuille feuille-large" id="feuille-recherche" aria-labelledby="t-recherche">
+<section class="feuille feuille-large" id="feuille-recherche" aria-labelledby="t-recherche" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
   <h2 id="t-recherche">Rechercher un jeu</h2>
   <label class="sr" for="rech">Nom, thème ou mot-clé</label>
   <input class="rech-input" id="rech" type="search" autocomplete="off" placeholder="Ex. trio, imposteur, réplique…">
@@ -172,12 +173,12 @@
   <div id="rech-suggestions"></div>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
-<section class="feuille feuille-large" id="feuille-jeu" aria-labelledby="t-jeu">
-  <div id="detail-jeu"></div>
+<section class="feuille feuille-large" id="feuille-jeu" aria-labelledby="t-jeu" role="dialog" aria-modal="true" aria-hidden="true" tabindex="-1">
+  <div id="detail-jeu"><h2 id="t-jeu" class="sr">Fiche du jeu</h2></div>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
 <section class="ecran-partie" id="ecran-partie" aria-label="Partie en cours"><div id="partie-contenu"></div></section>
-<p class="toast" id="toast" role="status"></p>
+<p class="toast" id="toast" role="status" aria-live="polite"></p>
 <script src="texte-joueur.js" defer></script>
 <script src="compteurs-catalogue.js" defer></script>
 <script src="logo-assets.js" defer></script>
@@ -197,96 +198,138 @@
 <script src="competitif.js" defer></script>
 <script src="guide.js" defer></script>
 <script>
-function chargerFootDefis(suite) {
-  if (window.QIDUEL_DEFIS_FOOT) { suite(); return; }
-  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
-  if (window.QIDUEL_FOOT) charger('defis-foot.js', suite);
-  else charger('football.js', function () { charger('defis-foot.js', suite); });
+/* Chargeurs de modules à la demande : un seul téléchargement par fichier
+   même en cas de double tap, erreur réseau dite au joueur (toast) et
+   réessai possible — jamais un bouton qui ne répond plus en silence. */
+var scriptsEnCours = {};
+function messageChargement() {
+  var m = 'Impossible de charger ce mode. Vérifie ta connexion, puis réessaie.';
+  if (window.toast) { window.toast(m); return; }
+  var t = document.getElementById('toast');
+  if (t) { t.textContent = m; t.classList.add('visible');
+    setTimeout(function () { t.classList.remove('visible'); }, 3200); }
 }
-document.getElementById('btn-biblio-foot').addEventListener('click', function () {
-  if (window.QIDUEL_FOOT) { window.QIDUEL_FOOT.ouvrir(); return; }
-  var s = document.createElement('script'); s.src = 'football.js';
-  s.onload = function () { window.QIDUEL_FOOT.ouvrir(); };
-  document.body.appendChild(s);
-});
-document.getElementById('btn-defis-foot').addEventListener('click', function () {
-  chargerFootDefis(function () { window.QIDUEL_DEFIS_FOOT.ouvrir(); });
-});
+function chargerScript(src) {
+  if (scriptsEnCours[src]) return scriptsEnCours[src];
+  var promesse = new Promise(function (resolve, reject) {
+    var s = document.createElement('script');
+    s.src = src; s.dataset.emovieSrc = src;
+    s.onload = function () { resolve(); };
+    s.onerror = function () {
+      delete scriptsEnCours[src]; s.remove(); reject(new Error(src));
+    };
+    document.body.appendChild(s);
+  });
+  scriptsEnCours[src] = promesse;
+  return promesse;
+}
+function chargerScripts(liste, suite) {
+  var chaine = Promise.resolve();
+  liste.forEach(function (src) {
+    chaine = chaine.then(function () { return chargerScript(src); });
+  });
+  return chaine.then(suite).catch(function () { messageChargement(); });
+}
+var actionsEnCours = {};
+function actionUnique(cle, fn) {
+  if (actionsEnCours[cle]) return;
+  actionsEnCours[cle] = true;
+  var fini = function () { delete actionsEnCours[cle]; };
+  try {
+    var r = fn();
+    if (r && r.then) r.then(fini, fini); else fini();
+  } catch (e) { fini(); messageChargement(); }
+}
+function ouvrirModule(cle, nomGlobal, scripts) {
+  actionUnique(cle, function () {
+    if (window[nomGlobal]) { window[nomGlobal].ouvrir(); return; }
+    return chargerScripts(scripts, function () {
+      if (window[nomGlobal]) window[nomGlobal].ouvrir();
+      else messageChargement();
+    });
+  });
+}
+function chargerFootDefis(suite) {
+  if (window.QIDUEL_DEFIS_FOOT) { suite(); return Promise.resolve(); }
+  return chargerScripts(
+    window.QIDUEL_FOOT ? ['defis-foot.js'] : ['football.js', 'defis-foot.js'], suite);
+}
 window.QIDUEL_CHARGER_DEFIS_FOOT = chargerFootDefis;
 function chargerJeuxFoot(suite) {
-  if (window.EMOVIE_JEUX_FOOT) { suite(); return; }
-  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
-  chargerFootDefis(function () { charger('jeux-foot.js', suite); });
+  if (window.EMOVIE_JEUX_FOOT) { suite(); return Promise.resolve(); }
+  return chargerFootDefis(function () { return chargerScripts(['jeux-foot.js'], suite); });
 }
 window.EMOVIE_CHARGER_JEUX_FOOT = chargerJeuxFoot;
-document.getElementById('btn-jeux-foot').addEventListener('click', function () {
-  chargerJeuxFoot(function () { window.EMOVIE_JEUX_FOOT.ouvrir(); });
-});
 function chargerCatalogue300(suite) {
-  if (window.EMOVIE_CATALOGUE300) { suite(); return; }
-  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
-  chargerFootDefis(function () { charger('catalogue300.js', suite); });
+  if (window.EMOVIE_CATALOGUE300) { suite(); return Promise.resolve(); }
+  return chargerFootDefis(function () { return chargerScripts(['catalogue300.js'], suite); });
 }
 window.EMOVIE_CHARGER_CATALOGUE300 = chargerCatalogue300;
+document.getElementById('btn-biblio-foot').addEventListener('click', function () {
+  ouvrirModule('biblio-foot', 'QIDUEL_FOOT', ['football.js']);
+});
+document.getElementById('btn-defis-foot').addEventListener('click', function () {
+  actionUnique('defis-foot', function () {
+    return chargerFootDefis(function () { window.QIDUEL_DEFIS_FOOT.ouvrir(); });
+  });
+});
+document.getElementById('btn-jeux-foot').addEventListener('click', function () {
+  actionUnique('jeux-foot', function () {
+    return chargerJeuxFoot(function () { window.EMOVIE_JEUX_FOOT.ouvrir(); });
+  });
+});
 document.getElementById('btn-soiree').addEventListener('click', function () {
-  var ouvrir = function () { window.EMOVIE_SOIREE.ouvrir(); };
-  if (window.EMOVIE_SOIREE) { ouvrir(); return; }
-  var c = document.createElement('script'); c.src = 'compose.js';
-  c.onload = function () { var s = document.createElement('script'); s.src = 'soiree.js'; s.onload = ouvrir;
-    document.body.appendChild(s); };
-  document.body.appendChild(c);
+  ouvrirModule('soiree', 'EMOVIE_SOIREE', ['compose.js', 'soiree.js']);
 });
 document.getElementById('btn-catalogue300').addEventListener('click', function () {
-  chargerCatalogue300(function () { window.EMOVIE_CATALOGUE300.ouvrir({}); });
+  actionUnique('catalogue300', function () {
+    return chargerCatalogue300(function () { window.EMOVIE_CATALOGUE300.ouvrir({}); });
+  });
 });
 window.EMOVIE_OUVRIR_UNIVERS = function (univers) {
-  chargerCatalogue300(function () {
-    window.EMOVIE_CATALOGUE300.ouvrir({ univers: univers, statut: 'local' });
+  actionUnique('univers-' + univers, function () {
+    return chargerCatalogue300(function () {
+      window.EMOVIE_CATALOGUE300.ouvrir({ univers: univers, statut: 'local' });
+    });
   });
 };
 window.EMOVIE_OUVRIR_VARIANTE = function (code) {
-  chargerCatalogue300(function () {
-    var fiche = window.EMOVIE_CATALOGUE300.PAR_CODE[code];
-    if (fiche && fiche.statut === 'local') window.EMOVIE_CATALOGUE300.ouvrirFiche(code);
-    else window.EMOVIE_CATALOGUE300.ouvrir({ q: code });
+  actionUnique('variante-' + code, function () {
+    return chargerCatalogue300(function () {
+      var fiche = window.EMOVIE_CATALOGUE300.PAR_CODE[code];
+      if (fiche && fiche.statut === 'local') window.EMOVIE_CATALOGUE300.ouvrirFiche(code);
+      else window.EMOVIE_CATALOGUE300.ouvrir({ q: code });
+    });
   });
 };
 document.getElementById('btn-competitions').addEventListener('click', function () {
-  var ouvrir = function () { window.EMOVIE_COMPETITIONS.ouvrir(); };
-  if (window.EMOVIE_COMPETITIONS) { ouvrir(); return; }
-  var s = document.createElement('script'); s.src = 'competitions.js'; s.onload = ouvrir;
-  document.body.appendChild(s);
+  ouvrirModule('competitions', 'EMOVIE_COMPETITIONS', ['competitions.js']);
 });
 document.getElementById('btn-cartes').addEventListener('click', function () {
-  var ouvrir = function () { window.EMOVIE_CARTES.ouvrir(); };
-  if (window.EMOVIE_CARTES) { ouvrir(); return; }
-  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
-  var suite = function () { charger('visuels-data.js', function () { charger('visuels.js', function () { charger('cartes.js', ouvrir); }); }); };
-  if (window.QIDUEL_FOOT) suite(); else charger('football.js', suite);
+  ouvrirModule('cartes', 'EMOVIE_CARTES',
+    (window.QIDUEL_FOOT ? [] : ['football.js']).concat(['visuels-data.js', 'visuels.js', 'cartes.js']));
 });
 document.getElementById('btn-visuels-foot').addEventListener('click', function () {
-  var ouvrir = function () { window.EMOVIE_VISUELS.ouvrir(); };
-  if (window.EMOVIE_VISUELS) { ouvrir(); return; }
-  var charger = function (src, ok) { var s = document.createElement('script'); s.src = src; s.onload = ok; document.body.appendChild(s); };
-  var suite = function () { charger('visuels-data.js', function () { charger('visuels.js', ouvrir); }); };
-  if (window.QIDUEL_FOOT) suite(); else charger('football.js', suite);
+  ouvrirModule('visuels-foot', 'EMOVIE_VISUELS',
+    (window.QIDUEL_FOOT ? [] : ['football.js']).concat(['visuels-data.js', 'visuels.js']));
 });
 document.getElementById('btn-carriere').addEventListener('click', function () {
-  var ouvrir = function () { window.EMOVIE_CARRIERE.ouvrir(); };
-  if (window.EMOVIE_CARRIERE) { ouvrir(); return; }
-  var s = document.createElement('script'); s.src = 'carriere.js'; s.onload = ouvrir;
-  document.body.appendChild(s);
+  ouvrirModule('carriere', 'EMOVIE_CARRIERE', ['carriere.js']);
 });
+document.getElementById('btn-missions').addEventListener('click', function () {
+  ouvrirModule('missions', 'EMOVIE_MISSIONS', ['missions.js']);
+});
+/* Fermer « Plus » sans fermer la feuille que le bouton vient d'ouvrir :
+   app.js observe la fermeture (événement emovie:feuille-fermee, fond,
+   retour du focus) ; le repli ci-dessous couvre son absence. */
 document.querySelectorAll('#feuille-plus .btn:not([data-ouvrir])').forEach(function (b) {
   b.addEventListener('click', function () {
     document.getElementById('feuille-plus').classList.remove('ouvert');
+    if (!document.querySelector('.feuille.ouvert')) {
+      var fond = document.getElementById('fond');
+      if (fond) fond.classList.remove('ouvert');
+    }
   });
-});
-document.getElementById('btn-missions').addEventListener('click', function () {
-  var ouvrir = function () { window.EMOVIE_MISSIONS.ouvrir(); };
-  if (window.EMOVIE_MISSIONS) { ouvrir(); return; }
-  var s = document.createElement('script'); s.src = 'missions.js'; s.onload = ouvrir;
-  document.body.appendChild(s);
 });
 </script>
 </body>

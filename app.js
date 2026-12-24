@@ -2,13 +2,22 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
-/* Plein écran exact : verrouille le zoom, désactivable dans Réglages. */
+/* Réglages. Zoom libre par défaut : le plein écran exact ne verrouille
+   l'agrandissement que si le joueur l'a explicitement activé (choix
+   stocké « oui ») ; sans choix stocké, on ne verrouille jamais. */
 const metaViewport = document.querySelector('meta[name="viewport"]');
 const VP_VERROUILLE = 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover';
 const VP_LIBRE = 'width=device-width, initial-scale=1, viewport-fit=cover';
+const lireChoix = (cle) => { try { return localStorage.getItem(cle); } catch { return null; } };
+const ecrireChoix = (cle, valeur) => { try { localStorage.setItem(cle, valeur); } catch {} };
+const systemeReduit = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const mouvementReduit = () =>
+  document.body.classList.contains('anim-reduites') || systemeReduit();
+const comportementScroll = () => (mouvementReduit() ? 'auto' : 'smooth');
 function appliquerReglages() {
-  const plein = localStorage.getItem('qiduel-plein-ecran') !== 'non';
-  const animReduites = localStorage.getItem('qiduel-anim-reduites') === 'oui';
+  const plein = lireChoix('qiduel-plein-ecran') === 'oui';
+  const choixAnim = lireChoix('qiduel-anim-reduites');
+  const animReduites = choixAnim ? choixAnim === 'oui' : systemeReduit();
   metaViewport.setAttribute('content', plein ? VP_VERROUILLE : VP_LIBRE);
   document.body.classList.toggle('anim-reduites', animReduites);
   const c1 = $('#reg-plein-ecran'); if (c1) c1.checked = plein;
@@ -16,26 +25,180 @@ function appliquerReglages() {
 }
 appliquerReglages();
 
-/* Feuilles */
+/* Feuilles (dialogues modaux) : gestion centrale, y compris pour les
+   feuilles créées par les autres modules. Toute fermeture — bouton,
+   fond, Échap, retour Android ou module qui retire la classe — émet
+   « emovie:feuille-fermee » (detail.id) pour que les modules puissent
+   arrêter leurs minuteurs, polls et abonnements. */
 let feuilleOuverte = null;
+let focusAvantFeuille = null;
+let entreeHistoriqueFeuille = false;
+let ignorerProchainPop = false;
+let fermetureParRetour = false;
+let transitionFeuille = false;
+const feuillesOuvertes = new Set();
+const feuillesObservees = new WeakSet();
+
+function etiqueterFeuille(f) {
+  f.setAttribute('role', 'dialog');
+  f.setAttribute('aria-modal', 'true');
+  if (!f.hasAttribute('tabindex')) f.setAttribute('tabindex', '-1');
+  f.setAttribute('aria-hidden', f.classList.contains('ouvert') ? 'false' : 'true');
+  if (!f.getAttribute('aria-labelledby') && !f.getAttribute('aria-label')) {
+    const titre = f.querySelector('h2, h3');
+    if (titre) {
+      if (!titre.id && f.id) titre.id = f.id + '-titre';
+      if (titre.id) f.setAttribute('aria-labelledby', titre.id);
+      else f.setAttribute('aria-label', titre.textContent.trim());
+    } else if (f.id) f.setAttribute('aria-label', f.id.replace(/^feuille-/, '').replace(/-/g, ' '));
+  }
+}
+function elementsFocusables(f) {
+  return [...f.querySelectorAll(
+    'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]),' +
+    'select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )].filter((el) => !el.hidden && el.getClientRects().length);
+}
+function pousserHistoriqueFeuille() {
+  if (entreeHistoriqueFeuille) return;
+  try {
+    history.pushState({ emovieFeuille: true }, '', location.href);
+    entreeHistoriqueFeuille = true;
+  } catch {}
+}
+function surOuvertureFeuille(f) {
+  if (feuillesOuvertes.has(f)) return;
+  feuillesOuvertes.add(f);
+  feuilleOuverte = f;
+  etiqueterFeuille(f);
+  $('#fond')?.classList.add('ouvert');
+  const actif = document.activeElement;
+  if (actif && actif !== document.body && !f.contains(actif)) focusAvantFeuille = actif;
+  pousserHistoriqueFeuille();
+  if (!f.contains(document.activeElement)) {
+    const champ = f.querySelector(
+      'input[type="search"], input[type="text"], input:not([type])');
+    (champ && champ.getClientRects().length ? champ : f)
+      .focus({ preventScroll: true });
+  }
+}
+function surFermetureFeuille(f) {
+  if (!feuillesOuvertes.has(f)) return;
+  feuillesOuvertes.delete(f);
+  etiqueterFeuille(f);
+  const reste = $$('.feuille.ouvert');
+  feuilleOuverte = reste[reste.length - 1] || null;
+  if (!reste.length) $('#fond')?.classList.remove('ouvert');
+  document.dispatchEvent(new CustomEvent('emovie:feuille-fermee', {
+    bubbles: true, detail: { id: f.id, feuille: f },
+  }));
+  if (reste.length || transitionFeuille) return;
+  /* Consommer l'entrée d'historique posée à l'ouverture, sauf si c'est
+     le retour Android qui vient de la consommer. */
+  if (entreeHistoriqueFeuille && !fermetureParRetour) {
+    entreeHistoriqueFeuille = false;
+    ignorerProchainPop = true;
+    try { history.back(); } catch { ignorerProchainPop = false; }
+  }
+  const actif = document.activeElement;
+  if (focusAvantFeuille && focusAvantFeuille.isConnected &&
+      focusAvantFeuille.getClientRects().length &&
+      (!actif || actif === document.body || f.contains(actif))) {
+    focusAvantFeuille.focus({ preventScroll: true });
+  }
+  focusAvantFeuille = null;
+}
+function preparerFeuille(f) {
+  if (!f || feuillesObservees.has(f)) return;
+  feuillesObservees.add(f);
+  etiqueterFeuille(f);
+  new MutationObserver(() => {
+    if (f.classList.contains('ouvert')) surOuvertureFeuille(f);
+    else surFermetureFeuille(f);
+  }).observe(f, { attributes: true, attributeFilter: ['class'] });
+  if (f.classList.contains('ouvert')) surOuvertureFeuille(f);
+}
+$$('.feuille').forEach(preparerFeuille);
+/* Feuilles créées plus tard par les modules (catalogue, soirée, salon…). */
+new MutationObserver((mutations) => {
+  mutations.forEach((m) => m.addedNodes.forEach((noeud) => {
+    if (noeud.nodeType !== 1) return;
+    if (noeud.classList?.contains('feuille')) preparerFeuille(noeud);
+    noeud.querySelectorAll?.('.feuille').forEach(preparerFeuille);
+  }));
+}).observe(document.body, { childList: true });
+
 function ouvrirFeuille(id) {
-  fermerFeuille();
-  feuilleOuverte = document.getElementById(id);
-  if (!feuilleOuverte) return;
-  feuilleOuverte.classList.add('ouvert');
-  $('#fond').classList.add('ouvert');
-  const cible = feuilleOuverte.querySelector('input,button');
-  if (cible) cible.focus({ preventScroll: true });
+  const cible = document.getElementById(id);
+  if (!cible) return;
+  preparerFeuille(cible);
+  transitionFeuille = true;
+  $$('.feuille.ouvert').forEach((f) => {
+    if (f !== cible) { f.classList.remove('ouvert'); surFermetureFeuille(f); }
+  });
+  transitionFeuille = false;
+  cible.classList.add('ouvert');
+  surOuvertureFeuille(cible);
 }
 function fermerFeuille() {
-  $$('.feuille.ouvert').forEach((f) => f.classList.remove('ouvert'));
-  $('#fond').classList.remove('ouvert');
+  $$('.feuille.ouvert').forEach((f) => {
+    f.classList.remove('ouvert');
+    surFermetureFeuille(f);
+  });
+  $('#fond')?.classList.remove('ouvert');
   feuilleOuverte = null;
 }
 $('#fond').addEventListener('click', fermerFeuille);
-document.addEventListener('keydown', (e) => { if (e.key === 'Escape') fermerFeuille(); });
+document.addEventListener('keydown', (e) => {
+  if (document.querySelector('.ecran-partie.ouvert')) return;
+  const ouverte = feuilleOuverte && feuilleOuverte.classList.contains('ouvert')
+    ? feuilleOuverte : $$('.feuille.ouvert').pop();
+  if (!ouverte) return;
+  if (e.key === 'Escape') { fermerFeuille(); return; }
+  if (e.key !== 'Tab') return;
+  /* Piège à focus léger : Tab boucle dans la feuille ouverte. */
+  const focusables = elementsFocusables(ouverte);
+  if (!focusables.length) { e.preventDefault(); ouverte.focus({ preventScroll: true }); return; }
+  const premier = focusables[0];
+  const dernier = focusables[focusables.length - 1];
+  if (e.shiftKey && (document.activeElement === premier || !ouverte.contains(document.activeElement))) {
+    e.preventDefault(); dernier.focus({ preventScroll: true });
+  } else if (!e.shiftKey && (document.activeElement === dernier || !ouverte.contains(document.activeElement))) {
+    e.preventDefault(); premier.focus({ preventScroll: true });
+  }
+});
+/* Retour Android / navigateur : ferme la feuille au lieu de quitter l'app. */
+window.addEventListener('popstate', () => {
+  if (ignorerProchainPop) {
+    ignorerProchainPop = false;
+    /* Une feuille rouverte entre-temps récupère son entrée d'historique. */
+    if ($$('.feuille.ouvert').length) pousserHistoriqueFeuille();
+    return;
+  }
+  if (!$$('.feuille.ouvert').length) return;
+  fermetureParRetour = true;
+  entreeHistoriqueFeuille = false;
+  fermerFeuille();
+  fermetureParRetour = false;
+});
 $$('[data-ouvrir]').forEach((b) => b.addEventListener('click', () => ouvrirFeuille(b.dataset.ouvrir)));
 $$('[data-fermer]').forEach((b) => b.addEventListener('click', fermerFeuille));
+
+/* Réglages injectés par d'autres modules : étiqueter leurs cases aussi. */
+function etiqueterReglages() {
+  $$('#feuille-reglages .reglage input[type="checkbox"]').forEach((input) => {
+    if (input.getAttribute('aria-label') || input.getAttribute('aria-labelledby')) return;
+    if (input.id && document.querySelector('label[for="' + input.id + '"]')) return;
+    const titre = input.closest('.reglage')?.querySelector('b');
+    if (titre) input.setAttribute('aria-label', titre.textContent.trim());
+  });
+}
+etiqueterReglages();
+const feuilleReglages = $('#feuille-reglages');
+if (feuilleReglages) {
+  new MutationObserver(etiqueterReglages)
+    .observe(feuilleReglages, { childList: true, subtree: true });
+}
 
 /* Toast */
 let toastTimer = null;
@@ -49,12 +212,12 @@ function toast(msg) {
 
 /* Réglages */
 $('#reg-plein-ecran').addEventListener('change', (e) => {
-  localStorage.setItem('qiduel-plein-ecran', e.target.checked ? 'oui' : 'non');
+  ecrireChoix('qiduel-plein-ecran', e.target.checked ? 'oui' : 'non');
   appliquerReglages();
-  toast(e.target.checked ? 'Plein écran exact activé' : 'Zoom libre activé');
+  toast(e.target.checked ? 'Plein écran exact activé, zoom verrouillé' : 'Zoom libre activé');
 });
 $('#reg-anim').addEventListener('change', (e) => {
-  localStorage.setItem('qiduel-anim-reduites', e.target.checked ? 'oui' : 'non');
+  ecrireChoix('qiduel-anim-reduites', e.target.checked ? 'oui' : 'non');
   appliquerReglages();
 });
 
@@ -108,21 +271,30 @@ $('#form-joueur').addEventListener('submit', (e) => {
 });
 rendreJoueurs();
 
-/* Navigation basse : sections à venir, dites honnêtement. */
+/* Navigation basse : section courante annoncée (aria-current) et
+   défilement doux seulement si le joueur n'a pas réduit les animations. */
 $$('nav.bas a[data-section]').forEach((a) => a.addEventListener('click', (e) => {
   e.preventDefault();
-  if (a.dataset.section === 'accueil') { window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
-  if (a.dataset.section === 'univers') { document.getElementById('t-univers').scrollIntoView({ behavior: 'smooth' }); return; }
+  $$('nav.bas a[data-section]').forEach((x) => {
+    x.classList.toggle('actif', x === a);
+    if (x === a) x.setAttribute('aria-current', 'page');
+    else x.removeAttribute('aria-current');
+  });
+  if (a.dataset.section === 'accueil') { window.scrollTo({ top: 0, behavior: comportementScroll() }); return; }
+  if (a.dataset.section === 'univers') { document.getElementById('t-univers').scrollIntoView({ behavior: comportementScroll() }); return; }
   if (a.dataset.section === 'Classements') { if (window.QIDUEL_COMP) QIDUEL_COMP.ouvrirCompetitif(); return; }
   if (a.dataset.section === 'Profil') { if (window.QIDUEL_SOCIAL) QIDUEL_SOCIAL.ouvrirProfil(); return; }
   if (a.dataset.section === 'Plus') { ouvrirFeuille('feuille-plus'); return; }
   toast(a.dataset.section);
 }));
 
-window.ouvrirFeuille = ouvrirFeuille; window.toast = toast;
+window.ouvrirFeuille = ouvrirFeuille;
+window.fermerFeuille = fermerFeuille;
+window.fermerFeuilles = fermerFeuille;
+window.toast = toast;
 /* PWA */
 if ('serviceWorker' in navigator) {
-  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+  window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {}));
 }
 
 /* Catalogue PROMPT 004 : registre central, exploration, recherche tolérante. */
@@ -214,9 +386,15 @@ document.addEventListener('click', (e) => {
   if (u && window.EMOVIE_OUVRIR_UNIVERS) { window.EMOVIE_OUVRIR_UNIVERS(u.dataset.univers); return; }
 });
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter') return;
-  const c = e.target.closest && e.target.closest('[data-jeu],[data-univers]');
-  if (c) c.click();
+  if (e.key !== 'Enter' && e.key !== ' ' && e.key !== 'Spacebar') return;
+  const cible = e.target;
+  if (!cible.closest) return;
+  /* Un bouton, lien ou champ interne garde son comportement natif. */
+  if (cible.closest('button, a, input, select, textarea, [contenteditable]')) return;
+  const carte = cible.closest('[data-jeu],[data-univers]');
+  if (!carte) return;
+  e.preventDefault();
+  carte.click();
 });
 /* Recherche + filtres, débouncée, résultats plafonnés. */
 const selUnivers = $('#f-univers'), selCategorie = $('#f-categorie');

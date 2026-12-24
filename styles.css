@@ -650,3 +650,26 @@ body.anim-reduites .meneur-change,body.anim-reduites .budget-baisse,body.anim-re
 body.anim-reduites .mystere-revele{animation:none!important}
 
 .compose-visuel.atlas.grand{height:132px}.compose-choix .compose-visuel.atlas.grand{width:128px;height:128px;margin:auto}
+
+/* Accessibilité et PWA v50 : encoches, cibles tactiles, mouvement réduit.
+   Aucun changement de design : mêmes couleurs, mêmes formes. */
+header{padding-top:calc(16px + env(safe-area-inset-top))}
+.wrap{padding-left:calc(16px + env(safe-area-inset-left));padding-right:calc(16px + env(safe-area-inset-right))}
+.feuille{padding-top:calc(24px + env(safe-area-inset-top))}
+.icon-btn,.avatar{min-width:44px;min-height:44px}
+@media(max-width:480px){
+  header{gap:6px}
+  .logo img{width:min(118px,33vw)}
+  .icon-btn,.avatar{width:44px;height:44px;flex:0 0 44px}
+}
+@media(max-width:380px){
+  .wrap{padding-left:calc(12px + env(safe-area-inset-left));padding-right:calc(12px + env(safe-area-inset-right))}
+}
+.feuille:focus{outline:none}
+.reglage label{cursor:pointer}
+.reglage input{flex:0 0 auto}
+html:has(>body.anim-reduites){scroll-behavior:auto}
+body.anim-reduites{scroll-behavior:auto}
+@media(prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+}

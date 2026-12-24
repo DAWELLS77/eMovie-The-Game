@@ -50,16 +50,31 @@
     'inter miami cf': ['inter miami'], 'zinédine zidane': ['zidane', 'zizou']
   };
 
+  function objet(v) { return (v && typeof v === 'object' && !Array.isArray(v)) ? v : {}; }
+  function tableau(v) { return Array.isArray(v) ? v : []; }
+  function nombre(v, defaut) { var n = Number(v); return Number.isFinite(n) ? n : (defaut || 0); }
+  function entier(v, min, max, defaut) {
+    return Math.min(max, Math.max(min, Math.floor(nombre(v, defaut)))); }
+  function chaine(v, max) { return typeof v === 'string' ? v.slice(0, max || 120) : ''; }
+  function rngSain(rng) { var f = typeof rng === 'function' ? rng : Math.random;
+    return function () { var x = nombre(f(), 0);
+      return Math.min(0.999999, Math.max(0, x - Math.floor(x))); }; }
   function norm(s) {
-    return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    return (typeof s === 'string' || typeof s === 'number' ? String(s) : '')
+      .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/['’`]/g, ' ').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
   }
   function slug(s) { return norm(s).replace(/ /g, '-'); }
-  function hash(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); }
-  function melanger(a, rng) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-  function choix(a, rng) { return a.length ? a[Math.floor(rng() * a.length)] : null; }
-  function clubNom(j) { var c = F.parId(j.club); return c ? c.nom : null; }
-  function ligueNom(j) { var c = F.parId(j.championnat); return c ? c.nom : null; }
+  function hash(s) { s = chaine(s, 1000); var h = 2166136261;
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36); }
+  function melanger(a, rngBrut) { a = tableau(a).slice(); var rng = rngSain(rngBrut);
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(rng() * (i + 1));
+      var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function choix(a, rngBrut) { a = tableau(a);
+    return a.length ? a[Math.floor(rngSain(rngBrut)() * a.length)] : null; }
+  function clubNom(j) { var c = j && F.parId(j.club); return c ? c.nom : null; }
+  function ligueNom(j) { var c = j && F.parId(j.championnat); return c ? c.nom : null; }
   function aliasesPour(nom) {
     var n = norm(nom), out = [n];
     (ALIAS[n] || []).forEach(function (a) { out.push(norm(a)); });
@@ -77,41 +92,57 @@
      (nationalité peu représentée), possibilités, période, précision. */
   var compteNat = {};
   F.JOUEURS.forEach(function (j) { compteNat[j.nationalite] = (compteNat[j.nationalite] || 0) + 1; });
-  function difficulteJoueur(j) {
-    var score = 3;
+  function difficulteJoueur(jBrut) {
+    var j = objet(jBrut), score = 3;
     var club = F.parId(j.club);
     if (j.epoque !== 'actuel') score -= 1.2;
-    if (club) score += (5 - club.force) * 0.9;
+    if (club) score += (5 - nombre(club.force, 3)) * 0.9;
     if ((compteNat[j.nationalite] || 0) <= 3) score += 0.8;
-    if (j.numero && j.numero <= 11) score -= 0.4;
-    if (j.age != null && (j.age <= 20 || j.age >= 34)) score += 0.3;
+    if (nombre(j.numero) && nombre(j.numero) <= 11) score -= 0.4;
+    if (j.age != null && (nombre(j.age) <= 20 || nombre(j.age) >= 34)) score += 0.3;
     return Math.max(1, Math.min(5, Math.round(score)));
   }
-  function difficulteClub(c) { return Math.max(1, Math.min(5, Math.round(3 + (5 - c.force) * 1.1 - (c.palmares ? 0.4 : 0)))); }
+  function difficulteClub(cBrut) { var c = objet(cBrut);
+    return Math.max(1, Math.min(5,
+      Math.round(3 + (5 - nombre(c.force, 3)) * 1.1 - (c.palmares ? 0.4 : 0)))); }
 
   var seq = 0;
-  function defi(o) {
-    var id = 'defi-' + hash(o.famille + '|' + o.type + '|' + o.reponse.valeur + '|' + o.question) + '-' + (++seq);
-    var indices = (o.indices || []).filter(function (i) {
-      return i && i.texte && norm(i.texte).indexOf(norm(o.reponse.valeur)) < 0;
-    }).map(function (i, k) { return { texte: i.texte, cout: i.cout || (10 + k * 10), niveau: i.niveau || (k < 2 ? 'facile' : k < 4 ? 'intermediaire' : 'difficile') }; });
+  function defi(oBrut) {
+    var o = objet(oBrut), rep0 = objet(o.reponse);
+    var valeur = chaine(rep0.valeur, 200);
+    var id = 'defi-' + hash(chaine(o.famille,40) + '|' + chaine(o.type,60) + '|'
+      + valeur + '|' + chaine(o.question,500)) + '-' + (++seq);
+    var indices = tableau(o.indices).filter(function (i) {
+      return i && chaine(i.texte,300) && norm(i.texte).indexOf(norm(valeur)) < 0;
+    }).map(function (i, k) { return { texte: chaine(i.texte,300),
+      cout: entier(i.cout, 0, 1000, 10 + k * 10) || (10 + k * 10),
+      niveau: chaine(i.niveau,30) || (k < 2 ? 'facile' : k < 4 ? 'intermediaire' : 'difficile') }; });
     var d = {
-      id: id, famille: o.famille, type: o.type, format: o.format || 'quiz-chrono',
-      difficulte: DIFFICULTES[o.difficulte] || DIFFICULTES[3],
-      question: o.question, indices: indices, choix: o.choix || null,
-      reponse: { valeur: o.reponse.valeur, aliases: aliasesPour(o.reponse.valeur).concat((o.reponse.aliases || []).map(norm)), type: o.reponse.type || 'texte' },
-      entites: o.entites || [], source: o.source, fiabilite: 'confirme',
-      parametres: o.parametres || {}, pointsBase: 100
+      id: id, famille: chaine(o.famille,40), type: chaine(o.type,60),
+      format: chaine(o.format,40) || 'quiz-chrono',
+      difficulte: DIFFICULTES[entier(o.difficulte,0,5,0)] || DIFFICULTES[3],
+      question: chaine(o.question,500), indices: indices,
+      choix: Array.isArray(o.choix) ? tableau(o.choix)
+        .filter(function (x) { return chaine(x,120); }).map(function (x) { return chaine(x,120); }) : null,
+      reponse: { valeur: valeur,
+        aliases: aliasesPour(valeur).concat(tableau(rep0.aliases).map(norm)),
+        type: chaine(rep0.type,30) || 'texte' },
+      entites: tableau(o.entites).filter(function (x) { return chaine(x,140); }),
+      source: o.source && typeof o.source === 'object' ? o.source : null,
+      fiabilite: 'confirme', parametres: objet(o.parametres), pointsBase: 100
     };
     d.public = { id: d.id, famille: d.famille, type: d.type, format: d.format,
       difficulte: d.difficulte, question: d.question, choix: d.choix,
       indicesDisponibles: indices.length, pointsBase: 100 };
     return d;
   }
-  function sourceDe(e) { return e && e.source ? { nom: e.source.nom, date: e.source.date || e.maj || null, fiabilite: e.source.fiabilite || 'confirme' } : null; }
+  function sourceDe(e) { if (!e || typeof e !== 'object' || !e.source
+      || typeof e.source !== 'object') return null;
+    return { nom: chaine(e.source.nom,200), date: chaine(e.source.date,40)
+      || chaine(e.maj,40) || null, fiabilite: chaine(e.source.fiabilite,40) || 'confirme' }; }
   function fiable(e) { return !!(e && e.nom && sourceDe(e) && (!e.fiabilite || e.fiabilite === 'confirme')); }
 
-  function filtrerJoueurs(p) {
+  function filtrerJoueurs(pBrut) { var p = objet(pBrut);
     return F.JOUEURS.concat(F.LEGENDES).filter(function (j) {
       if (!fiable(j)) return false;
       if (p.nationalite && norm(j.nationalite) !== norm(p.nationalite)) return false;
@@ -120,12 +151,13 @@
       if (p.competition && norm(ligueNom(j) || '') !== norm(p.competition)) return false;
       if (p.periode === 'actuel' && j.epoque !== 'actuel') return false;
       if (p.periode === 'legende' && j.epoque === 'actuel') return false;
-      if (p.difficulte && difficulteJoueur(j) !== p.difficulte) return false;
+      if (p.difficulte && difficulteJoueur(j) !== entier(p.difficulte,1,5,3)) return false;
       return true;
     });
   }
   function distracteurs(valeur, pool, n, rng) {
-    return melanger(pool.filter(function (x) { return norm(x) !== norm(valeur); }), rng).slice(0, n);
+    return melanger(tableau(pool).filter(function (x) { return norm(x) !== norm(valeur); }), rng)
+      .slice(0, entier(n, 0, 100, 0));
   }
 
   var GENERATEURS = {
@@ -343,43 +375,87 @@
 
   /* Anti-répétition : historique de session + persistance locale navigateur. */
   var memoire = { defis: [], entites: [], familles: [], difficultes: [] };
+  function reparerMemoire(brut) {
+    var m = objet(brut);
+    var chaines = function (v, max) { return tableau(v)
+      .filter(function (x) { return chaine(x,140); })
+      .map(function (x) { return chaine(x,140); }).slice(0, max); };
+    return { defis: chaines(m.defis, 200), entites: chaines(m.entites, 400),
+      familles: chaines(m.familles, 50),
+      difficultes: tableau(m.difficultes)
+        .map(function (x) { return entier(x,1,5,0); })
+        .filter(function (x) { return x >= 1; }).slice(0, 50) };
+  }
+  function quarantaine(cle, brut) {
+    try { if (global.localStorage && brut)
+      global.localStorage.setItem(cle + ':quarantaine', brut); } catch (e) {}
+  }
   function chargerMemoire() {
-    try {
-      var brut = global.localStorage && global.localStorage.getItem('qiduel-defis-foot-historique');
-      if (brut) memoire = JSON.parse(brut);
-    } catch (e) {}
+    var brut = null;
+    try { brut = global.localStorage
+      && global.localStorage.getItem('qiduel-defis-foot-historique'); } catch (e) {}
+    if (brut) {
+      try { var lu = JSON.parse(brut);
+        if (!lu || typeof lu !== 'object' || Array.isArray(lu)) throw new Error('forme');
+        memoire = reparerMemoire(lu);
+      } catch (e) { quarantaine('qiduel-defis-foot-historique', brut);
+        memoire = reparerMemoire(null); }
+    }
     return memoire;
   }
   function sauverMemoire() {
     try { if (global.localStorage) global.localStorage.setItem('qiduel-defis-foot-historique', JSON.stringify(memoire)); } catch (e) {}
   }
   chargerMemoire();
-  function enregistrer(d) {
-    memoire.defis = [d.id].concat(memoire.defis).slice(0, 200);
-    memoire.entites = d.entites.concat(memoire.entites).slice(0, 400);
-    memoire.familles = [d.famille].concat(memoire.familles).slice(0, 50);
-    memoire.difficultes = [d.difficulte.niveau].concat(memoire.difficultes).slice(0, 50);
+  function enregistrer(dBrut) {
+    var d = objet(dBrut);
+    memoire = reparerMemoire(memoire);
+    if (chaine(d.id,140)) memoire.defis = [d.id].concat(memoire.defis).slice(0, 200);
+    memoire.entites = tableau(d.entites).filter(function (x) { return chaine(x,140); })
+      .concat(memoire.entites).slice(0, 400);
+    if (chaine(d.famille,40)) memoire.familles = [d.famille].concat(memoire.familles).slice(0, 50);
+    var niv = entier(objet(d.difficulte).niveau,1,5,0);
+    if (niv) memoire.difficultes = [niv].concat(memoire.difficultes).slice(0, 50);
     sauverMemoire();
   }
-  function penalite(d, historique) {
-    var h = historique || memoire, pen = 0;
+  function penalite(dBrut, historique) {
+    var d = objet(dBrut), h = reparerMemoire(historique || memoire), pen = 0;
     if (h.defis.indexOf(d.id) >= 0) pen += 100;
-    d.entites.forEach(function (e) { var i = h.entites.indexOf(e); if (i >= 0) pen += Math.max(1, 20 - i); });
+    tableau(d.entites).forEach(function (e) { var i = h.entites.indexOf(e);
+      if (i >= 0) pen += Math.max(1, 20 - i); });
     if (h.familles.slice(0, 2).indexOf(d.famille) >= 0) pen += 5;
     return pen;
   }
 
   var desactives = {}, signales = {};
+  function reparerAdminMap(brut, numerique) {
+    var out = {};
+    Object.entries(objet(brut)).slice(0, 200).forEach(function (entree) {
+      if (!chaine(entree[0],80)) return;
+      out[chaine(entree[0],80)] = numerique
+        ? Math.max(0, entier(entree[1],0,1000000,0)) : (entree[1] ? 1 : 0);
+      if (!out[chaine(entree[0],80)]) delete out[chaine(entree[0],80)];
+    });
+    return out;
+  }
   function chargerAdmin() {
-    try {
-      desactives = JSON.parse((global.localStorage && global.localStorage.getItem('qiduel-defis-desactives')) || '{}');
-      signales = JSON.parse((global.localStorage && global.localStorage.getItem('qiduel-defis-signales')) || '{}');
-    } catch (e) { desactives = {}; signales = {}; }
+    [['qiduel-defis-desactives', false], ['qiduel-defis-signales', true]]
+      .forEach(function (cfg) {
+        var brut = null, valeur = {};
+        try { brut = global.localStorage && global.localStorage.getItem(cfg[0]); } catch (e) {}
+        if (brut) { try { var lu = JSON.parse(brut);
+            if (!lu || typeof lu !== 'object' || Array.isArray(lu)) throw new Error('forme');
+            valeur = reparerAdminMap(lu, cfg[1]);
+          } catch (e) { quarantaine(cfg[0], brut); valeur = {}; } }
+        if (cfg[1]) signales = valeur; else desactives = valeur;
+      });
   }
   chargerAdmin();
 
-  function generer(params, rng) {
-    params = params || {}; rng = rng || Math.random;
+  function generer(paramsBrut, rngBrut) {
+    var params = objet(paramsBrut), rng = rngSain(rngBrut);
+    if (params.difficulte != null) params = Object.assign({}, params,
+      { difficulte: entier(params.difficulte,1,5,3) });
     var types = params.type ? [params.type]
       : params.famille ? (TYPES_PAR_FAMILLE[params.famille] || [])
       : Object.keys(GENERATEURS);
@@ -390,9 +466,10 @@
       var type = choix(types, rng);
       var d = null;
       try { d = GENERATEURS[type](params, rng); } catch (e) { d = null; }
-      if (!d || !d.source || !d.reponse.valeur) continue;
-      if (params.difficulte && d.difficulte.niveau !== params.difficulte && essai < 18) continue;
-      if (params.nombreIndices) d.indices = d.indices.slice(0, params.nombreIndices);
+      if (!d || !d.source || !objet(d.reponse).valeur) continue;
+      if (params.difficulte && objet(d.difficulte).niveau !== params.difficulte && essai < 18) continue;
+      if (params.nombreIndices != null) d.indices = tableau(d.indices)
+        .slice(0, entier(params.nombreIndices,0,20,0));
       var pen = penalite(d, params.historique);
       if (pen < meilleurePen) { meilleur = d; meilleurePen = pen; }
       if (pen === 0) break;
@@ -400,63 +477,101 @@
     if (meilleur && params.enregistrer !== false) enregistrer(meilleur);
     return meilleur;
   }
-  function genererLot(n, params, rng) {
-    params = params || {}; rng = rng || Math.random;
-    var lot = [], historique = JSON.parse(JSON.stringify(params.historique || memoire));
+  function genererLot(nBrut, paramsBrut, rngBrut) {
+    var params = objet(paramsBrut), rng = rngSain(rngBrut);
+    var n = entier(nBrut, 0, 100, 0);
+    var lot = [], historique = reparerMemoire(params.historique || memoire);
     for (var i = 0; i < n; i++) {
       var d = generer(Object.assign({}, params, { historique: historique, enregistrer: false }), rng);
       if (!d) break;
       lot.push(d);
       historique.defis.unshift(d.id);
-      historique.entites = d.entites.concat(historique.entites);
+      historique.entites = tableau(d.entites).concat(historique.entites).slice(0, 400);
       historique.familles.unshift(d.famille);
       enregistrer(d);
     }
     return lot;
   }
-  function variantes(d) {
+  function variantes(dBrut) {
+    var d = objet(dBrut);
     return ['classique', 'chronometre', 'sans-indices', 'expert', 'equipes', 'survie'].map(function (v) {
-      return { variante: v, defiId: d.id, indices: v === 'sans-indices' ? 0 : d.indices.length,
+      return { variante: v, defiId: chaine(d.id,140),
+        indices: v === 'sans-indices' ? 0 : tableau(d.indices).length,
         tempsSecondes: v === 'chronometre' ? 20 : null, pointsBase: v === 'expert' ? 150 : 100 };
     });
   }
 
-  function validerReponse(d, reponse) {
-    if (!d || reponse == null) return { correct: false, raison: 'réponse vide' };
+  function validerReponse(dBrut, reponse) {
+    var d = objet(dBrut), repD = objet(d.reponse);
+    if (!chaine(repD.valeur,200) || reponse == null
+      || (typeof reponse !== 'string' && typeof reponse !== 'number'))
+      return { correct: false, raison: 'réponse vide' };
     var r = norm(reponse);
     if (!r) return { correct: false, raison: 'réponse vide' };
-    if (d.reponse.type === 'ordre') {
-      var attendu = d.reponse.valeur.split(',').map(norm);
-      var donne = String(reponse).split(',').map(norm).filter(Boolean);
+    if (repD.type === 'ordre') {
+      var attendu = chaine(repD.valeur,500).split(',').map(norm);
+      var donne = String(reponse).slice(0,1000).split(',').map(norm).filter(Boolean);
       if (donne.length !== attendu.length) return { correct: false, raison: 'nombre d’éléments incorrect' };
       var okOrdre = attendu.every(function (a, i) {
         return donne[i] === a || aliasesPour(a).indexOf(donne[i]) >= 0;
       });
-      return { correct: okOrdre, raison: okOrdre ? 'ordre exact' : 'ordre incorrect', attendu: d.reponse.valeur };
+      return { correct: okOrdre, raison: okOrdre ? 'ordre exact' : 'ordre incorrect', attendu: repD.valeur };
     }
-    var acceptes = d.reponse.aliases.concat([norm(d.reponse.valeur)]);
-    if (acceptes.indexOf(r) >= 0) return { correct: true, raison: 'réponse exacte ou alias reconnu', attendu: d.reponse.valeur };
-    return { correct: false, raison: 'réponse non reconnue, aucune approximation arbitraire', attendu: d.reponse.valeur };
+    var acceptes = tableau(repD.aliases).map(norm).concat([norm(repD.valeur)]);
+    if (acceptes.indexOf(r) >= 0) return { correct: true, raison: 'réponse exacte ou alias reconnu', attendu: repD.valeur };
+    return { correct: false, raison: 'réponse non reconnue, aucune approximation arbitraire', attendu: repD.valeur };
   }
-  function points(d, indicesUtilises, correct) {
+  function points(dBrut, indicesUtilises, correct) {
     if (!correct) return 0;
-    var cout = d.indices.slice(0, indicesUtilises || 0).reduce(function (s, i) { return s + i.cout; }, 0);
-    return Math.max(10, d.pointsBase - cout);
+    var d = objet(dBrut);
+    var cout = tableau(d.indices).slice(0, entier(indicesUtilises,0,20,0))
+      .reduce(function (s, i) { return s + Math.max(0, nombre(objet(i).cout)); }, 0);
+    return Math.max(10, nombre(d.pointsBase, 100) - cout);
   }
 
   /* Performances locales : jamais d'ajustement des faits, seulement l'équilibrage. */
   var perfs = {};
-  try { perfs = JSON.parse((global.localStorage && global.localStorage.getItem('qiduel-defis-perfs')) || '{}'); } catch (e) { perfs = {}; }
-  function enregistrerPerformance(d, res) {
+  function reparerPerfs(brut) {
+    var out = {};
+    Object.entries(objet(brut)).slice(0, 200).forEach(function (entree) {
+      if (!chaine(entree[0],80)) return;
+      var p = objet(entree[1]);
+      out[chaine(entree[0],80)] = {
+        parties: Math.max(0, entier(p.parties,0,1000000,0)),
+        reussites: Math.max(0, entier(p.reussites,0,1000000,0)),
+        tempsMs: Math.max(0, nombre(p.tempsMs)),
+        indices: Math.max(0, entier(p.indices,0,1000000,0)),
+        tentatives: Math.max(0, entier(p.tentatives,0,1000000,0)),
+        abandons: Math.max(0, entier(p.abandons,0,1000000,0)) };
+    });
+    return out;
+  }
+  (function chargerPerfs() {
+    var brut = null;
+    try { brut = global.localStorage && global.localStorage.getItem('qiduel-defis-perfs'); }
+    catch (e) {}
+    if (!brut) return;
+    try { var lu = JSON.parse(brut);
+      if (!lu || typeof lu !== 'object' || Array.isArray(lu)) throw new Error('forme');
+      perfs = reparerPerfs(lu);
+    } catch (e) { quarantaine('qiduel-defis-perfs', brut); perfs = {}; }
+  })();
+  function enregistrerPerformance(dBrut, resBrut) {
+    var d = objet(dBrut), res = objet(resBrut);
+    if (!chaine(d.type,80)) return null;
+    perfs = reparerPerfs(perfs);
     var p = perfs[d.type] || { parties: 0, reussites: 0, tempsMs: 0, indices: 0, tentatives: 0, abandons: 0 };
     p.parties++; if (res.correct) p.reussites++;
-    p.tempsMs += res.tempsMs || 0; p.indices += res.indices || 0;
-    p.tentatives += res.tentatives || 1; if (res.abandon) p.abandons++;
+    p.tempsMs += Math.max(0, nombre(res.tempsMs));
+    p.indices += Math.max(0, entier(res.indices,0,100,0));
+    p.tentatives += Math.max(0, entier(res.tentatives,0,100,1)) || 1;
+    if (res.abandon) p.abandons++;
     perfs[d.type] = p;
     try { if (global.localStorage) global.localStorage.setItem('qiduel-defis-perfs', JSON.stringify(perfs)); } catch (e) {}
     return p;
   }
   function statsPerformances() {
+    perfs = reparerPerfs(perfs);
     var out = {};
     Object.keys(perfs).forEach(function (t) {
       var p = perfs[t];
@@ -470,15 +585,20 @@
   var admin = {
     types: function () { return Object.keys(GENERATEURS).map(function (t) {
       return { type: t, famille: Object.keys(TYPES_PAR_FAMILLE).filter(function (f) { return TYPES_PAR_FAMILLE[f].indexOf(t) >= 0; })[0],
-        desactive: !!desactives[t], signale: signales[t] || 0, perf: statsPerformances()[t] || null };
+        desactive: !!desactives[t], signale: Math.max(0, entier(signales[t],0,1000000,0)),
+        perf: statsPerformances()[t] || null };
     }); },
     desactiver: function (type, oui) {
+      if (!GENERATEURS[type]) return false;
+      desactives = reparerAdminMap(desactives, false);
       if (oui) desactives[type] = 1; else delete desactives[type];
       try { if (global.localStorage) global.localStorage.setItem('qiduel-defis-desactives', JSON.stringify(desactives)); } catch (e) {}
       return !desactives[type];
     },
     signaler: function (type) {
-      signales[type] = (signales[type] || 0) + 1;
+      if (!GENERATEURS[type]) return 0;
+      signales = reparerAdminMap(signales, true);
+      signales[type] = Math.max(0, entier(signales[type],0,1000000,0)) + 1;
       try { if (global.localStorage) global.localStorage.setItem('qiduel-defis-signales', JSON.stringify(signales)); } catch (e) {}
       return signales[type];
     },
@@ -487,11 +607,17 @@
   };
 
   /* ---------- Interface jouable locale : Joueur mystère & défis générés ---------- */
-  function esc(s) { return String(s == null ? '—' : s).replace(/[&<>\"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function esc(s) { return String(s == null ? '—' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var partie = null;
   function joueursLocaux() {
-    try { var n = JSON.parse(global.localStorage.getItem('qiduel-joueurs-locaux') || '[]'); return n.length ? n : ['Joueur 1', 'Joueur 2']; }
-    catch (e) { return ['Joueur 1', 'Joueur 2']; }
+    try { var n = JSON.parse(global.localStorage.getItem('qiduel-joueurs-locaux') || '[]');
+      if (!Array.isArray(n)) return ['Joueur 1', 'Joueur 2'];
+      var vus = {}, out = [];
+      n.forEach(function (x) { if (typeof x !== 'string') return;
+        var nom = x.trim().slice(0, 20), cle = nom.toLowerCase();
+        if (nom && !vus[cle]) { vus[cle] = 1; out.push(nom); } });
+      return out.length ? out : ['Joueur 1', 'Joueur 2'];
+    } catch (e) { return ['Joueur 1', 'Joueur 2']; }
   }
   function ouvrir() {
     var f = document.querySelector('#feuille-defis-foot');
@@ -505,9 +631,9 @@
     f.innerHTML = '<h2>🕵️ Défis foot générés</h2>' +
       '<p>5 défis tirés de la bibliothèque football vérifiée, indices progressifs payés en points, réponses validées sans approximation. Chacun son tour, passage du téléphone.</p>' +
       '<div class="filtres"><label>Famille<select id="df-famille"><option value="">Toutes</option>' +
-      Object.keys(FAMILLES).map(function (k) { return '<option value="' + k + '">' + FAMILLES[k] + '</option>'; }).join('') + '</select></label>' +
+      Object.keys(FAMILLES).map(function (k) { return '<option value="' + esc(k) + '">' + esc(FAMILLES[k]) + '</option>'; }).join('') + '</select></label>' +
       '<label>Difficulté<select id="df-diff"><option value="">Toutes</option>' +
-      DIFFICULTES.slice(1).map(function (d) { return '<option value="' + d.niveau + '">' + d.niveau + ' · ' + d.label + '</option>'; }).join('') + '</select></label></div>' +
+      DIFFICULTES.slice(1).map(function (d) { return '<option value="' + entier(d.niveau,1,5,3) + '">' + entier(d.niveau,1,5,3) + ' · ' + esc(d.label) + '</option>'; }).join('') + '</select></label></div>' +
       '<p>Joueurs : ' + joueursLocaux().map(esc).join(', ') + ' (modifiables via Mode local)</p>' +
       '<button class="btn btn-local" type="button" id="df-jouer">Jouer 5 défis</button> ' +
       '<button class="suggestion" type="button" id="df-admin">Administration locale</button>' +
@@ -527,16 +653,16 @@
     zone.innerHTML = '<h3>Administration locale des défis</h3><p>Consulter, tester, signaler, désactiver un type. Statistiques de réussite locales, aucun fait ajusté automatiquement.</p>' +
       admin.types().map(function (t) {
         return '<div class="foot-champ"><span>' + esc(FAMILLES[t.famille]) + (t.desactive ? ' · désactivé' : '') +
-          (t.signale ? ' · signalé ×' + t.signale : '') +
-          (t.perf ? ' · réussite ' + t.perf.tauxReussite + ' % sur ' + t.perf.parties : '') + '</span><b>' + esc(t.type) + '</b>' +
-          '<span><button class="suggestion" type="button" data-test="' + t.type + '">Tester</button>' +
-          '<button class="suggestion" type="button" data-signal="' + t.type + '">Signaler</button>' +
-          '<button class="suggestion" type="button" data-toggle="' + t.type + '">' + (t.desactive ? 'Réactiver' : 'Désactiver') + '</button></span></div>';
+          (t.signale ? ' · signalé ×' + entier(t.signale,0,1000000,0) : '') +
+          (t.perf ? ' · réussite ' + nombre(t.perf.tauxReussite) + ' % sur ' + entier(t.perf.parties,0,1000000,0) : '') + '</span><b>' + esc(t.type) + '</b>' +
+          '<span><button class="suggestion" type="button" data-test="' + esc(t.type) + '">Tester</button>' +
+          '<button class="suggestion" type="button" data-signal="' + esc(t.type) + '">Signaler</button>' +
+          '<button class="suggestion" type="button" data-toggle="' + esc(t.type) + '">' + (t.desactive ? 'Réactiver' : 'Désactiver') + '</button></span></div>';
       }).join('') + '<div id="df-test"></div>';
     zone.querySelectorAll('[data-test]').forEach(function (b) { b.onclick = function () {
       var d = admin.tester(b.dataset.test);
       zone.querySelector('#df-test').innerHTML = d ? '<p><b>Test ' + esc(d.type) + '</b> · ' + esc(d.question) +
-        '<br>Réponse : ' + esc(d.reponse.valeur) + '<br>Source : ' + esc(d.source.nom) + ' · ' + esc(d.source.date || '') + '</p>' : '<p>Aucun défi fiable générable pour ce type.</p>';
+        '<br>Réponse : ' + esc(objet(d.reponse).valeur) + '<br>Source : ' + esc(objet(d.source).nom) + ' · ' + esc(objet(d.source).date || '') + '</p>' : '<p>Aucun défi fiable générable pour ce type.</p>';
     }; });
     zone.querySelectorAll('[data-signal]').forEach(function (b) { b.onclick = function () { admin.signaler(b.dataset.signal); ecranAdmin(f); }; });
     zone.querySelectorAll('[data-toggle]').forEach(function (b) { b.onclick = function () {
@@ -547,20 +673,20 @@
     if (!partie || partie.manche >= partie.defis.length) return ecranFin(f);
     var d = partie.defis[partie.manche];
     var joueur = partie.joueurs[partie.manche % partie.joueurs.length];
-    var indicesVus = 0, debut = Date.now();
+    var indicesVus = 0, debut = Date.now(), repondu = false;
     function rendre(message) {
       f.innerHTML = '<p>Manche ' + (partie.manche + 1) + '/' + partie.defis.length + ' · 📱 Au tour de <b>' + esc(joueur.nom) + '</b> · ' +
-        esc(FAMILLES[d.famille]) + ' · difficulté ' + d.difficulte.niveau + ' ' + esc(d.difficulte.label) + '</p>' +
+        esc(FAMILLES[d.famille]) + ' · difficulté ' + entier(objet(d.difficulte).niveau,1,5,3) + ' ' + esc(objet(d.difficulte).label) + '</p>' +
         '<h3>' + esc(d.question) + '</h3>' +
-        d.indices.slice(0, indicesVus).map(function (i) { return '<p>💡 ' + esc(i.texte) + ' <small>(−' + i.cout + ' pts)</small></p>'; }).join('') +
+        tableau(d.indices).slice(0, indicesVus).map(function (i) { return '<p>💡 ' + esc(objet(i).texte) + ' <small>(−' + Math.max(0,nombre(objet(i).cout)) + ' pts)</small></p>'; }).join('') +
         (message ? '<p role="status">' + esc(message) + '</p>' : '') +
-        (d.choix ? '<div class="foot-meca">' + d.choix.map(function (c) {
+        (tableau(d.choix).length ? '<div class="foot-meca">' + tableau(d.choix).map(function (c) {
           return '<button class="suggestion" type="button" data-choix="' + esc(c) + '">' + esc(c) + '</button>'; }).join('') + '</div>' : '') +
         '<input class="rech-input" id="df-reponse" type="text" autocomplete="off" placeholder="Ta réponse">' +
         '<button class="btn btn-local" type="button" id="df-valider">Valider</button> ' +
-        (indicesVus < d.indices.length ? '<button class="suggestion" type="button" id="df-indice">Indice suivant (−' + d.indices[indicesVus].cout + ' pts)</button> ' : '') +
+        (indicesVus < tableau(d.indices).length ? '<button class="suggestion" type="button" id="df-indice">Indice suivant (−' + Math.max(0,nombre(objet(tableau(d.indices)[indicesVus]).cout)) + ' pts)</button> ' : '') +
         '<button class="suggestion" type="button" id="df-passer">Passer</button>' +
-        '<p>' + partie.joueurs.map(function (j) { return esc(j.nom) + ' : ' + j.score + ' pts'; }).join(' · ') + '</p>' +
+        '<p>' + partie.joueurs.map(function (j) { return esc(j.nom) + ' : ' + nombre(j.score) + ' pts'; }).join(' · ') + '</p>' +
         '<button class="fermer" type="button" id="df-fermer">Fermer</button>';
       f.querySelector('#df-fermer').onclick = function () { fermer(f); };
       var bi = f.querySelector('#df-indice');
@@ -570,21 +696,26 @@
       f.querySelector('#df-passer').onclick = function () { repondre('', true); };
     }
     function repondre(valeur, abandon) {
+      if (repondu) return; repondu = true;
       var v = validerReponse(d, valeur);
       var pts = points(d, indicesVus, v.correct);
-      joueur.score += pts;
+      joueur.score = nombre(joueur.score) + pts;
       enregistrerPerformance(d, { correct: v.correct, tempsMs: Date.now() - debut, indices: indicesVus, abandon: !!abandon });
       f.innerHTML = '<h3>' + (v.correct ? '✅ Bonne réponse, +' + pts + ' pts' : '❌ ' + (abandon ? 'Manche passée' : 'Raté')) + '</h3>' +
-        '<p>Réponse : <b>' + esc(d.reponse.valeur) + '</b></p>' +
+        '<p>Réponse : <b>' + esc(objet(d.reponse).valeur) + '</b></p>' +
         '<button class="btn btn-local" type="button" id="df-suite">Manche suivante</button>';
-      f.querySelector('#df-suite').onclick = function () { partie.manche++; ecranManche(f); };
+      var suiteFaite = false;
+      f.querySelector('#df-suite').onclick = function () {
+        if (suiteFaite) return; suiteFaite = true; partie.manche++; ecranManche(f); };
     }
     rendre();
   }
   function ecranFin(f) {
-    var classement = partie.joueurs.slice().sort(function (a, b) { return b.score - a.score; });
+    if (!partie || !tableau(partie.joueurs).length) return ecranConfig(f);
+    var classement = partie.joueurs.slice()
+      .sort(function (a, b) { return nombre(b.score) - nombre(a.score); });
     f.innerHTML = '<h2>🏆 Résultats des défis foot</h2><ol class="classement-partie">' +
-      classement.map(function (j, i) { return '<li><span>' + (i + 1) + '. ' + esc(j.nom) + '</span><b>' + j.score + ' pts</b></li>'; }).join('') + '</ol>' +
+      classement.map(function (j, i) { return '<li><span>' + (i + 1) + '. ' + esc(j.nom) + '</span><b>' + nombre(j.score) + ' pts</b></li>'; }).join('') + '</ol>' +
       '<button class="btn btn-local" type="button" id="df-rejouer">Rejouer</button> ' +
       '<button class="fermer" type="button" id="df-fermer">Fermer</button>';
     f.querySelector('#df-rejouer').onclick = function () { ecranConfig(f); };
@@ -597,7 +728,7 @@
     validerReponse: validerReponse, points: points, normaliser: norm, aliasesPour: aliasesPour,
     difficulteJoueur: difficulteJoueur, enregistrerPerformance: enregistrerPerformance,
     statsPerformances: statsPerformances, admin: admin, ouvrir: ouvrir,
-    _memoire: function () { return memoire; } };
+    _memoire: function () { return memoire; }, _reparerMemoire: reparerMemoire };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.QIDUEL_DEFIS_FOOT = api;
 })(typeof window !== 'undefined' ? window : globalThis);

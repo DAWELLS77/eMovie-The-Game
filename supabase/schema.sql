@@ -1,3 +1,15 @@
+-- ⚠️⚠️ PÉRIMÉ — NE PAS RÉAPPLIQUER SUR LE PROJET LIVE eMovie ⚠️⚠️
+-- Ce fichier date du PROMPT 006 et ne correspond plus au schéma appliqué :
+-- signatures divergentes (ex. qiduel_create_room(p_game, p_max, p_teams)
+-- ici, contre p_game_id / p_players_min / p_players_max / p_teams_mode
+-- appelés par le client ; qiduel_send_chat(p_text) ici contre p_body ;
+-- snapshot {id, parametres, joueurs} ici contre {me, room, players, chat}
+-- en live). Le réappliquer écraserait les RPC live et casserait les
+-- salons. Il ne sert plus que de référence historique / base d'un
+-- NOUVEAU projet vierge, à aligner ensuite sur les autres fichiers.
+-- Les correctifs à appliquer en live sont listés en fin de fichier
+-- (revokes helpers) et dans soiree.sql / compose.sql / imposteur.sql.
+--
 -- QIDUEL — salons & matchmaking (PROMPT 006), schéma Supabase prêt à appliquer.
 -- Projet QIDUEL séparé de NOETIQ. Aucun secret dans ce fichier.
 -- Principe : le navigateur envoie des INTENTIONS via RPC security definer.
@@ -520,3 +532,19 @@ revoke all on all tables in schema public from anon;
 grant select on public.qiduel_rooms, public.qiduel_room_players, public.qiduel_chat,
   public.qiduel_matchmaking, public.qiduel_blocks to authenticated;
 grant insert, delete on public.qiduel_blocks to authenticated;
+
+-- ---------- Droits fonctions : helpers fermés, RPC aux connectés ----------
+-- À appliquer en live (bloc idempotent, sans toucher aux définitions) :
+-- les helpers security definer ne doivent pas être appelables via l'API
+-- REST par anon/authenticated. qiduel_is_member reste exécutable par
+-- authenticated car les policies RLS l'évaluent avec les droits de
+-- l'appelant ; il est fermé à public/anon.
+revoke all on function public.qiduel_new_code(),
+  public.qiduel_rate_check(text, int, interval),
+  public.qiduel_system_msg(uuid, text),
+  public.qiduel_touch(uuid),
+  public.qiduel_try_matchmaking(uuid),
+  public.qiduel_cleanup()
+  from public, anon, authenticated;
+revoke all on function public.qiduel_is_member(uuid) from public, anon;
+grant execute on function public.qiduel_is_member(uuid) to authenticated;

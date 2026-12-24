@@ -23,10 +23,15 @@ const QIDUEL_PROTOTYPES = (() => {
       structure:'collectif', interactions:['classement','vote','secret'], variantes:['classique','classement-aveugle','equipes'],
       conditionVictoire:'Plus de votes reçus', compatibilites:['local','individuel'], joueursMin:3, joueursMax:8,
       timer:{ questionSec:60, voteSec:30, compteAReboursSec:3 },
-      score: ({ joueur, votes, reponses }) => {
-        const recus = Object.entries(votes).filter(([v, x]) => x.cibleId === joueur.id && v !== joueur.id).length;
+      score: (ctx) => {
+        const joueur = (ctx && ctx.joueur) || {};
+        const votes = (ctx && ctx.votes && typeof ctx.votes === 'object'
+          && !Array.isArray(ctx.votes)) ? ctx.votes : {};
+        const entrees = Object.entries(votes)
+          .filter(([, x]) => x && typeof x === 'object' && typeof x.cibleId === 'string');
+        const recus = entrees.filter(([v, x]) => x.cibleId === joueur.id && v !== joueur.id).length;
         const totaux = {};
-        for (const [v, x] of Object.entries(votes)) if (v !== x.cibleId) totaux[x.cibleId] = (totaux[x.cibleId] || 0) + 1;
+        for (const [v, x] of entrees) if (v !== x.cibleId) totaux[x.cibleId] = (totaux[x.cibleId] || 0) + 1;
         const max = Math.max(0, ...Object.values(totaux));
         const monVote = votes[joueur.id] && votes[joueur.id].cibleId;
         const bonus = monVote && totaux[monVote] === max && max > 0 ? 25 : 0;

@@ -550,7 +550,10 @@
 
   /* ---------- interface soirée ---------- */
   var ui = { feuille: null, session: null, format: null, univers: 'football', mode: 'local',
-    selection: [], ordre: [], timer: null, online: null };
+    selection: [], ordre: [], timer: null, online: null, onlineMe: null,
+    pollEnCours: false, pollEchecs: 0, pollProchain: 0, pollErreur: '',
+    onlineEnvoi: false, onlineGen: 0, composeSilence: null,
+    composeForcerCle: null, onlineSelection: null, onlineSelectionCle: null };
   function feuille() {
     if (!ui.feuille) { ui.feuille = document.createElement('section');
       ui.feuille.className = 'feuille feuille-large'; ui.feuille.id = 'feuille-soiree';
@@ -561,27 +564,79 @@
   function montrer(html) { var f = feuille(); f.innerHTML = html; f.classList.add('ouvert');
     var fond = document.querySelector('#fond'); if (fond) fond.classList.add('ouvert');
     f.scrollTop = 0; return f; }
-  function fermer() { if (ui.timer) clearInterval(ui.timer);
+  function arreterPollOnline() {
+    if (ui.timer) clearInterval(ui.timer);
+    ui.timer = null; ui.pollEchecs = 0; ui.pollProchain = 0; ui.onlineGen++;
+  }
+  function fermer() { arreterPollOnline();
     if (ui.feuille) ui.feuille.classList.remove('ouvert');
     var fond = document.querySelector('#fond'); if (fond) fond.classList.remove('ouvert'); }
+  if (typeof document !== 'undefined' && !global.__emovieSoireeFermeture) {
+    global.__emovieSoireeFermeture = function (e) {
+      var id = e && e.detail && (e.detail.id || e.detail.feuille);
+      if (!id || id === 'feuille-soiree') arreterPollOnline();
+    };
+    document.addEventListener('emovie:feuille-fermee',
+      global.__emovieSoireeFermeture);
+  }
   function joueursLocaux() { try { return JSON.parse(global.localStorage.getItem('qiduel-joueurs-locaux') || '[]'); } catch (e) { return []; } }
+  var packScriptsEnCours = {}, packScriptsEssais = {};
   function chargerPack(univers, suite) {
-    var charger = function (src, ok) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; document.body.appendChild(sc); };
+    /* onerror + anti-boucle : dédup en vol, 2 essais max par script,
+       puis suite(false) — jamais de récursion infinie si le global
+       attendu n'apparaît pas après chargement. */
+    var charger = function (src, ok) {
+      if (packScriptsEnCours[src]) { packScriptsEnCours[src].push(ok); return; }
+      packScriptsEssais[src] = (packScriptsEssais[src] || 0) + 1;
+      if (packScriptsEssais[src] > 2) { ok(false); return; }
+      packScriptsEnCours[src] = [ok];
+      var sc = document.createElement('script'); sc.src = src;
+      var fini = false;
+      var terminer = function (reussi) {
+        if (fini) return; fini = true;
+        var cbs = packScriptsEnCours[src] || [];
+        packScriptsEnCours[src] = null;
+        if (reussi) packScriptsEssais[src] = 0;
+        cbs.forEach(function (cb) { cb(reussi); });
+      };
+      sc.onload = function () { terminer(true); };
+      sc.onerror = function () {
+        var cbs = packScriptsEnCours[src] || [];
+        packScriptsEnCours[src] = null; fini = true;
+        if (packScriptsEssais[src] < 2)
+          charger(src, function (reussi) {
+            cbs.forEach(function (cb) { cb(reussi); }); });
+        else cbs.forEach(function (cb) { cb(false); });
+      };
+      document.body.appendChild(sc);
+    };
     if (univers === 'football') {
       var suiteFoot = function () {
-        if (!global.EMOVIE_VISUELS_DATA) return charger('visuels-data.js', suiteFoot);
-        if (!global.EMOVIE_FOOT_PORTRAITS_V48) return charger('images-football-v48.js', suiteFoot);
-        if (!global.EMOVIE_DATA_FOOT_EXTRA) return charger('data-foot-extra.js', suiteFoot);
-        suite(); };
+        if (!global.EMOVIE_VISUELS_DATA)
+          return charger('visuels-data.js', function (ok) {
+            if (ok && global.EMOVIE_VISUELS_DATA) suiteFoot(); else suite(false); });
+        if (!global.EMOVIE_FOOT_PORTRAITS_V48)
+          return charger('images-football-v48.js', function (ok) {
+            if (ok && global.EMOVIE_FOOT_PORTRAITS_V48) suiteFoot(); else suite(false); });
+        if (!global.EMOVIE_DATA_FOOT_EXTRA)
+          return charger('data-foot-extra.js', function (ok) {
+            if (ok && global.EMOVIE_DATA_FOOT_EXTRA) suiteFoot(); else suite(false); });
+        suite(true); };
       if (global.QIDUEL_FOOT) return suiteFoot();
-      return charger('football.js', suiteFoot);
+      return charger('football.js', function (ok) {
+        if (ok && global.QIDUEL_FOOT) suiteFoot(); else suite(false); });
     }
     var cle = univers === 'anime' ? 'EMOVIE_DATA_ANIME' : 'EMOVIE_DATA_CINEMA';
     var cleImg = univers === 'anime' ? 'EMOVIE_ANIME_IMAGES_V48' : 'EMOVIE_IMAGES_CINEMA_V48';
-    var suiteImg = function () { if (!global[cleImg]) return charger(
-      univers === 'anime' ? 'images-anime-v48.js' : 'images-cinema-v48.js', suiteImg); suite(); };
+    var suiteImg = function () {
+      if (!global[cleImg]) return charger(
+        univers === 'anime' ? 'images-anime-v48.js' : 'images-cinema-v48.js',
+        function (ok) {
+          if (ok && global[cleImg]) suite(true); else suite(!!global[cle]); });
+      suite(true); };
     if (global[cle]) return suiteImg();
-    charger(univers === 'anime' ? 'data-anime.js' : 'data-cinema.js', suiteImg);
+    charger(univers === 'anime' ? 'data-anime.js' : 'data-cinema.js',
+      function (ok) { if (ok && global[cle]) suiteImg(); else suite(false); });
   }
   function ouvrir() {
     var f = montrer('<h2>🎉 Mode Soirée</h2>' +
@@ -869,13 +924,15 @@
         f.querySelector('#compose-on-erreur').textContent = '⚠️ ' + erreurRpcCompose(e);
       }
       f.querySelector('#compose-on-creer').onclick = function () {
+        if (ui.onlineEnvoi) return;
         var p = f.querySelector('#compose-on-pseudo').value.trim();
         if (!p) return erreurOnlineCompose(new Error('Pseudo requis'));
         if (f.querySelector('#compose-ancien').value)
           return erreurOnlineCompose(new Error(
             'En ligne : enchères visibles ou choix forcé seulement. Retire l’ancien mode ci-dessus.'));
         var cfg = configCouranteOnline();
-        authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+        ui.onlineEnvoi = true;
+        verrouiller(f, authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
           return rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree',
             p_visibility: 'prive', p_players_min: 2, p_players_max: 2,
             p_teams_mode: 'individuel', p_variant: fmt.serverId + '|' + ui.univers,
@@ -888,21 +945,25 @@
               { p_room: ui.online.roomId, p_config: cfg })
               .catch(function (e) { ui.online.erreurInitiale = erreurRpcCompose(e); });
           })
-          .then(function () { ecranSalonComposeOnline(); })
-          .catch(erreurOnlineCompose);
+          .then(function () { ecranSalonComposeOnline(); }))
+          .catch(erreurOnlineCompose)
+          .finally(function () { ui.onlineEnvoi = false; });
       };
       f.querySelector('#compose-on-rejoindre').onclick = function () {
+        if (ui.onlineEnvoi) return;
         var p = f.querySelector('#compose-on-pseudo').value.trim();
         var c = f.querySelector('#compose-on-code').value.trim().toUpperCase();
         if (!p) return erreurOnlineCompose(new Error('Pseudo requis'));
         if (!c) return erreurOnlineCompose(new Error('Code du salon requis'));
-        authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+        ui.onlineEnvoi = true;
+        verrouiller(f, authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
           return rpc('qiduel_join_room', { p_code: c, p_pseudo: p }); })
           .then(function (r) {
             ui.online = { roomId: r.room_id || r.id, code: r.code || c, manches: 1,
               hote: false, compose: true, config: null };
             sauverSalonOnline(); ecranSalonComposeOnline();
-          }).catch(erreurOnlineCompose);
+          })).catch(erreurOnlineCompose)
+          .finally(function () { ui.onlineEnvoi = false; });
       };
     });
   }
@@ -1397,39 +1458,162 @@
   }
 
   /* ---------- online Supabase, aucun faux salon ---------- */
-  function authOnline() {
-    var session = null;
-    try { session = JSON.parse(global.localStorage.getItem('emovie-online-session') || 'null'); } catch (e) {}
-    if (session && session.access_token && session.expires_at * 1000 > Date.now() + 60000)
-      return Promise.resolve(session);
-    if (session && session.refresh_token) {
-      return fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
-        method: 'POST', headers: { apikey: QIDUEL_ONLINE.publishableKey,
-          'Content-Type': 'application/json' },
-        body: JSON.stringify({ refresh_token: session.refresh_token }) })
-        .then(function (r) { if (!r.ok) throw new Error('refresh'); return r.json(); })
-        .then(function (s2) { try { global.localStorage.setItem(
-          'emovie-online-session', JSON.stringify(s2)); } catch (e) {} return s2; })
-        .catch(function () { return authOnlineNeuf(); });
-    }
-    return authOnlineNeuf();
+  /* Erreurs joueur traduites : jamais de code serveur brut. */
+  function erreurJoueur(err) {
+    var brut = String((err && (err.message || err.msg || err.hint)) || err || '');
+    var bas = brut.toLowerCase(), statut = err && err.statut;
+    if (statut === 404 || /pgrst202|schema cache|could not find the function|does not exist/.test(bas))
+      return 'En ligne bientôt pour ce jeu. Réessaie plus tard ou joue en local.';
+    if (/failed to fetch|network|load failed/.test(bas))
+      return 'Connexion impossible pour le moment, réessaie dans un instant.';
+    if (statut === 429 || bas.indexOf('rate limit') >= 0 || bas.indexOf('trop de tentatives') >= 0)
+      return 'Trop de tentatives, attends une minute puis réessaie.';
+    if (statut === 401 || statut === 403 || /jwt|invalid refresh|refresh token|session.*expir/.test(bas))
+      return 'Ta session a expiré, reconnecte-toi.';
+    if (/duplicate key|violates|constraint|column|syntax|permission denied|row-level/.test(bas))
+      return 'Oups, ça n’a pas marché. Réessaie dans un instant.';
+    if (/[àâéèêëîïôöùûüç]/i.test(brut) ||
+        /^(salon|joueur|action|pas assez|tous les|il faut|ce salon|partie|pseudo|code|connexion requise|en ligne|compose|configure|prompt|ce n’est pas|aucune)/i.test(brut))
+      return brut;
+    return 'Oups, ça n’a pas marché. Réessaie dans un instant.';
   }
-  function authOnlineNeuf() {
-    return fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', { method: 'POST',
-      headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ data: {} }) }).then(function (r) {
-        if (!r.ok) throw new Error('Connexion invité refusée');
-        return r.json(); }).then(function (s) {
-        try { global.localStorage.setItem('emovie-online-session', JSON.stringify(s)); } catch (e) {}
-        return s; });
+  function sessionLiee(sess) { return !!(sess && sess.user &&
+    (sess.user.email || (sess.user.identities || []).length ||
+     sess.user.is_anonymous === false)); }
+  function lireSession() {
+    try { return JSON.parse(global.localStorage.getItem('emovie-online-session') || 'null'); }
+    catch (e) { return null; }
+  }
+  function sessionValide(sess) { return !!(sess && sess.access_token && sess.expires_at &&
+    sess.expires_at * 1000 > Date.now() + 60000); }
+  /* Auth partagée : window.EMOVIE_AUTH si présent, sinon session relue
+     dans localStorage à chaque auth. Refresh dédupliqué. Jamais de nouvel
+     invité si une session existe et que son refresh échoue. */
+  var authEnCours = null;
+  function authOnline() {
+    if (authEnCours) return authEnCours;
+    authEnCours = (async function () {
+      var A = global.EMOVIE_AUTH;
+      if (A) {
+        var fn = typeof A === 'function' ? A
+          : (A.auth || A.assurerSession || A.getSession || A.session);
+        if (fn) {
+          var res = await fn.call(A);
+          var sess = res && (res.session || res);
+          if (sess && sess.access_token) {
+            if (sess.user && sess.user.id) ui.onlineMe = sess.user.id;
+            return sess;
+          }
+          var relue = lireSession();
+          if (sessionValide(relue)) {
+            if (relue.user && relue.user.id) ui.onlineMe = relue.user.id;
+            return relue;
+          }
+          if (!relue) throw new Error('Ta session a expiré, reconnecte-toi.');
+        }
+      }
+      var session = lireSession(); // relue à chaque auth
+      if (sessionValide(session)) {
+        if (session.user && session.user.id) ui.onlineMe = session.user.id;
+        return session;
+      }
+      if (session && session.refresh_token) {
+        var rr = null;
+        try {
+          rr = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/token?grant_type=refresh_token', {
+            method: 'POST', headers: { apikey: QIDUEL_ONLINE.publishableKey,
+              'Content-Type': 'application/json' },
+            body: JSON.stringify({ refresh_token: session.refresh_token }) });
+        } catch (e) {}
+        if (rr && rr.ok) {
+          var s2 = await rr.json();
+          try { global.localStorage.setItem('emovie-online-session', JSON.stringify(s2)); } catch (e) {}
+          if (s2.user && s2.user.id) ui.onlineMe = s2.user.id;
+          return s2;
+        }
+        throw new Error(sessionLiee(session)
+          ? 'Ta session a expiré, reconnecte-toi.'
+          : 'Connexion impossible pour le moment, réessaie dans un instant.');
+      }
+      if (session) throw new Error('Ta session a expiré, reconnecte-toi.');
+      var r;
+      try {
+        r = await fetch(QIDUEL_ONLINE.supabaseUrl + '/auth/v1/signup', { method: 'POST',
+          headers: { apikey: QIDUEL_ONLINE.publishableKey, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ data: {} }) });
+      } catch (e) { throw new Error('Connexion impossible pour le moment, réessaie dans un instant.'); }
+      if (!r.ok) throw new Error('Connexion impossible pour le moment, réessaie dans un instant.');
+      var s3 = await r.json();
+      try { global.localStorage.setItem('emovie-online-session', JSON.stringify(s3)); } catch (e) {}
+      if (s3.user && s3.user.id) ui.onlineMe = s3.user.id;
+      return s3;
+    })().finally(function () { authEnCours = null; });
+    return authEnCours;
   }
   function rpc(nom, args) {
+    var A = global.EMOVIE_AUTH;
+    if (A && typeof A.rpc === 'function')
+      return Promise.resolve(A.rpc(nom, args || {}))
+        .catch(function (e) { throw new Error(erreurJoueur(e)); });
     return authOnline().then(function (s) {
       return fetch(QIDUEL_ONLINE.supabaseUrl + '/rest/v1/rpc/' + nom, { method: 'POST',
         headers: { apikey: QIDUEL_ONLINE.publishableKey, Authorization: 'Bearer ' + s.access_token,
-          'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
+          'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) })
+        .catch(function (e) { throw new Error(erreurJoueur(e)); });
     }).then(function (r) { return r.json().catch(function () { return null; }).then(function (d) {
-      if (!r.ok) throw new Error((d && (d.message || d.hint)) || 'Erreur serveur'); return d; }); });
+      if (!r.ok) { var err = new Error((d && (d.message || d.hint)) || '');
+        err.statut = r.status; throw new Error(erreurJoueur(err)); } return d; }); });
+  }
+  function verrouiller(f, promesse) {
+    var boutons = f ? Array.prototype.slice.call(f.querySelectorAll('button')) : [];
+    boutons.forEach(function (b) { b.disabled = true; });
+    return Promise.resolve(promesse).finally(function () {
+      boutons.forEach(function (b) { if (b.isConnected) b.disabled = false; }); });
+  }
+  function statutFermeOnline(st) {
+    return ['ferme', 'fermé', 'expire', 'expiré', 'closed', 'expired']
+      .indexOf(String(st || '').toLowerCase()) >= 0;
+  }
+  function ecranSortieOnline(code, statut) {
+    arreterPollOnline();
+    var f = montrer('<h2>🌐 Salon ' + esc(code || '') + '</h2>' +
+      '<p class="salon-alerte">' +
+      (String(statut || '').toLowerCase().indexOf('exp') === 0
+        ? 'Ce salon a expiré. Demande un nouveau code à ton ami ou crée une partie.'
+        : 'Ce salon est fermé. Crée une nouvelle partie ou rejoins-en une autre.') +
+      '</p><button class="btn btn-local" type="button" id="soiree-on-sortir">Sortir du salon</button>' +
+      '<button class="fermer" type="button" id="soiree-on-fermer-sortie">Fermer</button>');
+    f.querySelector('#soiree-on-fermer-sortie').onclick = fermer;
+    f.querySelector('#soiree-on-sortir').onclick = function () {
+      if (ui.onlineEnvoi) return; ui.onlineEnvoi = true;
+      var room = ui.online && ui.online.roomId;
+      var suite = function () { ui.onlineEnvoi = false; ui.online = null;
+        ui.composeSilence = null; sauverSalonOnline(); ouvrir(); };
+      if (room) rpc('qiduel_leave_room', { p_room: room })
+        .catch(function () {}).then(suite);
+      else suite();
+    };
+  }
+  /* Poll commun : anti-chevauchement, backoff, erreur discrète. */
+  function pollTickOnline(verifier) {
+    if (!ui.online || !ui.feuille || !ui.feuille.classList.contains('ouvert') ||
+        ui.pollEnCours || Date.now() < ui.pollProchain) return;
+    ui.pollEnCours = true;
+    var gen = ui.onlineGen;
+    Promise.resolve().then(verifier).then(function () {
+      if (gen !== ui.onlineGen) return;
+      ui.pollEchecs = 0; ui.pollProchain = 0;
+      if (ui.pollErreur) { ui.pollErreur = '';
+        var z = document.querySelector('[data-poll-erreur]');
+        if (z) z.textContent = ''; }
+    }).catch(function (e) {
+      if (gen !== ui.onlineGen) return;
+      ui.pollEchecs++;
+      ui.pollProchain = Date.now() + Math.min(15000, 2000 * 2 ** ui.pollEchecs);
+      ui.pollErreur = '⚠️ ' + erreurJoueur(e) + ' Nouvelle tentative automatique…';
+      var z = document.querySelector('[data-poll-erreur]');
+      if (z) z.textContent = ui.pollErreur;
+    }).finally(function () { ui.pollEnCours = false; });
   }
   function formatDepuisServeur(serverId) {
     return FORMATS.filter(function (f) { return f.serverId === serverId; })[0] || null;
@@ -1456,16 +1640,22 @@
       : (['football', 'anime', 'cinema'].indexOf(info.univers) >= 0 ? info.univers
         : fmt.onlineUnivers[0]);
     ui.mode = 'online';
-    /* Variante compose (trio-encheres / compose5-stats) ou salon Compose
-       sauvé : même partie pour l’hôte et l’invité, écran dédié. */
-    if (fmt.compose || info.compose) {
-      ui.online = { roomId: info.roomId, code: info.code, manches: info.manches || 1,
-        hote: false, compose: true, config: info.config || null };
-      sauverSalonOnline(); ecranSalonComposeOnline(); return true;
-    }
-    ui.online = { roomId: info.roomId, code: info.code, manches: info.manches || 3,
-      hote: false };
-    sauverSalonOnline(); ecranSalonOnline(); return true;
+    /* Reprise / routage générique : onlineMe résolu AVANT l'écran, sinon
+       moi/monTour/hôte sont faux au premier rendu. */
+    var aller = function () {
+      if (fmt.compose || info.compose) {
+        ui.online = { roomId: info.roomId, code: info.code, manches: info.manches || 1,
+          hote: false, compose: true, config: info.config || null };
+        sauverSalonOnline(); ecranSalonComposeOnline(); return;
+      }
+      ui.online = { roomId: info.roomId, code: info.code, manches: info.manches || 3,
+        hote: false };
+      sauverSalonOnline(); ecranSalonOnline();
+    };
+    authOnline().then(function (sess) {
+      ui.onlineMe = (sess.user && sess.user.id) || ui.onlineMe; aller();
+    }).catch(function () { aller(); }); // l'écran affichera l'erreur traduite
+    return true;
   }
   function ecranOnline(pseudo, manches) {
     var fmt = PAR_FORMAT[ui.format];
@@ -1479,23 +1669,30 @@
       '<button class="suggestion" type="button" id="soiree-on-retour">Retour</button>');
     f.querySelector('#soiree-on-retour').onclick = ecranLobby;
     function erreur(e) { f.querySelector('#soiree-on-erreur').textContent =
-      '⚠️ ' + e.message + (/emovie_soiree|function|schema cache/i.test(e.message)
-        ? ' — en ligne bientôt, le local marche déjà.' : ''); }
+      '⚠️ ' + erreurJoueur(e); }
     f.querySelector('#soiree-on-creer').onclick = function () {
+      if (ui.onlineEnvoi) return;
       var p = f.querySelector('#soiree-on-pseudo').value.trim(); if (!p) return erreur(new Error('Pseudo requis'));
-      authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+      ui.onlineEnvoi = true;
+      verrouiller(f, authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
         return rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree', p_visibility: 'prive',
         p_players_min: Math.max(2, fmt.min), p_players_max: fmt.max, p_teams_mode: 'individuel',
         p_variant: fmt.serverId + '|' + ui.univers, p_round_seconds: 30, p_difficulty: 2 }); })
         .then(function (r) { ui.online = { roomId: r.room_id, code: r.code, manches: manches, hote: true };
-          sauverSalonOnline(); ecranSalonOnline(); }).catch(erreur); };
+          sauverSalonOnline(); ecranSalonOnline(); }))
+        .catch(erreur).finally(function () { ui.onlineEnvoi = false; }); };
     f.querySelector('#soiree-on-rejoindre').onclick = function () {
+      if (ui.onlineEnvoi) return;
       var p = f.querySelector('#soiree-on-pseudo').value.trim();
       var c = f.querySelector('#soiree-on-code').value.trim().toUpperCase();
-      authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+      if (!p) return erreur(new Error('Pseudo requis'));
+      if (!c) return erreur(new Error('Code du salon requis'));
+      ui.onlineEnvoi = true;
+      verrouiller(f, authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
         return rpc('qiduel_join_room', { p_code: c, p_pseudo: p }); })
         .then(function (r) { ui.online = { roomId: r.room_id, code: r.code || c, manches: manches, hote: false };
-          sauverSalonOnline(); ecranSalonOnline(); }).catch(erreur); };
+          sauverSalonOnline(); ecranSalonOnline(); }))
+        .catch(erreur).finally(function () { ui.onlineEnvoi = false; }); };
   }
   /* ---------- Compose Trio/Five online réel (emovie_compose_*) ----------
      Autorité serveur : config, tirages, prix, compositions et verdict
@@ -1517,10 +1714,10 @@
       cfg.mode, cfg.devoilement, cfg.budget, cfg.univers || univers);
   }
   function erreurRpcCompose(e) {
-    var m = (e && e.message) || 'Erreur serveur';
-    return m + (/emovie_compose|function|schema cache|does not exist|PGRST202/i.test(m)
-      ? ' — le serveur Compose en ligne n’est pas encore déployé ; le local même téléphone marche déjà.'
-      : '');
+    var m = erreurJoueur(e);
+    return /bientôt/.test(m)
+      ? 'Compose en ligne bientôt ; le local même téléphone marche déjà.'
+      : m;
   }
   var compteurActionCompose = 0;
   function actionIdCompose() {
@@ -1636,15 +1833,28 @@
     if (!o) return;
     if (ui.timer) clearInterval(ui.timer);
     ui.composeEnvoi = false;
+    var gen = ++ui.onlineGen;
+    /* Saisies à préserver au rerender : prix libre + réglages hôte. */
+    var saisiesAvant = {};
+    ['compose-on-prix-libre', 'compose-on-univers', 'compose-on-format',
+     'compose-on-mode', 'compose-on-devoilement', 'compose-on-budget']
+      .forEach(function (id) { var el = document.getElementById(id);
+        if (el) saisiesAvant[id] = el.value; });
+    var prixFocus = document.activeElement &&
+      document.activeElement.id === 'compose-on-prix-libre';
     authOnline().then(function (sess) {
-      ui.onlineMe = sess.user && sess.user.id;
+      ui.onlineMe = (sess.user && sess.user.id) || ui.onlineMe;
       return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
         rpc('emovie_compose_etat', { p_room: o.roomId })
           .catch(function (e) { return { erreur: erreurRpcCompose(e) }; })]);
     }).then(function (res) {
+      if (gen !== ui.onlineGen || ui.online !== o) return;
       var snap = res[0], etat = normaliserEtatCompose(res[1] || {});
       var roomSnap = snap.room || {};
+      if (snap.me) ui.onlineMe = snap.me;
       o.statut = roomSnap.status || snap.statut;
+      if (statutFermeOnline(o.statut)) {
+        ecranSortieOnline(o.code || roomSnap.code, o.statut); return; }
       if (roomSnap.code) o.code = roomSnap.code;
       var partsVar = String(roomSnap.variant || '').split('|');
       var fmtVar = formatDepuisServeur(partsVar[0]);
@@ -1690,6 +1900,7 @@
         : cfg.univers === 'cinema' ? '🎬 La salle obscure' : '⚽ Le stade';
       var modeNom = cfg.mode === 'choix-force' ? '⚔️ Choix forcé' : '🔨 Enchères visibles';
       chargerPoolComposeOnline(cfg.univers, function (poolInfo) {
+        if (gen !== ui.onlineGen || ui.online !== o) return;
         var parId = poolInfo.parId;
         function pseudoIndex(ref) {
           var idx = indexJoueurCompose(ref, joueurs);
@@ -1919,16 +2130,33 @@
           corps += '<p class="c300-meta">⏳ Partie en cours, synchronisation…</p>';
         }
         if (['enchere', 'vente', 'choix-force', 'revelation-force'].indexOf(phase) >= 0) {
-          if (hote && autre && autre.absent)
+          /* Forcer : absent, ou silence de 60 s suivi côté client
+             (signature inchangée, voir poll) même si son téléphone
+             répond encore aux heartbeats. */
+          var silenceMs = ui.composeSilence &&
+            ui.composeSilence.cle === signatureComposeOnline(snap, etat)
+            ? Date.now() - ui.composeSilence.depuis : 0;
+          if (hote && autre && (autre.absent || silenceMs >= 60000))
             corps += '<button class="suggestion" type="button" id="compose-on-forcer">' +
-              'Forcer : ' + esc(autre.pseudo) + ' est absent</button>';
+              'Forcer : ' + esc(autre.pseudo) +
+              (autre.absent ? ' est absent' : ' ne répond plus depuis 60 s') +
+              '</button>';
           corps += '<button class="suggestion" type="button" id="compose-on-abandonner">' +
             'Abandonner la partie</button>';
         }
         corps += '<p class="c300-erreur" id="compose-on-erreur" role="alert"></p>' +
+          '<p class="c300-meta" data-poll-erreur role="status">' +
+          esc(ui.pollErreur || '') + '</p>' +
           '<button class="suggestion" type="button" id="compose-on-refresh">Actualiser</button>' +
           '<button class="fermer" type="button" id="compose-on-quitter">Quitter le salon</button>';
         var f = montrer(corps);
+        Object.keys(saisiesAvant).forEach(function (id) {
+          var el = f.querySelector('#' + id);
+          if (el && saisiesAvant[id] !== '') el.value = saisiesAvant[id];
+        });
+        if (prixFocus) { var pf = f.querySelector('#compose-on-prix-libre');
+          if (pf) { pf.focus({ preventScroll: true });
+            try { pf.setSelectionRange(pf.value.length, pf.value.length); } catch (e) {} } }
         var anim = f.querySelector('#compose-on-anim');
         if (anim && anim.dataset.de !== '' && anim.dataset.a !== '')
           compterPrix(f.querySelector('#compose-on-prix-actuel'),
@@ -1937,11 +2165,22 @@
           var z = f.querySelector('#compose-on-erreur');
           if (z) z.textContent = '⚠️ ' + erreurRpcCompose(e); }
         function agir(action) {
-          if (ui.composeEnvoi) return;
-          ui.composeEnvoi = true;
+          if (ui.composeEnvoi || ui.onlineEnvoi) return;
+          ui.composeEnvoi = true; ui.onlineEnvoi = true;
           action.action_id = actionIdCompose();
-          rpc('emovie_compose_agir', { p_room: o.roomId, p_action: action })
-            .then(function () { ecranSalonComposeOnline(); }).catch(erreur);
+          verrouiller(f, rpc('emovie_compose_agir', { p_room: o.roomId, p_action: action }))
+            .then(function () { ui.composeSilence = null;
+              ui.composeForcerCle = null; ecranSalonComposeOnline(); })
+            .catch(erreur)
+            .finally(function () { ui.composeEnvoi = false; ui.onlineEnvoi = false; });
+        }
+        function agirSimple(promesseFn) {
+          if (ui.onlineEnvoi) return;
+          ui.onlineEnvoi = true;
+          verrouiller(f, promesseFn())
+            .then(function () { ecranSalonComposeOnline(); })
+            .catch(erreur)
+            .finally(function () { ui.onlineEnvoi = false; });
         }
         function configFormulaire() {
           var u = f.querySelector('#compose-on-univers');
@@ -1962,34 +2201,35 @@
         }
         var pret = f.querySelector('#compose-on-pret');
         if (pret) pret.onclick = function () {
-          rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: !(moi && moi.pret) })
-            .then(ecranSalonComposeOnline).catch(erreur); };
+          agirSimple(function () {
+            return rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: !(moi && moi.pret) }); }); };
         var appliquer = f.querySelector('#compose-on-appliquer');
         if (appliquer) appliquer.onclick = function () {
           var nouveau = configFormulaire();
-          rpc('emovie_compose_configurer', { p_room: o.roomId, p_config: nouveau })
-            .then(function () { o.config = nouveau; o.erreurInitiale = null;
-              ecranSalonComposeOnline(); }).catch(erreur); };
+          agirSimple(function () {
+            return rpc('emovie_compose_configurer', { p_room: o.roomId, p_config: nouveau })
+              .then(function () { o.config = nouveau; o.erreurInitiale = null; }); }); };
         var lancer = f.querySelector('#compose-on-lancer');
         if (lancer) lancer.onclick = function () {
+          if (ui.onlineEnvoi) return;
           if (joueurs.length < 2)
             return erreur(new Error('Il faut 2 joueurs dans le salon avant de lancer.'));
           if (!joueurs.every(function (j) { return j.pret || j.role === 'hote'; }))
             return erreur(new Error('Les 2 joueurs doivent se déclarer prêts avant le lancement.'));
           var nouveau = configFormulaire();
-          rpc('emovie_compose_configurer', { p_room: o.roomId, p_config: nouveau })
-            .then(function () {
-              o.config = nouveau; o.erreurInitiale = null;
-              return o.statut === 'lobby'
-                ? rpc('qiduel_start_game', { p_room: o.roomId }) : null; })
-            .then(function () {
-              return rpc('emovie_compose_demarrer',
-                { p_room: o.roomId, p_config: nouveau }); })
-            .then(ecranSalonComposeOnline).catch(erreur); };
+          agirSimple(function () {
+            return rpc('emovie_compose_configurer', { p_room: o.roomId, p_config: nouveau })
+              .then(function () {
+                o.config = nouveau; o.erreurInitiale = null;
+                return o.statut === 'lobby'
+                  ? rpc('qiduel_start_game', { p_room: o.roomId }) : null; })
+              .then(function () {
+                return rpc('emovie_compose_demarrer',
+                  { p_room: o.roomId, p_config: nouveau }); }); }); };
         var revanche = f.querySelector('#compose-on-revanche');
         if (revanche) revanche.onclick = function () {
-          rpc('emovie_compose_demarrer', { p_room: o.roomId, p_config: cfg })
-            .then(ecranSalonComposeOnline).catch(erreur); };
+          agirSimple(function () {
+            return rpc('emovie_compose_demarrer', { p_room: o.roomId, p_config: cfg }); }); };
         f.querySelectorAll('[data-compose-on-prix]').forEach(function (b) {
           b.onclick = function () {
             agir({ type: 'prix', prix: Number(b.dataset.composeOnPrix) }); }; });
@@ -2014,34 +2254,52 @@
         if (abandonner) abandonner.onclick = function () {
           if (!global.confirm || global.confirm('Abandonner la partie ?'))
             agir({ type: 'abandonner' }); };
-        f.querySelector('#compose-on-refresh').onclick = ecranSalonComposeOnline;
+        f.querySelector('#compose-on-refresh').onclick = function () {
+          if (!ui.onlineEnvoi) ecranSalonComposeOnline(); };
         f.querySelector('#compose-on-quitter').onclick = function () {
-          if (ui.timer) clearInterval(ui.timer);
-          rpc('qiduel_leave_room', { p_room: o.roomId }).catch(function () {})
-            .then(function () { ui.online = null; sauverSalonOnline(); ouvrir(); }); };
+          if (ui.onlineEnvoi) return; ui.onlineEnvoi = true;
+          arreterPollOnline();
+          verrouiller(f, rpc('qiduel_leave_room', { p_room: o.roomId })
+            .catch(function () {}))
+            .then(function () { ui.onlineEnvoi = false; ui.online = null;
+              ui.composeSilence = null; sauverSalonOnline(); ouvrir(); }); };
         /* Polling 2 s, signature de version : l’invité suit la même
            partie que l’hôte sans recharger à chaque tick. */
         var signature = signatureComposeOnline(snap, etat);
+        if (!ui.composeSilence || ui.composeSilence.cle !== signature)
+          ui.composeSilence = { cle: signature, depuis: Date.now() };
         ui.timer = setInterval(function () {
-          if (!ui.online || !ui.online.compose || !ui.feuille ||
-              !ui.feuille.classList.contains('ouvert')) return;
-          Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
-            rpc('emovie_compose_etat', { p_room: o.roomId })]).then(function (r) {
-            if (signatureComposeOnline(r[0], r[1]) !== signature)
-              ecranSalonComposeOnline();
-          }).catch(function () {});
-          rpc('qiduel_heartbeat', { p_room: o.roomId }).catch(function () {});
+          if (!ui.online || !ui.online.compose) return;
+          pollTickOnline(function () {
+            return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+              rpc('emovie_compose_etat', { p_room: o.roomId })]).then(function (r) {
+              var sig2 = signatureComposeOnline(r[0], r[1]);
+              rpc('qiduel_heartbeat', { p_room: o.roomId }).catch(function () {});
+              if (sig2 !== signature) {
+                ui.composeSilence = { cle: sig2, depuis: Date.now() };
+                ui.composeForcerCle = null;
+                ecranSalonComposeOnline();
+              } else if (Date.now() - ui.composeSilence.depuis >= 60000 &&
+                  ui.composeForcerCle !== signature &&
+                  !document.querySelector('#compose-on-forcer')) {
+                /* Silence 60 s : rerender unique pour montrer Forcer. */
+                ui.composeForcerCle = signature;
+                ecranSalonComposeOnline();
+              }
+            });
+          });
         }, 2000);
         if (ui.onlineFocus) { document.removeEventListener('visibilitychange', ui.onlineFocus);
           global.removeEventListener('focus', ui.onlineFocus); }
         ui.onlineFocus = function () {
           if (ui.online && ui.online.compose && ui.feuille &&
-              ui.feuille.classList.contains('ouvert') &&
+              ui.feuille.classList.contains('ouvert') && !ui.pollEnCours &&
               document.visibilityState !== 'hidden') ecranSalonComposeOnline(); };
         document.addEventListener('visibilitychange', ui.onlineFocus);
         global.addEventListener('focus', ui.onlineFocus);
       });
     }).catch(function (e) {
+      if (gen !== ui.onlineGen || ui.online !== o) return;
       montrer('<h2>🌐 Salon Compose</h2><p role="alert">⚠️ ' + esc(erreurRpcCompose(e)) +
         '</p><button class="suggestion" type="button" id="compose-on-oublier">' +
         'Oublier ce salon</button>' +
@@ -2055,13 +2313,32 @@
   }
   function ecranSalonOnline() {
     var o = ui.online, fmt = PAR_FORMAT[ui.format];
+    if (!o) return;
     if (ui.timer) clearInterval(ui.timer);
-    Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
-      rpc('emovie_soiree_etat', { p_room: o.roomId }).catch(function (e) { return { erreur: e.message }; })])
+    var gen = ++ui.onlineGen;
+    /* Saisies à préserver au rerender : valeur / texte + focus. */
+    var saisiesAvant = {};
+    ['soiree-on-valeur', 'soiree-on-texte'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) saisiesAvant[id] = el.value; });
+    var saisieFocusId = document.activeElement &&
+      ['soiree-on-valeur', 'soiree-on-texte'].indexOf(document.activeElement.id) >= 0
+      ? document.activeElement.id : null;
+    /* onlineMe résolu avant tout rendu (reprise / routage inclus). */
+    authOnline().then(function (sess) {
+      ui.onlineMe = (sess.user && sess.user.id) || ui.onlineMe;
+      return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+        rpc('emovie_soiree_etat', { p_room: o.roomId })
+          .catch(function (e) { return { erreur: erreurJoueur(e) }; })]);
+    })
     .then(function (res) {
+      if (gen !== ui.onlineGen || ui.online !== o) return;
       var snap = res[0], etat = res[1];
       var roomSnap = snap.room || {};
+      if (snap.me) ui.onlineMe = snap.me;
       o.statut = roomSnap.status || snap.statut;
+      if (statutFermeOnline(o.statut)) {
+        ecranSortieOnline(o.code || roomSnap.code, o.statut); return; }
       if (roomSnap.code) o.code = roomSnap.code;
       var partsVar = String(roomSnap.variant || '').split('|');
       var fmtSnap = formatDepuisServeur(partsVar[0]);
@@ -2073,7 +2350,8 @@
       sauverSalonOnline();
       var joueursSnap = snap.players || snap.joueurs || [];
       var moiSnap = joueursSnap.filter(function (j) {
-        return (j.user_id || j.id) === ui.onlineMe; })[0];
+        return ui.onlineMe != null &&
+          String(j.user_id || j.id) === String(ui.onlineMe); })[0];
       if (moiSnap) o.hote = moiSnap.role === 'hote';
       var joueurs = joueursSnap.map(function (j) {
         return '<li>' + esc(j.pseudo) + (j.role === 'hote' ? ' · hôte' : '') +
@@ -2090,8 +2368,10 @@
           (o.hote ? '<button class="btn btn-creer" type="button" id="soiree-on-lancer">Lancer la soirée</button>'
                   : '<p class="c300-meta">En attente de l’hôte…</p>');
       } else if (etat.phase === 'prompt' && prompt) {
-        var deja = (etat.joueurs || []).filter(function (j) { return j.id === ui.onlineMe; })[0];
-        var monTour = !prompt.joueur_id || prompt.joueur_id === ui.onlineMe;
+        var deja = (etat.joueurs || []).filter(function (j) {
+          return ui.onlineMe != null && String(j.id) === String(ui.onlineMe); })[0];
+        var monTour = !prompt.joueur_id ||
+          (ui.onlineMe != null && String(prompt.joueur_id) === String(ui.onlineMe));
         corps += '<p class="c300-meta">Manche ' + etat.manche + '/' + etat.manches +
           ' · réponses ' + (etat.joueurs || []).filter(function (j) { return j.a_repondu; }).length +
           '/' + (etat.joueurs || []).length + '</p>' +
@@ -2101,7 +2381,10 @@
             esc(prompt.secret_pour) + '</b></p>';
         if ((prompt.items || []).length)
           corps += '<div class="choix-partie">' + prompt.items.map(function (x) {
-            return '<button type="button" data-on-item="' + esc(x.id) + '">' +
+            var selAvant = ui.onlineSelectionCle === prompt.id &&
+              (ui.onlineSelection || []).indexOf(x.id) >= 0;
+            return '<button type="button" data-on-item="' + esc(x.id) + '"' +
+              (selAvant ? ' class="choisi"' : '') + '>' +
               esc(x.label) + (x.tags && x.tags.length
                 ? '<br><small>' + esc(x.tags.join(' · ')) + '</small>' : '') +
               (x.valeur_jeu != null ? '<br><small>Valeur de jeu : ' + x.valeur_jeu + '</small>' : '') +
@@ -2152,23 +2435,44 @@
                   : '<p class="c300-meta">En attente de l’hôte…</p>');
       }
       corps += '<p class="c300-erreur" id="soiree-on-erreur" role="alert"></p>' +
+        '<p class="c300-meta" data-poll-erreur role="status">' +
+        esc(ui.pollErreur || '') + '</p>' +
         '<button class="suggestion" type="button" id="soiree-on-refresh">Actualiser</button>' +
         '<button class="fermer" type="button" id="soiree-on-quitter">Quitter le salon</button>';
       var f = montrer(corps);
+      Object.keys(saisiesAvant).forEach(function (id) {
+        var el = f.querySelector('#' + id);
+        if (el && saisiesAvant[id] !== '') el.value = saisiesAvant[id]; });
+      if (saisieFocusId) { var sf = f.querySelector('#' + saisieFocusId);
+        if (sf) { sf.focus({ preventScroll: true });
+          try { sf.setSelectionRange(sf.value.length, sf.value.length); } catch (e) {} } }
       function erreur(e) { var z = f.querySelector('#soiree-on-erreur');
-        if (z) z.textContent = '⚠️ ' + e.message; }
+        if (z) z.textContent = '⚠️ ' + erreurJoueur(e); }
       function agir(action, rollback) {
+        if (ui.onlineEnvoi) { if (rollback) rollback(); return; }
+        ui.onlineEnvoi = true;
         action.prompt_id = prompt.id; action.type = prompt.kind;
-        rpc('emovie_soiree_agir', { p_room: o.roomId, p_action: action })
-          .then(ecranSalonOnline).catch(function (e) { if (rollback) rollback(); erreur(e); });
+        verrouiller(f, rpc('emovie_soiree_agir', { p_room: o.roomId, p_action: action }))
+          .then(function () { ui.onlineSelection = null;
+            ui.onlineSelectionCle = null; ecranSalonOnline(); })
+          .catch(function (e) { if (rollback) rollback(); erreur(e); })
+          .finally(function () { ui.onlineEnvoi = false; });
       }
-      f.querySelector('#soiree-on-refresh').onclick = ecranSalonOnline;
+      function agirSimple(promesseFn) {
+        if (ui.onlineEnvoi) return;
+        ui.onlineEnvoi = true;
+        verrouiller(f, promesseFn()).then(ecranSalonOnline).catch(erreur)
+          .finally(function () { ui.onlineEnvoi = false; });
+      }
+      f.querySelector('#soiree-on-refresh').onclick = function () {
+        if (!ui.onlineEnvoi) ecranSalonOnline(); };
       var pret = f.querySelector('#soiree-on-pret');
       if (pret) pret.onclick = function () {
-        rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: true })
-          .then(ecranSalonOnline).catch(erreur); };
+        agirSimple(function () {
+          return rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: true }); }); };
       var lancer = f.querySelector('#soiree-on-lancer');
       if (lancer) lancer.onclick = function () {
+        if (ui.onlineEnvoi) return;
         var minimum = Math.max(2, fmt.min);
         if (joueursSnap.length < minimum)
           return erreur(new Error('Il faut au moins ' + minimum +
@@ -2176,24 +2480,29 @@
         if (!joueursSnap.every(function (j) { return j.ready || j.pret || j.role === 'hote'; }))
           return erreur(new Error('Tous les joueurs doivent se déclarer prêts avant le lancement.'));
         ui.onlineSlots = {};
-        var depart = o.statut === 'lobby'
-          ? rpc('qiduel_start_game', { p_room: o.roomId }) : Promise.resolve(null);
-        depart.then(function () { return rpc('emovie_soiree_demarrer', { p_room: o.roomId,
-            p_format: fmt.serverId, p_univers: ui.univers, p_manches: o.manches }); })
-          .then(ecranSalonOnline).catch(erreur); };
+        agirSimple(function () {
+          var depart = o.statut === 'lobby'
+            ? rpc('qiduel_start_game', { p_room: o.roomId }) : Promise.resolve(null);
+          return depart.then(function () {
+            return rpc('emovie_soiree_demarrer', { p_room: o.roomId,
+              p_format: fmt.serverId, p_univers: ui.univers, p_manches: o.manches }); }); }); };
       var forcer = f.querySelector('#soiree-on-forcer');
       if (forcer) forcer.onclick = function () {
         if (etat.phase === 'termine') { ui.onlineSlots = {};
-          rpc('emovie_soiree_demarrer', { p_room: o.roomId, p_format: fmt.serverId,
-            p_univers: ui.univers, p_manches: o.manches })
-            .then(ecranSalonOnline).catch(erreur); }
-        else rpc('emovie_soiree_forcer', { p_room: o.roomId })
-          .then(ecranSalonOnline).catch(erreur); };
+          agirSimple(function () {
+            return rpc('emovie_soiree_demarrer', { p_room: o.roomId, p_format: fmt.serverId,
+              p_univers: ui.univers, p_manches: o.manches }); }); }
+        else agirSimple(function () {
+          return rpc('emovie_soiree_forcer', { p_room: o.roomId }); }); };
       f.querySelector('#soiree-on-quitter').onclick = function () {
-        if (ui.timer) clearInterval(ui.timer);
-        rpc('qiduel_leave_room', { p_room: o.roomId }).catch(function () {})
-          .then(function () { ui.online = null; sauverSalonOnline(); ouvrir(); }); };
-      var selection = [];
+        if (ui.onlineEnvoi) return; ui.onlineEnvoi = true;
+        arreterPollOnline();
+        verrouiller(f, rpc('qiduel_leave_room', { p_room: o.roomId })
+          .catch(function () {}))
+          .then(function () { ui.onlineEnvoi = false; ui.online = null;
+            sauverSalonOnline(); ouvrir(); }); };
+      var selection = (prompt && ui.onlineSelectionCle === prompt.id &&
+        ui.onlineSelection) ? ui.onlineSelection.slice() : [];
       f.querySelectorAll('[data-on-item]').forEach(function (b) {
         b.onclick = function () {
           if (!prompt || prompt.joueur_id) {
@@ -2209,6 +2518,8 @@
           }
           var id = b.dataset.onItem, i = selection.indexOf(id);
           if (i >= 0) selection.splice(i, 1); else selection.push(id);
+          ui.onlineSelection = selection.slice();
+          ui.onlineSelectionCle = prompt ? prompt.id : null;
           b.classList.toggle('choisi', i < 0);
           var z = f.querySelector('#soiree-on-selection');
           if (z) z.textContent = 'Sélection : ' + selection.length + ' élément(s), dans cet ordre.';
@@ -2236,30 +2547,34 @@
           return [j.id, j.a_repondu, j.score]; }),
         joueursSnap.map(function (j) { return [j.pseudo, j.ready || j.pret, j.role]; })]);
       ui.timer = setInterval(function () {
-        if (!ui.online || !ui.feuille || !ui.feuille.classList.contains('ouvert')) return;
-        Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
-          rpc('emovie_soiree_etat', { p_room: o.roomId })]).then(function (r) {
-          var e2 = r[1], p2 = e2.prompt;
-          var room2 = r[0].room || {};
-          var sig2 = JSON.stringify([room2.status || r[0].statut, ui.format, ui.univers,
-            e2.phase, e2.manche, e2.format, p2 && p2.id, p2 && p2.joueur_id,
-            e2.revelation, (e2.joueurs || []).map(function (j) {
-              return [j.id, j.a_repondu, j.score]; }),
-            (r[0].players || r[0].joueurs || []).map(function (j) {
-              return [j.pseudo, j.ready || j.pret, j.role]; })]);
-          if (sig2 !== signature) ecranSalonOnline();
-        }).catch(function () {});
-        rpc('qiduel_heartbeat', { p_room: o.roomId }).catch(function () {});
+        if (!ui.online || ui.online.compose) return;
+        pollTickOnline(function () {
+          return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+            rpc('emovie_soiree_etat', { p_room: o.roomId })]).then(function (r) {
+            var e2 = r[1], p2 = e2.prompt;
+            var room2 = r[0].room || {};
+            rpc('qiduel_heartbeat', { p_room: o.roomId }).catch(function () {});
+            var sig2 = JSON.stringify([room2.status || r[0].statut, ui.format, ui.univers,
+              e2.phase, e2.manche, e2.format, p2 && p2.id, p2 && p2.joueur_id,
+              e2.revelation, (e2.joueurs || []).map(function (j) {
+                return [j.id, j.a_repondu, j.score]; }),
+              (r[0].players || r[0].joueurs || []).map(function (j) {
+                return [j.pseudo, j.ready || j.pret, j.role]; })]);
+            if (sig2 !== signature) ecranSalonOnline();
+          });
+        });
       }, 2000);
       if (ui.onlineFocus) { document.removeEventListener('visibilitychange', ui.onlineFocus);
         global.removeEventListener('focus', ui.onlineFocus); }
       ui.onlineFocus = function () {
-        if (ui.online && ui.feuille && ui.feuille.classList.contains('ouvert') &&
+        if (ui.online && !ui.online.compose && ui.feuille &&
+            ui.feuille.classList.contains('ouvert') && !ui.pollEnCours &&
             document.visibilityState !== 'hidden') ecranSalonOnline(); };
       document.addEventListener('visibilitychange', ui.onlineFocus);
       global.addEventListener('focus', ui.onlineFocus);
     }).catch(function (e) {
-      montrer('<h2>🌐 Salon</h2><p role="alert">⚠️ ' + esc(e.message) + '</p>' +
+      if (gen !== ui.onlineGen) return;
+      montrer('<h2>🌐 Salon</h2><p role="alert">⚠️ ' + esc(erreurJoueur(e)) + '</p>' +
         '<button class="fermer" type="button" id="soiree-on-fermer">Fermer</button>');
       var b = document.querySelector('#soiree-on-fermer');
       if (b) b.onclick = fermer;

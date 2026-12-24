@@ -1,10 +1,30 @@
 'use strict';
 /* eMovie — guide intégré : coach marks sur les vrais contrôles. */
 (function (global) {
-  var VERSION = 'v47';
+  /* Version affichée dans le signalement de bug : lue dans la page
+     (meta emovie-version), puis confirmée par le cache du service
+     worker (qiduel-vNN) pour ne jamais annoncer une vieille version. */
+  var VERSION = 'v50';
+  try {
+    var metaVersion = document.querySelector('meta[name="emovie-version"]');
+    if (metaVersion && metaVersion.content) VERSION = metaVersion.content;
+  } catch (e) {}
+  function versionDepuisCache() {
+    if (!global.caches || !global.caches.keys) return;
+    global.caches.keys().then(function (cles) {
+      var versions = cles.map(function (c) {
+        var m = /^qiduel-v(\d+)$/.exec(c);
+        return m ? Number(m[1]) : 0;
+      }).filter(Boolean);
+      if (versions.length) {
+        VERSION = 'v' + Math.max.apply(null, versions);
+        majBug();
+      }
+    }).catch(function () {});
+  }
   var CLE_VU = 'emovie-guide-vu-v45';
   var CLE_ACTIF = 'emovie-guide-actif';
-  var etape = 0, actif = false, overlay = null, cible = null;
+  var etape = 0, actif = false, overlay = null, cible = null, focusAvantGuide = null;
 
   function actifReglage() {
     try { return global.localStorage.getItem(CLE_ACTIF) !== '0'; } catch (e) { return true; }
@@ -54,8 +74,20 @@
   ];
 
   function fermerFeuilles() {
-    document.querySelectorAll('.feuille.ouvert').forEach(function (f) { f.classList.remove('ouvert'); });
+    /* Fermeture centrale (app.js) : événement emovie:feuille-fermee,
+       fond, historique et retour du focus restent cohérents. */
+    if (global.fermerFeuilles) { global.fermerFeuilles(); return; }
+    document.querySelectorAll('.feuille.ouvert').forEach(function (f) {
+      f.classList.remove('ouvert');
+      document.dispatchEvent(new CustomEvent('emovie:feuille-fermee', {
+        bubbles: true, detail: { id: f.id, feuille: f } }));
+    });
     var fond = document.querySelector('#fond'); if (fond) fond.classList.remove('ouvert');
+  }
+  function comportementScroll() {
+    var reduit = document.body.classList.contains('anim-reduites') ||
+      (global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    return reduit ? 'auto' : 'smooth';
   }
   function ouvrirSoiree() {
     if (document.querySelector('[data-soiree-format="trio-encheres"]')) return;
@@ -76,6 +108,12 @@
     if (overlay) overlay.remove(); overlay = null;
     document.body.classList.remove('guide-ouvert');
     if (marquerVu) { try { global.localStorage.setItem(CLE_VU, '1'); } catch (e) {} }
+    if (focusAvantGuide && focusAvantGuide.isConnected &&
+        focusAvantGuide.getClientRects().length &&
+        (!document.activeElement || document.activeElement === document.body)) {
+      focusAvantGuide.focus({ preventScroll: true });
+    }
+    focusAvantGuide = null;
   }
   function montrer() {
     if (!actif) return;
@@ -87,19 +125,20 @@
       nettoyerCible(); cible = el;
       if (cible) {
         cible.classList.add('guide-cible');
-        cible.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        cible.scrollIntoView({ block: 'center', behavior: comportementScroll() });
       }
       if (!overlay) {
         overlay = document.createElement('div');
         overlay.className = 'guide-overlay';
         overlay.setAttribute('role', 'dialog');
         overlay.setAttribute('aria-modal', 'false');
+        overlay.setAttribute('aria-labelledby', 'guide-titre');
         document.body.appendChild(overlay);
       }
       overlay.innerHTML =
         '<div class="guide-carte" role="document">' +
         '<p class="guide-compteur">Guide · ' + (etape + 1) + '/' + ETAPES.length + '</p>' +
-        '<h2>' + e.titre + '</h2><p>' + e.texte + '</p>' +
+        '<h2 id="guide-titre">' + e.titre + '</h2><p>' + e.texte + '</p>' +
         '<div class="guide-actions">' +
         '<button type="button" class="suggestion" id="guide-passer">Passer</button>' +
         (etape > 0 ? '<button type="button" class="suggestion" id="guide-retour">Retour</button>' : '') +
@@ -115,12 +154,16 @@
   }
   function demarrer() {
     if (!actifReglage()) return;
+    if (document.activeElement && document.activeElement !== document.body) {
+      focusAvantGuide = document.activeElement;
+    }
     fermerFeuilles(); etape = 0; actif = true;
     document.body.classList.add('guide-ouvert');
     montrer();
   }
   function init() {
     majBug();
+    versionDepuisCache();
     document.addEventListener('click', function () { setTimeout(majBug, 50); }, true);
     var c = document.querySelector('#reg-guide');
     if (c) { c.checked = actifReglage(); c.onchange = function () { definirActif(c.checked); }; }
@@ -135,7 +178,9 @@
 
   var api = { demarrer: demarrer, fermer: function () { fermer(true); },
     definirActif: definirActif, actifReglage: actifReglage, ETAPES: ETAPES,
-    ecranActuel: ecranActuel, VERSION: VERSION };
+    ecranActuel: ecranActuel };
+  Object.defineProperty(api, 'VERSION', { enumerable: true,
+    get: function () { return VERSION; } });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_GUIDE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
