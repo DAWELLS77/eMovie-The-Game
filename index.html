@@ -24,6 +24,7 @@
     <a class="logo" href="#" aria-label="eMovie : The Game, accueil"><img data-logo width="800" height="301" alt="eMovie : The Game"></a>
     <div class="spacer"></div>
     <button class="icon-btn btn-recherche" type="button" aria-label="Rechercher un jeu" data-ouvrir="feuille-recherche">⌕</button>
+    <a class="icon-btn btn-bug" id="btn-signaler-bug" href="https://wa.me/50937908878" target="_blank" rel="noopener" aria-label="Signaler un bug sur WhatsApp" title="Signaler un bug">🐞</a>
     <button class="icon-btn" type="button" aria-label="Notifications" data-ouvrir="feuille-notifs">🔔</button>
     <button class="icon-btn" type="button" aria-label="Paramètres" data-ouvrir="feuille-reglages">⚙</button>
     <div class="avatar" aria-label="Profil de Dawells">D</div>
@@ -142,6 +143,8 @@
   <h2 id="t-reglages">Réglages</h2>
   <div class="reglage"><div><b>Plein écran exact</b><span>Verrouille l'agrandissement, l'app épouse ton écran. Désactive pour zoomer librement.</span></div><input type="checkbox" id="reg-plein-ecran"></div>
   <div class="reglage"><div><b>Réduire les animations</b><span>Transitions coupées, jeu plus calme.</span></div><input type="checkbox" id="reg-anim"></div>
+  <div class="reglage"><div><b>Guide intégré</b><span>Petites bulles sur les vrais menus. Tu peux le relancer quand tu veux.</span></div><input type="checkbox" id="reg-guide" checked></div>
+  <button class="btn btn-local" type="button" id="btn-relancer-guide">🧭 Revoir le guide</button>
   <p>eMovie : The Game — football, anime et cinéma entre amis, en ligne ou en local.</p>
   <button class="fermer" type="button" data-fermer>Fermer</button>
 </section>
@@ -175,6 +178,7 @@
 </section>
 <section class="ecran-partie" id="ecran-partie" aria-label="Partie en cours"><div id="partie-contenu"></div></section>
 <p class="toast" id="toast" role="status"></p>
+<script src="texte-joueur.js" defer></script>
 <script src="compteurs-catalogue.js" defer></script>
 <script src="logo-assets.js" defer></script>
 <script src="config.js" defer></script>
@@ -191,6 +195,7 @@
 <script src="social.js" defer></script>
 <script src="compte-online.js" defer></script>
 <script src="competitif.js" defer></script>
+<script src="guide.js" defer></script>
 <script>
 function chargerFootDefis(suite) {
   if (window.QIDUEL_DEFIS_FOOT) { suite(); return; }

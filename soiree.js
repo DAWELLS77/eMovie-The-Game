@@ -12,6 +12,8 @@
    emovie_soiree_* (4 utilisateurs, 331 assertions), audio-off masqué
    faute de source audio. Aucun faux salon n'est annoncé. */
 (function (global) {
+  var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
+  function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
   function norm(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD')
     .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
   function esc(s) { return String(s == null ? '—' : s).replace(/[&<>"']/g, function (c) {
@@ -180,7 +182,7 @@
       questions.push({ id: 'fq' + i, question: 'Dans quel club joue ' + e.label + ' ?', reponse: e.tags[0],
         choix: melanger([e.tags[0]].concat(autres.map(function (x) { return x.tags[0]; })), rngSeed(i + 3)) });
     });
-    return { id: 'soiree-football', univers: 'football', entites: entites, questions: questions,
+    return { id: 'soiree-football', univers: 'football', entites: entites, questions: questions.map(function (q) { return TJ ? TJ.nettoyerObjet(Object.assign({}, q)) : q; }),
       numeriques: numeriques, source: 'Bibliothèque football eMovie / base iFutiball de Dawells, snapshot 2026/27',
       licence: 'Usage fan non commercial assumé, retrait sur demande', verifieLe: '2026-12-23' };
   }
@@ -206,7 +208,7 @@
     });
     entites.filter(function (e) { return e.date; }).slice(0, 40).forEach(function (e) {
       numeriques.push({ id: e.id + '-date', question: 'En quelle année situe-t-on ' + e.label + ' ?', valeur: e.date, unite: 'année' }); });
-    return { id: 'soiree-' + univers, univers: univers, entites: entites, questions: questions,
+    return { id: 'soiree-' + univers, univers: univers, entites: entites, questions: questions.map(function (q) { return TJ ? TJ.nettoyerObjet(Object.assign({}, q)) : q; }),
       numeriques: numeriques, source: pack.meta && pack.meta.source || 'Pack eMovie vérifié',
       licence: pack.meta && pack.meta.licence || 'Voir fiche', verifieLe: '2026-12-23' };
   }
@@ -604,7 +606,7 @@
           ? '<span class="c300-badge c300-online-badge">🌐 En ligne</span>'
           : dispo ? '<span class="c300-badge c300-masque">Local seulement</span>' : '') +
         '</span></div>' +
-        '<h3>' + fmt.icone + ' ' + esc(fmt.nom) + '</h3><p>' + esc(fmt.regle) + '</p>' +
+        '<h3>' + fmt.icone + ' ' + esc(fmt.nom) + '</h3><p>' + esc(texteJoueur(fmt.regle)) + '</p>' +
         '<p class="c300-meta">' + fmt.min + '–' + fmt.max + ' joueurs · ' + fmt.duree +
         '</p>' +
         '<button class="btn btn-local" type="button" data-soiree-format="' + fmt.id + '"' +
@@ -620,7 +622,7 @@
     var noms = joueursLocaux();
     while (noms.length < Math.max(2, fmt.min)) noms.push('Joueur ' + (noms.length + 1));
     var f = montrer('<p class="c300-meta">' + esc(ui.univers) + ' · ' + fmt.duree + '</p>' +
-      '<h2>' + fmt.icone + ' ' + esc(fmt.nom) + '</h2><p>' + esc(fmt.regle) + '</p>' +
+      '<h2>' + fmt.icone + ' ' + esc(fmt.nom) + '</h2><p>' + esc(texteJoueur(fmt.regle)) + '</p>' +
       '<label>Mode<select class="rech-input" id="soiree-mode">' +
       '<option value="local">📱 Pass-and-play, un téléphone</option>' +
       '<option value="online"' + (onlineDispo(fmt, ui.univers) ? '' : ' disabled') +
@@ -1072,8 +1074,8 @@
       var d = s.dernier, q = d.question;
       var fr = montrer('<p class="c300-meta">Tour ' + (s.tour + 1) + '/' + s.tours + ' · révélation</p>' +
         '<article class="compose-hero zero-hero"><div><h2>' + q.valeur + ' ' + esc(q.unite) + '</h2>' +
-        '<p>' + esc(q.question) + '</p>' +
-        (q.explication ? '<small>' + esc(q.explication) + '</small>' : '') + '</div></article>' +
+        '<p>' + esc(texteJoueur(q.question)) + '</p>' +
+        (q.explication ? '<small>' + esc(texteJoueur(q.explication)) + '</small>' : '') + '</div></article>' +
         '<div class="zero-ecarts">' + s.joueurs.map(function (nom, j) {
           return '<article><b>' + esc(nom) + '</b><span>Réponse : ' + d.reponses[j] +
             '</span><strong>+' + d.ecarts[j] + '</strong></article>'; }).join('') + '</div>' +
@@ -1095,7 +1097,7 @@
     }
     var f = montrer('<p class="c300-meta">Tour ' + (s.tour + 1) + '/' + s.tours +
       ' · à ' + esc(s.joueurs[j]) + '</p>' + htmlScoresZero(s) +
-      '<article class="compose-hero zero-hero"><div><h2>' + esc(q2.question) + '</h2>' +
+      '<article class="compose-hero zero-hero"><div><h2>' + esc(texteJoueur(q2.question)) + '</h2>' +
       '<p>Le plus proche du vrai nombre prend le plus petit écart.</p></div></article>' +
       '<label>Ta réponse en ' + esc(q2.unite || 'nombre') +
       '<input class="rech-input zero-reponse" id="zero-reponse" type="number" min="0" step="any" inputmode="decimal"></label>' +
@@ -1145,7 +1147,7 @@
     else if (p.kind === 'select' || p.kind === 'pick' || p.kind === 'order')
       corps += '<div class="choix-partie">' + p.items.map(function (e) {
         return '<button type="button" data-soiree-item="' + esc(e.id) + '">' + esc(e.label) +
-          (e.meta ? '<br><small>' + esc(e.meta) + '</small>' : '') +
+          (e.meta ? '<br><small>' + esc(texteJoueur(e.meta)) + '</small>' : '') +
           (e.cout ? '<br><small>coût ' + e.cout + '</small>' : '') + '</button>'; }).join('') + '</div>' +
         '<p class="c300-indice" id="soiree-selection">Sélection : —</p>';
     else if (p.kind === 'draw') corps += '<canvas id="soiree-canvas" width="640" height="420" aria-label="Zone de dessin"></canvas>' +
@@ -1351,7 +1353,7 @@
         corps += '<p class="c300-meta">Manche ' + etat.manche + '/' + etat.manches +
           ' · réponses ' + (etat.joueurs || []).filter(function (j) { return j.a_repondu; }).length +
           '/' + (etat.joueurs || []).length + '</p>' +
-          '<h2>' + esc(prompt.titre) + '</h2><p>' + esc(prompt.corps) + '</p>';
+          '<h2>' + esc(texteJoueur(prompt.titre)) + '</h2><p>' + esc(texteJoueur(prompt.corps)) + '</p>';
         if (prompt.secret_pour != null)
           corps += '<p class="c300-indice">🔒 Ton mot secret : <b>' +
             esc(prompt.secret_pour) + '</b></p>';

@@ -218,7 +218,7 @@
     var r = rechercher(etatUI.q, filtres);
     var nats = Array.from(new Set(JOUEURS.map(function (j) { return j.nationalite; }))).sort();
     f.innerHTML = '<h2>⚽ Bibliothèque football</h2>' +
-      '<p>Échantillon réel vérifié, pas encore l’encyclopédie complète : ' + s.joueur + ' joueurs, ' + s.club + ' clubs, ' + s.entraineur + ' entraîneurs, ' + s.selection + ' sélections, ' + s.competition + ' compétitions, ' + s.stade + ' stades, ' + s.maillot + ' maillots, ' + s.record + ' records. Sources étiquetées sur chaque fiche.</p>' +
+      '<p>Échantillon réel vérifié, pas encore l’encyclopédie complète : ' + s.joueur + ' joueurs, ' + s.club + ' clubs, ' + s.entraineur + ' entraîneurs, ' + s.selection + ' sélections, ' + s.competition + ' compétitions, ' + s.stade + ' stades, ' + s.maillot + ' maillots, ' + s.record + ' records. </p>' +
       '<input class="rech-input" id="foot-q" type="search" autocomplete="off" placeholder="Joueur, club, stade, record… (fautes tolérées)" value="' + esc(etatUI.q === '' ? '' : etatUI.q) + '">' +
       '<div class="filtres"><label>Type<select id="foot-type"><option value="">Tous</option>' + Object.keys(TYPE_LABEL).map(function (t) { return '<option value="' + t + '"' + (etatUI.type === t ? ' selected' : '') + '>' + TYPE_LABEL[t] + 's</option>'; }).join('') + '</select></label>' +
       '<label>Poste<select id="foot-poste"><option value="">Tous</option>' + POSTES.map(function (p) { return '<option value="' + p.code + '"' + (etatUI.poste === p.code ? ' selected' : '') + '>' + p.code + ' · ' + esc(p.label) + '</option>'; }).join('') + '</select></label>' +
@@ -266,7 +266,6 @@
     else if (e.palmares) palm = '<p>🏆 ' + esc(e.palmares) + '</p>';
     zone.innerHTML = (intro ? '<p>' + esc(intro) + '</p>' : '') + '<h3>' + esc(e.nom) + '</h3><p>' + esc(TYPE_LABEL[e.type]) + ' · ' + esc(sousTitre(e)) + '</p>' + palm +
       '<div class="foot-champs">' + champs.join('') + '</div>' +
-      '<p class="foot-source">Source : ' + esc(e.source.nom) + ' · ' + esc(e.source.date || '') + ' · ' + esc(e.source.fiabilite || '') + (e.source.note ? ' · ' + esc(e.source.note) : '') + '</p>' +
       ligneRel('Club', r.club ? [r.club] : []) + ligneRel('Compétition', r.competition ? [r.competition] : []) +
       ligneRel('Sélection', r.selection ? [r.selection] : []) + ligneRel('Coéquipiers', r.coequipiers) +
       ligneRel('Effectif', r.effectif) + ligneRel('Joueurs de la sélection', r.joueurs) +

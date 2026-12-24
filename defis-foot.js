@@ -6,6 +6,8 @@
    Équité : `public` ne contient jamais la réponse ; le secret reste séparé,
    en online il devra vivre côté serveur (salons Supabase non branchés). */
 (function (global) {
+  var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
+  function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
   'use strict';
   var F = global.QIDUEL_FOOT;
   if (!F && typeof require !== 'undefined') { try { F = require('./football.js'); } catch (e) { F = null; } }
@@ -131,9 +133,9 @@
       var pool = filtrerJoueurs(p).filter(function (j) { return j.nationalite && j.poste; });
       var j = choix(pool, rng); if (!j) return null;
       var indices = [{ texte: 'Nationalité : ' + j.nationalite }, { texte: 'Poste : ' + (j.posteLabel || j.poste) }];
-      if (j.club && clubNom(j)) indices.push({ texte: 'Club au snapshot 2026/27 : ' + clubNom(j) + (ligueNom(j) ? ' (' + ligueNom(j) + ')' : '') });
+      if (j.club && clubNom(j)) indices.push({ texte: 'Club : ' + clubNom(j) + (ligueNom(j) ? ' (' + ligueNom(j) + ')' : '') });
       if (j.clubsHistoriques) indices.push({ texte: 'Clubs de sa carrière : ' + j.clubsHistoriques.join(', ') });
-      if (j.age != null) indices.push({ texte: 'Âge au snapshot : ' + j.age + ' ans' });
+      if (j.age != null) indices.push({ texte: 'Âge : ' + j.age + ' ans' });
       if (j.numero != null) indices.push({ texte: 'Numéro de maillot : ' + j.numero });
       if (j.epoque !== 'actuel') indices.push({ texte: 'Période : ' + j.epoque });
       if (j.palmares && typeof j.palmares === 'string') indices.push({ texte: 'Palmarès marquant : ' + j.palmares });
@@ -189,7 +191,7 @@
       var trois = melanger(F.JOUEURS.filter(function (j) { return j.club === c.id; }), rng).slice(0, 3);
       return defi({ famille: 'deduction', type: 'point-commun', format: p.format || 'deduction-collective',
         difficulte: difficulteClub(c),
-        question: 'Point commun : ' + trois.map(function (j) { return j.nom; }).join(', ') + ' jouent tous dans quel club au snapshot 2026/27 ?',
+        question: 'Point commun : ' + trois.map(function (j) { return j.nom; }).join(', ') + ' jouent tous dans quel club ?',
         indices: [{ texte: 'Pays du club : ' + c.pays }, { texte: 'Ville : ' + c.ville }],
         reponse: { valeur: c.nom }, entites: trois.map(function (j) { return j.id; }).concat([c.id]),
         source: sourceDe(c), parametres: p });
@@ -232,7 +234,7 @@
       var jeune = deux[0].age < deux[1].age ? deux[0] : deux[1];
       return defi({ famille: 'comparaison', type: 'comparaison-age', format: p.format || 'bataille-stats',
         difficulte: 3,
-        question: 'Qui est le plus jeune au snapshot 2026/27 : ' + deux[0].nom + ' ou ' + deux[1].nom + ' ?',
+        question: 'Qui est le plus jeune : ' + deux[0].nom + ' ou ' + deux[1].nom + ' ?',
         indices: [{ texte: 'Clubs : ' + clubNom(deux[0]) + ' contre ' + clubNom(deux[1]) }],
         choix: [deux[0].nom, deux[1].nom], reponse: { valeur: jeune.nom },
         entites: deux.map(function (j) { return j.id; }), source: sourceDe(jeune), parametres: p });
@@ -292,7 +294,7 @@
       var ordre = cinq.slice().sort(function (a, b) { return a.age - b.age; });
       return defi({ famille: 'classement', type: 'classement-age', format: p.format || 'blind-ranking',
         difficulte: 4,
-        question: 'Classe ces joueurs du plus jeune au plus âgé (snapshot 2026/27) : ' + cinq.map(function (j) { return j.nom; }).join(', ') + '. Noms séparés par des virgules.',
+        question: 'Classe ces joueurs du plus jeune au plus âgé : ' + cinq.map(function (j) { return j.nom; }).join(', ') + '. Noms séparés par des virgules.',
         indices: [{ texte: 'Clubs : ' + cinq.map(function (j) { return clubNom(j); }).join(', ') }],
         reponse: { valeur: ordre.map(function (j) { return j.nom; }).join(', '), type: 'ordre',
           aliases: [ordre.map(function (j) { return norm(j.nom); }).join(' ')] },
@@ -321,7 +323,7 @@
       var label = (F.POSTES.filter(function (x) { return x.code === poste; })[0] || {}).label || poste;
       return defi({ famille: 'creativite', type: 'draft-poste', format: p.format || 'draft',
         difficulte: 3,
-        question: 'Draft : il te faut un ' + label + ' (' + poste + '). Lequel de ces joueurs joue à ce poste au snapshot ?',
+        question: 'Draft : il te faut un ' + label + ' (' + poste + '). Lequel de ces joueurs joue à ce poste ?',
         indices: [{ texte: 'Regarde les postes, pas la réputation' }],
         choix: melanger([bon.nom].concat(distracteurs(bon.nom,
           F.JOUEURS.filter(function (j) { return j.poste !== poste; }).map(function (j) { return j.nom; }), 3, rng)), rng),
@@ -574,7 +576,6 @@
       enregistrerPerformance(d, { correct: v.correct, tempsMs: Date.now() - debut, indices: indicesVus, abandon: !!abandon });
       f.innerHTML = '<h3>' + (v.correct ? '✅ Bonne réponse, +' + pts + ' pts' : '❌ ' + (abandon ? 'Manche passée' : 'Raté')) + '</h3>' +
         '<p>Réponse : <b>' + esc(d.reponse.valeur) + '</b></p>' +
-        '<p class="foot-source">Source : ' + esc(d.source.nom) + ' · ' + esc(d.source.date || '') + ' · fiabilité ' + esc(d.fiabilite) + '</p>' +
         '<button class="btn btn-local" type="button" id="df-suite">Manche suivante</button>';
       f.querySelector('#df-suite').onclick = function () { partie.manche++; ecranManche(f); };
     }

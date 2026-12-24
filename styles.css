@@ -597,3 +597,18 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .compose-exemple-zero{display:grid;gap:7px;border:1px solid rgba(163,230,53,.45);border-radius:20px;padding:16px;margin:14px 0;background:rgba(163,230,53,.09);line-height:1.45}.zero-hero{grid-template-columns:1fr}.zero-hero h2{font-size:clamp(28px,8vw,42px)}.zero-reponse{font-size:30px!important;font-weight:950;text-align:center}.zero-ecarts{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}.zero-ecarts article{border:1px solid rgba(255,255,255,.16);border-radius:18px;padding:14px;background:rgba(255,255,255,.06);display:grid;gap:5px}.zero-ecarts strong{font-size:32px;color:var(--corail)}
 @media(max-width:380px){.compose-hero{grid-template-columns:112px 1fr;gap:12px;padding:13px}.compose-visuel.grand{width:112px;height:142px}.compose-choix .compose-visuel.grand{height:128px}.compose-recap.compact .compose-visuel{width:42px;height:42px;border-radius:13px}}
 @media(prefers-reduced-motion:reduce){.compose-choix:active{transform:none}}
+
+/* Guide intégré + signaler un bug */
+.btn-bug{text-decoration:none;display:inline-flex;align-items:center;justify-content:center}
+.guide-cible{outline:3px solid #A3E635!important;outline-offset:3px;box-shadow:0 0 0 6px rgba(163,230,53,.25),0 18px 40px rgba(0,0,0,.35)!important;position:relative;z-index:120}
+.guide-overlay{position:fixed;left:12px;right:12px;bottom:calc(82px + env(safe-area-inset-bottom));z-index:140;pointer-events:none}
+.guide-carte{pointer-events:auto;max-width:520px;margin:0 auto;background:linear-gradient(160deg,#2E1A52,#160B2E);border:1px solid rgba(163,230,53,.55);border-radius:20px;padding:16px 18px;box-shadow:0 24px 60px rgba(0,0,0,.55);color:#FFF7ED}
+.guide-carte h2{margin:2px 0 6px;font-size:1.25rem}
+.guide-carte p{margin:0 0 12px;line-height:1.45}
+.guide-compteur{color:#A3E635;font-weight:800;font-size:.8rem;letter-spacing:.06em;text-transform:uppercase}
+.guide-actions{display:flex;gap:8px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.guide-actions .btn{width:auto;margin:0;padding:12px 18px}
+@media (max-width:420px){.guide-overlay{left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom))}.guide-carte{padding:14px}}
+@media (prefers-reduced-motion:reduce){.guide-cible{box-shadow:none!important}}
+.zero-hero{grid-template-columns:1fr!important}
+.zero-hero h2{overflow-wrap:normal;word-break:normal}

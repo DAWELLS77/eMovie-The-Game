@@ -34,6 +34,8 @@
    sur des valeurs de jeu étiquetées « force », jamais un vote.
    Chargé à la demande (football.js puis defis-foot.js puis ce fichier). */
 (function (global) {
+  var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
+  function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
   var F = global.QIDUEL_FOOT || null;
   var D = global.QIDUEL_DEFIS_FOOT || null;
   if (!F && typeof require !== 'undefined') { try { F = require('./football.js'); } catch (e) { F = null; } }
@@ -202,12 +204,12 @@
     F003: ['Entraîneur mystère', 'Indices progressifs sur un entraîneur : nationalité, formation, statut, résumé, puis initiales.'],
     F004: ['Stade mystère', 'Indices progressifs sur un stade : pays, ville, capacité, inauguration, puis club résident.'],
     F005: ['Sélection mystère', 'Indices progressifs sur une sélection nationale : confédération, joueurs dans la bibliothèque, exemples, puis fédération.'],
-    F006: ['Le club du joueur', 'QCM éclair : dans quel club joue ce joueur au snapshot 2026/27 ?'],
+    F006: ['Le club du joueur', 'QCM éclair : dans quel club joue ce joueur ?'],
     F007: ['La nationalité du joueur', 'QCM éclair : quelle est la nationalité de ce joueur ?'],
-    F008: ['Le poste du joueur', 'QCM éclair : à quel poste joue ce joueur au snapshot 2026/27 ?'],
+    F008: ['Le poste du joueur', 'QCM éclair : à quel poste joue ce joueur ?'],
     F009: ['La ville du club', 'QCM éclair : dans quelle ville ce club est-il basé ?'],
     F010: ['La ligue du club', 'QCM éclair : dans quelle compétition ce club joue-t-il ?'],
-    F011: ['Joueur et club : vrai ou faux ?', 'Swipe : ce joueur joue-t-il vraiment dans ce club au snapshot 2026/27 ?'],
+    F011: ['Joueur et club : vrai ou faux ?', 'Swipe : ce joueur joue-t-il vraiment dans ce club ?'],
     F012: ['Nationalité : vrai ou faux ?', 'Swipe : cette nationalité est-elle bien celle du joueur ?'],
     F013: ['Poste : vrai ou faux ?', 'Swipe : ce poste est-il bien celui du joueur ?'],
     F014: ['Ville du club : vrai ou faux ?', 'Swipe : ce club est-il vraiment basé dans cette ville ?'],
@@ -291,36 +293,36 @@
     F023: ['Estimer l’année d’un titre.', 'Masquée : aucune année de titre vérifiée par club ou joueur dans football.js.'],
     F024: ['Tape ton estimation de la capacité usuelle du stade ; le plus proche marque le plus.', null],
     F025: ['Estimer un nombre de matchs.', 'Masquée : aucun nombre de matchs vérifié par joueur dans football.js.'],
-    F026: ['Trois joueurs du même club au snapshot 2026/27, un intrus d’un autre club : touche l’intrus.', null],
+    F026: ['Trois joueurs du même club, un intrus d’un autre club : touche l’intrus.', null],
     F027: ['Trois joueurs de la même nationalité, un intrus d’un autre pays : touche l’intrus.', null],
     F028: ['Trois clubs ayant gagné la Ligue des champions (palmarès vérifié), un qui ne l’a jamais gagnée : touche l’intrus.', null],
-    F029: ['Trois joueurs au même poste au snapshot 2026/27, un intrus à un autre poste : touche l’intrus.', null],
+    F029: ['Trois joueurs au même poste, un intrus à un autre poste : touche l’intrus.', null],
     F030: ['Intrus selon l’entraîneur commun.', 'Masquée : aucun entraîneur actuel structuré par club dans football.js (statut des entraîneurs partiel et historique).'],
-    F031: ['Replace les clubs d’une légende dans l’ordre de sa carrière, selon la bibliothèque des légendes.', null],
+    F031: ['Replace les clubs d’une légende dans l’ordre de sa carrière.', null],
     F032: ['Frise des transferts célèbres.', 'Masquée : aucun transfert daté vérifié dans football.js.'],
     F033: ['Frise des vainqueurs d’une coupe.', 'Masquée : aucune liste de vainqueurs par année vérifiée dans football.js.'],
-    F034: ['Replace quatre joueurs du plus âgé au plus jeune, âges au snapshot 2026/27 (dates de naissance exactes absentes, âges tous différents).', null],
+    F034: ['Replace quatre joueurs du plus âgé au plus jeune, âges (dates de naissance exactes absentes, âges tous différents).', null],
     F035: ['Frise des Ballons d’or.', 'Masquée : aucune liste des Ballons d’or par année vérifiée dans football.js.'],
     F036: ['Une suite de clubs s’affiche dans l’ordre : de quelle légende s’agit-il ?', null],
     F037: ['Parcours des bancs d’un entraîneur.', 'Masquée : aucun parcours de clubs vérifié par entraîneur dans football.js.'],
-    F038: ['Parcours des numéros portés.', 'Masquée : seul le numéro au snapshot 2026/27 existe, aucun historique de numéros.'],
+    F038: ['Parcours des numéros portés.', 'Masquée : seul le numéro existe, aucun historique de numéros.'],
     F039: ['Parcours en phase à élimination directe de la Ligue des champions, tour par tour : quel club a suivi cette route vers le titre ?', null],
-    F040: ['Coéquipiers successifs.', 'Masquée : aucun historique de coéquipiers vérifié ; seuls les effectifs au snapshot existent.'],
+    F040: ['Coéquipiers successifs.', 'Masquée : aucun historique de coéquipiers vérifié ; seuls les effectifs existent.'],
     F041: ['Cite une légende de la bibliothèque ayant joué dans les deux clubs annoncés.', null],
-    F042: ['Cite un joueur du club annoncé et de la nationalité annoncée, au snapshot 2026/27.', null],
+    F042: ['Cite un joueur du club annoncé et de la nationalité annoncée.', null],
     F043: ['Morpion club × trophée.', 'Masquée : aucun palmarès individuel vérifié par joueur dans football.js.'],
-    F044: ['Cite un joueur au poste annoncé et de la nationalité annoncée, au snapshot 2026/27.', null],
+    F044: ['Cite un joueur au poste annoncé et de la nationalité annoncée.', null],
     F045: ['Morpion entraîneur × club.', 'Masquée : aucun lien entraîneur–club actuel structuré et vérifié dans football.js.'],
     F046: ['Top des buteurs d’un club.', 'Masquée : aucun classement de buteurs vérifié dans football.js.'],
     F047: ['Top des buteurs d’une sélection.', 'Masquée : aucun classement de buteurs vérifié dans football.js.'],
     F048: ['Top des transferts les plus chers.', 'Masquée : aucun montant de transfert vérifié dans football.js.'],
     F049: ['Retrouve les 8 clubs les plus titrés en championnat parmi les palmarès vérifiés de la bibliothèque ; trois erreurs maximum.', null],
     F050: ['Top des joueurs les plus capés.', 'Masquée : aucun nombre de sélections vérifié par joueur dans football.js.'],
-    F051: ['Cite, chacun son tour et sans répéter, un joueur du club annoncé au snapshot 2026/27.', null],
+    F051: ['Cite, chacun son tour et sans répéter, un joueur du club annoncé.', null],
     F052: ['Cite, chacun son tour et sans répéter, un joueur de la nationalité annoncée.', null],
     F053: ['Cite, chacun son tour et sans répéter, un club ayant gagné la Ligue des champions (palmarès vérifié).', null],
     F054: ['Cite, chacun son tour et sans répéter, un club du championnat annoncé.', null],
-    F055: ['Cite, chacun son tour et sans répéter, un gardien de but de la bibliothèque au snapshot 2026/27.', null],
+    F055: ['Cite, chacun son tour et sans répéter, un gardien de but de la bibliothèque.', null],
     F056: ['Chaîne de coéquipiers : chaque joueur cité doit jouer dans le même club que le précédent, sans répétition.', null],
     F057: ['Chaîne de clubs : chaque club cité doit partager une légende de la bibliothèque avec le club précédent, sans répétition.', null],
     F058: ['Chaîne alphabétique : chaque joueur cité commence par la dernière lettre du joueur précédent, sans répétition.', null],
@@ -341,12 +343,12 @@
     F073: ['Blind test : commentaire de but.', 'Masquée : aucun extrait audio avec droits d’utilisation (commentaire de but).'],
     F074: ['Blind test : hymne national instrumental du domaine public (United States Navy Band), extrait de 15 secondes : de quel pays ?', null],
     F075: ['Blind test : nom de joueur scandé.', 'Masquée : aucun extrait audio avec droits d’utilisation (nom scandé).'],
-    F076: ['Décode les emojis : drapeau de la nationalité, ligne de poste et numéro au snapshot désignent un joueur parmi quatre.', null],
+    F076: ['Décode les emojis : drapeau de la nationalité, ligne de poste et numéro désignent un joueur parmi quatre.', null],
     F077: ['Décode les emojis : drapeau du pays, couleur du club et titres de champion désignent un club parmi quatre.', null],
     F078: ['Décode les emojis d’une finale de Coupe du monde : affiche, score et année vérifiés.', null],
     F079: ['Code emojis d’un surnom.', 'Masquée : aucun surnom vérifié par joueur ou club dans football.js.'],
     F080: ['Code emojis d’un transfert.', 'Masquée : aucun transfert vérifié dans football.js.'],
-    F081: ['Associe chaque joueur à son club au snapshot 2026/27, quatre paires.', null],
+    F081: ['Associe chaque joueur à son club, quatre paires.', null],
     F082: ['Associe chaque club résident à son stade, quatre paires.', null],
     F083: ['Associe chaque joueur à sa nationalité, quatre paires.', null],
     F084: ['Paires surnom et joueur.', 'Masquée : aucun surnom vérifié par joueur dans football.js.'],
@@ -354,7 +356,7 @@
     F086: ['Blind ranking par buts.', 'Masquée : aucun total de buts vérifié par joueur dans football.js.'],
     F087: ['Blind ranking par valeur de transfert.', 'Masquée : aucune valeur de transfert vérifiée dans football.js.'],
     F088: ['Place cinq clubs un par un, sans voir la suite, du plus titré en championnat au moins titré (palmarès vérifié).', null],
-    F089: ['Place cinq joueurs un par un, sans voir la suite, du plus âgé au plus jeune (âge au snapshot 2026/27).', null],
+    F089: ['Place cinq joueurs un par un, sans voir la suite, du plus âgé au plus jeune .', null],
     F090: ['Blind ranking par sélections.', 'Masquée : aucun nombre de sélections vérifié par joueur dans football.js.'],
     F091: ['Draft : choisis 5 joueurs (gardien, défenseur, milieu, attaquant + un libre) sous le budget ; score sur la force étiquetée et les liens.', null],
     F092: ['Enchères : mise tes points sur la star proposée ; si ta mise atteint son coût caché, tu marques sa force étiquetée moins ta mise.', null],
@@ -538,7 +540,7 @@
     if (!pool) return { ok: false, pool: 0, raison: 'Variante sans données vérifiées dans football.js.' };
     if (pool.length < 12)
       return { ok: false, pool: pool.length, raison: 'Données vérifiées insuffisantes : ' + pool.length + ' entités complètes (12 minimum).' };
-    return { ok: true, pool: pool.length, raison: pool.length + ' entités vérifiées dans la bibliothèque football.' };
+    return { ok: true, pool: pool.length, raison: pool.length + ' entités.' };
   }
 
   /* ---------- génération des 300 fiches ---------- */
@@ -605,9 +607,9 @@
             code: code, nom: nom, univers: UNIVERS[lettre].cle, universNom: UNIVERS[lettre].nom,
             icone: UNIVERS[lettre].icone, moteur: moteur.code, moteurNom: moteur.nom,
             interaction: moteur.interaction, variante: v + 1, sujet: sujet,
-            description: description, statut: statut, raison: raison,
-            statutOnline: statutOnline, raisonOnline: raisonOnline,
-            points: POINTS_TEXTE[moteur.code] || 'Points selon le moteur, annoncés avant la partie.',
+            description: texteJoueur(description), statut: statut, raison: texteJoueur(raison),
+            statutOnline: statutOnline, raisonOnline: texteJoueur(raisonOnline),
+            points: texteJoueur(POINTS_TEXTE[moteur.code] || 'Points du moteur, annoncés avant la partie.'),
           });
         }
       });
@@ -1040,7 +1042,7 @@
     }
     return null;
   }
-  function genererUne(code, niveau, rng) {
+  function genererUneBrute(code, niveau, rng) {
     if (code[0] === 'A' || code[0] === 'C' || DATA_F_EXTRA[code])
       return genererAC(code, rng);
     var j, c, e, s, l, vrai, affiche, autre;
@@ -1050,8 +1052,8 @@
         return { entiteId: j.id, reponse: j.nom, source: sourceDe(j),
           question: 'Qui est ce joueur ? Révèle les indices un par un, ou réponds dès que tu sais.',
           indices: ['Nationalité : ' + j.nationalite, 'Poste : ' + (j.posteLabel || j.poste),
-            'Championnat : ' + ligueDeClub(clubDe(j)), 'Âge au snapshot : ' + j.age + ' ans · numéro ' + j.numero,
-            'Club au snapshot 2026/27 : ' + clubDe(j).nom] };
+            'Championnat : ' + ligueDeClub(clubDe(j)), 'Âge : ' + j.age + ' ans · numéro ' + j.numero,
+            'Club : ' + clubDe(j).nom] };
       case 'F002':
         c = choix(poolClubs(niveau), rng); if (!c) return null;
         var eff = F.JOUEURS.filter(function (x) { return x.club === c.id; }).length;
@@ -1093,7 +1095,7 @@
             'Première lettre : ' + l.nom[0].toUpperCase() + ' · ' + l.nom.replace(/[^A-Za-zÀ-ÿ]/g, '').length + ' lettres'] };
       case 'F006':
         j = choix(poolJoueurs(niveau), rng); if (!j) return null;
-        return qcm(j, 'Dans quel club joue ' + j.nom + ' au snapshot 2026/27 ?', clubDe(j).nom,
+        return qcm(j, 'Dans quel club joue ' + j.nom + ' ?', clubDe(j).nom,
           F.CLUBS.map(function (x) { return x.nom; }), rng);
       case 'F007':
         j = choix(poolJoueurs(niveau), rng); if (!j) return null;
@@ -1101,7 +1103,7 @@
           F.JOUEURS.map(function (x) { return x.nationalite; }), rng);
       case 'F008':
         j = choix(poolJoueurs(niveau), rng); if (!j) return null;
-        return qcm(j, 'À quel poste joue ' + j.nom + ' au snapshot 2026/27 ?', j.posteLabel || j.poste,
+        return qcm(j, 'À quel poste joue ' + j.nom + ' ?', j.posteLabel || j.poste,
           F.POSTES.map(function (x) { return x.label; }), rng);
       case 'F009':
         c = choix(poolClubs(niveau), rng); if (!c) return null;
@@ -1115,8 +1117,8 @@
         j = choix(poolJoueurs(niveau), rng); if (!j) return null;
         vrai = rng() < 0.5;
         affiche = vrai ? clubDe(j).nom : choix(F.CLUBS.filter(function (x) { return x.id !== j.club; }), rng).nom;
-        return vf(j, j.nom + ' joue à ' + affiche + ' (snapshot 2026/27).', vrai,
-          j.nom + ' joue à ' + clubDe(j).nom + ' au snapshot 2026/27.');
+        return vf(j, j.nom + ' joue à ' + affiche + '.', vrai,
+          j.nom + ' joue à ' + clubDe(j).nom + '.');
       case 'F012':
         j = choix(poolJoueurs(niveau), rng); if (!j) return null;
         vrai = rng() < 0.5;
@@ -1266,7 +1268,7 @@
   function questionNom(entiteId, question, valides, extra) {
     var q = { format: 'nom', entiteId: entiteId, question: question,
       reponse: valides[0], valides: valides.slice(),
-      explication: 'Réponse valide vérifiée dans la bibliothèque football.' };
+      explication: 'Réponse valide vérifiée .' };
     if (extra) Object.keys(extra).forEach(function (k) { q[k] = extra[k]; });
     return q;
   }
@@ -1327,7 +1329,7 @@
         var trois = distincts(g.membres, 3, rng, function (j) { return j.nom; });
         var intrus = choix(joueurs.filter(function (j) { return cleFn(j) !== g.cle; }), rng);
         if (trois.length < 3 || !intrus) return null;
-        var libelle = code === 'F026' ? 'jouent à ' + g.cle + ' au snapshot 2026/27'
+        var libelle = code === 'F026' ? 'jouent à ' + g.cle + ''
           : code === 'F027' ? 'sont de nationalité ' + g.cle
           : 'jouent au poste de ' + g.cle.toLowerCase();
         return questionChoix(intrus.id,
@@ -1366,11 +1368,11 @@
         if (liste.length < 4) return null;
         var ordreAge = liste.slice().sort(function (x, y) { return y.age - x.age; });
         return { format: 'ordre', entiteId: ordreAge.map(function (j) { return j.id; }).join('/'),
-          question: 'Replace ces joueurs du plus âgé au plus jeune (âge au snapshot 2026/27), en les touchant un par un.',
+          question: 'Replace ces joueurs du plus âgé au plus jeune , en les touchant un par un.',
           elements: melanger(liste.map(function (j) { return j.nom; }), rng),
           ordre: ordreAge.map(function (j) { return j.nom; }),
           reponse: ordreAge.map(function (j) { return j.nom; }).join(' → '),
-          explication: 'Âges au snapshot : ' + ordreAge.map(function (j) {
+          explication: 'Âges : ' + ordreAge.map(function (j) {
             return j.nom + ' (' + j.age + ' ans)'; }).join(', ') + '.',
           source: sourceDe(liste[0]) };
       }
@@ -1410,7 +1412,7 @@
         }).map(function (j) { return j.nom; });
         return questionNom(cible.id,
           'Morpion club × pays : cite un joueur de ' + clubDe(cible).nom +
-          ' de nationalité ' + cible.nationalite + ' (snapshot 2026/27).', valides042,
+          ' de nationalité ' + cible.nationalite + '.', valides042,
           { source: sourceDe(cible) });
       }
       case 'F044': {
@@ -1423,7 +1425,7 @@
         return questionNom(cible.id,
           'Morpion poste × pays : cite un joueur au poste de ' +
           (cible.posteLabel || cible.poste).toLowerCase() + ' de nationalité ' +
-          cible.nationalite + ' (snapshot 2026/27).', valides044,
+          cible.nationalite + '.', valides044,
           { source: sourceDe(cible) });
       }
       /* M10 Top caché */
@@ -1447,7 +1449,7 @@
           g = groupeAleatoire(joueursTous, function (j) { return clubDe(j).nom; }, 8, rng);
           if (!g) return null;
           valides = g.membres.map(function (j) { return j.nom; });
-          question = 'Rafale : cite un joueur de ' + g.cle + ' au snapshot 2026/27, sans répéter un nom déjà donné dans cette manche.';
+          question = 'Rafale : cite un joueur de ' + g.cle + ', sans répéter un nom déjà donné dans cette manche.';
           entiteId = 'club-' + norm(g.cle);
         } else if (code === 'F052') {
           g = groupeAleatoire(joueursTous, function (j) { return j.nationalite; }, 8, rng);
@@ -1470,7 +1472,7 @@
         } else {
           valides = joueursTous.filter(function (j) { return j.poste === 'GB'; })
             .map(function (j) { return j.nom; });
-          question = 'Rafale : cite un gardien de but de la bibliothèque au snapshot 2026/27, sans répéter un nom déjà donné dans cette manche.';
+          question = 'Rafale : cite un gardien de but de la bibliothèque, sans répéter un nom déjà donné dans cette manche.';
           entiteId = 'gardiens';
         }
         if (valides.length < 3) return null;
@@ -1482,7 +1484,7 @@
         if (code === 'F056') {
           cible = choix(joueurs, rng);
           depart = { type: 'joueur', nom: cible.nom, club: clubDe(cible).nom };
-          regle = 'Chaque joueur cité doit jouer dans le même club que le joueur précédent (snapshot 2026/27), sans répétition.';
+          regle = 'Chaque joueur cité doit jouer dans le même club que le joueur précédent, sans répétition.';
           entiteChaine = cible.id;
         } else if (code === 'F057') {
           var clubsLeg = [];
@@ -1541,7 +1543,7 @@
         return { format: 'chaine', entiteId: entiteChaine,
           question: 'Chaîne — départ : ' + depart.nom + '. ' + regle,
           depart: depart, regle: regle, reponse: depart.nom,
-          explication: 'Lien vérifié dans la bibliothèque football (snapshot 2026/27 et légendes).' };
+          explication: 'Lien vérifié  (snapshot 2026/27 et légendes).' };
       }
       /* M13 De A à Z */
       case 'F061': case 'F062': case 'F063': case 'F064': {
@@ -1555,7 +1557,7 @@
             .map(function (j) { return j.nom; });
           return questionNom(cible.id,
             'Initiales : ' + ini + ' — poste : ' + (cible.posteLabel || cible.poste) +
-            ', club au snapshot : ' + clubDe(cible).nom + '. Cite un joueur portant ces initiales.',
+            ', club : ' + clubDe(cible).nom + '. Cite un joueur portant ces initiales.',
             valides064, { rafale: true, source: sourceDe(cible) });
         }
         var poolLettre = code === 'F062' ? clubs : joueursTous;
@@ -1655,7 +1657,7 @@
         }), 3, rng, function (j) { return j.nom; }).map(function (j) { return j.nom; });
         if (autres.length < 3) return null;
         return questionChoix(cible.id,
-          'Décode les emojis : ' + codeEmoji + ' — drapeau de la nationalité, ligne de poste, numéro au snapshot. Qui est ce joueur ?',
+          'Décode les emojis : ' + codeEmoji + ' — drapeau de la nationalité, ligne de poste, numéro. Qui est ce joueur ?',
           cible.nom, autres, rng,
           { explication: codeEmoji + ' = ' + cible.nom + ' (' + cible.nationalite + ', ' +
               (cible.posteLabel || cible.poste) + ', numéro ' + cible.numero + ' à ' + clubDe(cible).nom + ').',
@@ -1704,7 +1706,7 @@
           cartes.push({ texte: pr[0], cote: 'gauche' });
           cartes.push({ texte: pr[1], cote: 'droite' });
         });
-        var questionPaires = code === 'F081' ? 'Associe chaque joueur à son club au snapshot 2026/27.'
+        var questionPaires = code === 'F081' ? 'Associe chaque joueur à son club.'
           : code === 'F083' ? 'Associe chaque joueur à sa nationalité.'
           : code === 'F082' ? 'Associe chaque club résident à son stade.'
           : 'Associe chaque entraîneur à l’équipe associée dans sa fiche (statut vérifié).';
@@ -1732,8 +1734,8 @@
           cinq = distincts(joueurs, 5, rng, function (j) { return j.age; });
           if (cinq.length < 5) return null;
           ordreBlind = cinq.slice().sort(function (x, y) { return y.age - x.age; });
-          questionBlind = 'Blind ranking : place les joueurs un par un, sans voir la suite, du plus âgé (place 1) au plus jeune (place 5). Âge au snapshot 2026/27.';
-          explicationBlind = 'Classement des âges au snapshot : ' + ordreBlind.map(function (j) {
+          questionBlind = 'Blind ranking : place les joueurs un par un, sans voir la suite, du plus âgé (place 1) au plus jeune (place 5). Âge 2026/27.';
+          explicationBlind = 'Classement des âges : ' + ordreBlind.map(function (j) {
             return j.nom + ' (' + j.age + ' ans)'; }).join(' > ') + '.';
         }
         return { format: 'blind', entiteId: ordreBlind.map(function (e) { return e.id; }).join('/'),
@@ -1822,6 +1824,11 @@
       }
     }
     return null;
+  }
+
+  function genererUne(code, niveau, rng) {
+    var q = genererUneBrute(code, niveau, rng);
+    return q && TJ ? TJ.nettoyerObjet(q) : q;
   }
 
   /* ---------- partie locale : état, tours, points, fin, revanche ---------- */
@@ -2925,7 +2932,7 @@
         '<button class="suggestion" type="button" id="c300-passer">Passer</button>';
     } else if (fiche.moteur === 'M03') {
       corps = '<div class="c300-swipe" id="c300-carte-swipe" role="group" aria-label="Affirmation à juger">' +
-        '<p>' + esc(actuel.question) + '</p><p class="c300-meta">← balaye à gauche si c’est faux · à droite si c’est vrai →</p></div>' +
+        '<p>' + esc(texteJoueur(actuel.question)) + '</p><p class="c300-meta">← balaye à gauche si c’est faux · à droite si c’est vrai →</p></div>' +
         '<p class="c300-meta">🔥 Série : ' + actuel.serie + ' · multiplicateur ×' +
         actuel.multiplicateur.toFixed(2).replace('.', ',') + '</p>' +
         '<div class="c300-vf"><button class="btn c300-faux" type="button" id="c300-faux">✗ FAUX</button>' +
@@ -3031,7 +3038,7 @@
     var f = montrer(
       '<p class="partie-etape">' + esc(fiche.nom) + ' · Manche ' + actuel.manche + '/' +
       actuel.totalManches + ' · Au tour de <b>' + esc(actuel.participant.nom) + '</b></p>' +
-      (fiche.moteur === 'M03' ? '' : '<h2>' + esc(actuel.question) + '</h2>') +
+      (fiche.moteur === 'M03' ? '' : '<h2>' + esc(texteJoueur(actuel.question)) + '</h2>') +
       (chronoSec ? '<div class="chrono"><div class="chrono-barre" id="c300-chrono-barre"></div></div>' +
         '<p class="partie-note" id="c300-chrono-texte"></p>' : '') +
       corps + scoresHtml() +
@@ -3097,8 +3104,7 @@
               ') contrast(1.4) blur(' + Math.max(0, flou - 8) + 'px)';
           zoneImage.innerHTML = '<figure class="c300-figure c300-figure-image"><img class="c300-image" src="' +
             actuel.image.src + '" alt="Image à reconnaître" style="' + styleImg +
-            '"></figure><p class="foot-source">Image du lot vérifié · ' +
-            esc(actuel.image.licence || '') + '</p>';
+            '"></figure>';
         } else chargerVisuels(function (ok) {
           if (repondu || !zoneImage.isConnected) return;
           var V = global.EMOVIE_VISUELS;
@@ -3119,9 +3125,7 @@
             : (etape >= 5 ? 'normale' : 'masquee');
           var niveauImage = Math.max(1, 6 - etape);
           zoneImage.innerHTML = '<div class="vis-centre">' +
-            V.htmlRessource(ressource, transformation, niveauImage, 200) + '</div>' +
-            '<p class="foot-source">Image existante : ' + esc(ressource.source) +
-            ' · ' + esc(ressource.licence) + '</p>';
+            V.htmlRessource(ressource, transformation, niveauImage, 200) + '</div>' ;
           peindreAtlas(zoneImage);
         });
         var boutonDevoiler = f.querySelector('#c300-indice');
@@ -3297,7 +3301,7 @@
         : res.points > 0 ? '🟡 Partiellement juste'
         : '❌ Raté') + '</h2>' +
       '<p class="c300-points">+' + res.points + ' pts</p></div>' +
-      '<p class="c300-reponse">' + esc(res.explication) + '</p>' +
+      '<p class="c300-reponse">' + esc(texteJoueur(res.explication)) + '</p>' +
       (res.imageRevelation
         ? '<figure class="c300-figure"><img class="c300-image" src="' + res.imageRevelation.src + '" alt="' +
           esc(res.imageRevelation.nom || 'Image de la réponse') + '">' +
@@ -3514,7 +3518,7 @@
   function htmlQuestionOnline(etat, fiche, brouillon) {
     var d = etat.donnees_publiques || {};
     var b = brouillon || brouillonVide('');
-    var question = '<h2>' + esc(etat.question) + '</h2>';
+    var question = '<h2>' + esc(texteJoueur(etat.question)) + '</h2>';
     var passer = '<button class="suggestion" type="button" id="c300-on-passer">Passer</button>';
     var champSaisie = function (placeholder, typeInput) {
       return '<label class="sr" for="c300-on-reponse">Ta réponse</label>' +
@@ -3537,7 +3541,7 @@
     }
     if (fiche.moteur === 'M03') {
       return '<div class="c300-swipe" id="c300-on-carte" role="group" aria-label="Affirmation à juger">' +
-        '<p>' + esc(etat.question) + '</p><p class="c300-meta">← balaye à gauche si c’est faux · à droite si c’est vrai →</p></div>' +
+        '<p>' + esc(texteJoueur(etat.question)) + '</p><p class="c300-meta">← balaye à gauche si c’est faux · à droite si c’est vrai →</p></div>' +
         '<p class="c300-meta">🔥 Ta série : ' + (etat.moi ? etat.moi.serie : 0) +
         ' · multiplicateur ×' + multiplicateurSerie(etat.moi ? etat.moi.serie : 0).toFixed(2).replace('.', ',') + '</p>' +
         '<div class="c300-vf"><button class="btn c300-faux" type="button" id="c300-on-faux">✗ FAUX</button>' +
@@ -3569,7 +3573,7 @@
           : d.categorie ? 'Catégorie : ' + d.categorie + (d.lettre ? ' · lettre ' + d.lettre : '')
           : '';
         return question +
-          (metaNom ? '<p class="c300-indice">' + esc(metaNom) + '</p>' : '') +
+          (metaNom ? '<p class="c300-indice">' + esc(texteJoueur(metaNom)) + '</p>' : '') +
           champSaisie('Tape le nom, les fautes sont tolérées') +
           '<div id="c300-on-suggestions" class="c300-suggestions"></div>' +
           '<button class="btn btn-local" type="button" id="c300-on-valider">Valider</button> ' + passer;
@@ -3865,9 +3869,9 @@
           '<p class="partie-note" id="c300-on-chrono-texte"></p>' : '<p class="partie-note">Sans chrono : la révélation arrive quand tout le monde a répondu.</p>');
       if (etat.moi && !etat.moi.participant) {
         corps += '<p class="salon-alerte">Partie déjà commencée sans toi : tu pourras jouer à la revanche.</p>' +
-          '<h2>' + esc(etat.question) + '</h2>';
+          '<h2>' + esc(texteJoueur(etat.question)) + '</h2>';
       } else if (etat.moi && etat.moi.a_repondu) {
-        corps += '<h2>' + esc(etat.question) + '</h2>' +
+        corps += '<h2>' + esc(texteJoueur(etat.question)) + '</h2>' +
           '<p>✅ Réponse envoyée. Le verdict arrive quand tout le monde a répondu' +
           (etat.chrono_sec ? ' ou à la fin du chrono' : '') + ' — personne ne voit la réponse avant.</p>';
       } else {
@@ -3880,8 +3884,8 @@
       var rev = etat.revelation || {};
       corps += '<p class="partie-etape">' + (etat.phase === 'fini' ? 'Partie terminée' :
         'Révélation · manche ' + etat.manche + '/' + etat.manches) + '</p>' +
-        '<h2>' + esc(etat.question) + '</h2>' +
-        '<p>✅ <b>' + esc(rev.reponse) + '</b></p><p>' + esc(rev.explication) + '</p>' +
+        '<h2>' + esc(texteJoueur(etat.question)) + '</h2>' +
+        '<p>✅ <b>' + esc(rev.reponse) + '</b></p><p>' + esc(texteJoueur(rev.explication)) + '</p>' +
         (rev.source ? '<details class="c300-credits"><summary>Crédits</summary><p>' + esc(rev.source.nom || '') + '</p></details>' : '') +
         '<ol class="classement-partie">' + (rev.resultats || []).map(function (x) {
           return '<li><span>' + (x.correct ? '✅' : '❌') + ' ' + esc(x.pseudo) + (x.moi ? ' (toi)' : '') +

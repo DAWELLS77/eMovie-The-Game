@@ -9,6 +9,8 @@
    Transformations non destructives (CSS) : normale, floutée, assombrie,
    silhouette, masquée, zoom, révélation progressive, gris, contraste. */
 (function (global) {
+  var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
+  function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
   'use strict';
   var DATA = global.EMOVIE_VISUELS_DATA ||
     (typeof require !== 'undefined' ? require('./visuels-data.js') : null);
@@ -244,8 +246,7 @@
     f.innerHTML = '<h2>👁️ Reconnaissance visuelle foot</h2>' +
       '<p>' + RESSOURCES.length + ' ressources référencées : ' + nbLogos +
       ' logos de clubs, ' + nbPort + ' portraits de joueurs, sélections, ' +
-      'compétitions, maillots et stades en replis dessinés. Sources et ' +
-      'licences étiquetées, aucun hotlink, jamais d’image cassée.</p>' +
+      'compétitions, maillots et stades en replis dessinés.</p>' +
       '<div class="filtres"><label>Difficulté<select id="vis-diff">' +
       [1, 2, 3, 4, 5].map(function (n) {
         return '<option value="' + n + '"' + (n === 3 ? ' selected' : '') +
@@ -274,8 +275,7 @@
       clubs.map(function (r) {
         return '<figure>' + htmlRessource(r, 'normale', 1, 72) +
           '<figcaption>' + esc(r.entiteNom) + '</figcaption></figure>'; }).join('') +
-      '</div><p class="foot-source">Source : football-logos.cc via iFutiball · ' +
-      esc(LICENCE) + '</p>';
+      '</div>';
     peindre(zone);
   }
   function ecranAdmin(f) {
@@ -342,7 +342,6 @@
         : '❌ ' + (valeur ? 'Raté' : 'Manche passée')) + '</h3>' +
         '<div class="vis-centre">' + htmlRessource(m.ressource, 'normale', 1, 160) + '</div>' +
         '<p>Réponse : <b>' + esc(m.reponse) + '</b></p>' +
-        '<p class="foot-source">Source : ' + esc(m.source) + ' · ' + esc(m.licence) + '</p>' +
         '<button class="btn btn-local" type="button" id="vis-suite">Manche suivante</button>';
       peindre(f);
       f.querySelector('#vis-suite').onclick = function () {

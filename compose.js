@@ -5,6 +5,8 @@
    valeurs de jeu eMovie étiquetées, jamais des notes officielles ni
    des valeurs marchandes. Aucune statistique inventée. */
 (function (global) {
+  var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
+  function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
   function norm(s) { return String(s == null ? '' : s).toLowerCase().normalize('NFD')
     .replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim(); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
@@ -625,7 +627,7 @@
         'Pool naturel : les noms sortent mélangés sans équilibrage forcé. Une partie peut enchaîner plusieurs légendes ou plusieurs profils faibles.',
         univers === 'anime' ? 'Pool : personnages anime de la base eMovie vérifiée, avec œuvre, rôle et genre quand la base les donne.'
           : univers === 'cinema' ? 'Pool : acteurs et actrices de la base cinéma eMovie, avec poste de braquage de jeu, nationalité et naissance quand la base les donne.'
-          : 'Pool : joueurs de la base football eMovie. Actifs = effectifs du snapshot de la base ; Légendes = les 20 légendes curées ; Mixte = les deux. Un championnat choisi ne garde que les actifs de ce championnat.',
+          : 'Pool : joueurs de la base football eMovie. Actifs = effectifs actuels ; Légendes = les 20 légendes curées ; Mixte = les deux. Un championnat choisi ne garde que les actifs de ce championnat.',
         'Tours : 1 joueur compose seul ; à 2, on alterne un slot chacun. En Duel draft croisé, ordre serpent J1, J2, J2, J1… pour compenser le premier choix.',
         'Doublons : un même joueur ne peut jamais apparaître deux fois dans la partie. « Sans doublon de club » interdit en plus deux joueurs du même club dans une même composition (club historique pour une légende).',
         univers === 'anime' ? 'Socle : au moins un personnage secondaire, antagoniste ou de soutien si la contrainte est activée. Pas que des héros.'
@@ -665,8 +667,8 @@
     var out = [];
     function ajouter(liste, question, valeur, unite, explication, image, label) {
       if (!isFinite(valeur)) return;
-      liste.push({ id: 'zero-' + univers + '-' + liste.length, question: question,
-        valeur: Number(valeur), unite: unite || '', explication: explication || '',
+      liste.push({ id: 'zero-' + univers + '-' + liste.length, question: texteJoueur(question),
+        valeur: Number(valeur), unite: unite || '', explication: texteJoueur(explication || ''),
         image: image || null, label: label || '' });
     }
     if (univers === 'football') {
@@ -680,7 +682,7 @@
       }
       ((F && F.CLUBS) || []).forEach(function (c) {
         if (c.palmares) ajouter(out,
-          'Combien de titres de champion compte ' + c.nom + ' dans le palmarès vérifié eMovie (fin 2025-26) ?',
+          'Combien de titres de champion compte ' + c.nom + ' ?',
           c.palmares.championnats, 'titres', c.nom + ' : ' + c.palmares.championnats + ' titre(s) de champion.', null, c.nom);
       });
       return out;

@@ -7,6 +7,8 @@
    Valeurs de construction = points de jeu, jamais valeur marchande réelle.
    Online : contrat seulement, serveur Supabase non branché, aucun faux salon. */
 (function (global) {
+  var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
+  function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
   var F = global.QIDUEL_FOOT, D = global.QIDUEL_DEFIS_FOOT, CAT = global.QIDUEL_CATALOGUE;
   if (typeof require !== 'undefined') {
     try { F = F || require('./football.js'); } catch (e) {}
