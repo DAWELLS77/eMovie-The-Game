@@ -63,6 +63,7 @@
         nationalite: j.nationalite || '—', age: j.age || null, epoque: 'actuel',
         forceJeu: force, cout: Math.round(force * 1.2),
         imageAtlas: portraits[j.nom] != null ? portraits[j.nom] : null,
+        imageV48: (global.EMOVIE_FOOT_PORTRAITS_V48 || {}).map ? global.EMOVIE_FOOT_PORTRAITS_V48.map[j.id] || null : null,
         indicesCourts: [j.nationalite || 'Nationalité non précisée', LIGUES[ligueId] || club.pays || 'Championnat non précisé'],
         socle5: LIGNES[j.poste] === 'Défense',
         socle3: ['Défense', 'Milieu', 'Gardiens'].indexOf(LIGNES[j.poste]) >= 0, _norm: norm(j.nom + ' ' + club.nom + ' ' + (j.posteLabel || j.poste)) };
@@ -76,6 +77,7 @@
         ligue: 'Légendes', nationalite: j.nationalite || '—', age: null,
         epoque: 'legende', periode: j.epoque, palmares: j.palmares,
         forceJeu: 90, cout: 75, imageAtlas: portraits[j.nom] != null ? portraits[j.nom] : null,
+        imageV48: (global.EMOVIE_FOOT_PORTRAITS_V48 || {}).map ? global.EMOVIE_FOOT_PORTRAITS_V48.map[j.id] || null : null,
         indicesCourts: [j.nationalite || 'Nationalité non précisée', j.epoque || 'Légende'],
         socle5: LIGNES[j.poste] === 'Défense',
         socle3: ['Défense', 'Milieu', 'Gardiens'].indexOf(LIGNES[j.poste]) >= 0, _norm: norm(j.nom + ' ' + (j.clubsHistoriques || [''])[0] + ' ' + j.poste) });
@@ -137,7 +139,15 @@
       var m = String(q.question || '').match(/personnages de (.+)\./);
       (q.reponse || []).forEach(function (nom) { ajouter(nom, m ? m[1] : null, null, null); });
     });
-    return Object.keys(parNom).map(function (k) { return parNom[k]; });
+    var packImg = global.EMOVIE_ANIME_IMAGES_V48;
+    return Object.keys(parNom).map(function (k) { var e = parNom[k];
+      if (packImg && packImg.images) { var cle = norm(e.label) + '|' + norm(e.club);
+        var chemin = (packImg.parNomOeuvre || {})[cle];
+        if (!chemin) { var prefixe = norm(e.label) + '|';
+          Object.keys(packImg.parNomOeuvre || {}).some(function (c) {
+            if (c.indexOf(prefixe) === 0) { chemin = packImg.parNomOeuvre[c]; return true; } return false; }); }
+        if (chemin && packImg.images[chemin]) e.imageSrc = packImg.images[chemin]; }
+      return e; });
   }
   function construirePoolCinema(pack) {
     if (!pack || !pack.questions) throw new Error('Base cinéma non chargée');
@@ -168,7 +178,14 @@
           _norm: norm(p.nom + ' ' + p.poste + ' ' + (info.nationalite || '')) };
       });
     });
-    return Object.keys(parNom).map(function (k) { return parNom[k]; });
+    var packImgC = global.EMOVIE_IMAGES_CINEMA_V48;
+    return Object.keys(parNom).map(function (k) { var e = parNom[k];
+      if (packImgC && packImgC.parNom && packImgC.parNom[e.label])
+        e.imageSrc = packImgC.images[packImgC.parNom[e.label]];
+      else if (pack && pack.images && pack.credits) Object.keys(pack.credits).some(function (c) {
+        if (pack.credits[c].nom === e.label && pack.images[c]) { e.imageSrc = pack.images[c]; return true; }
+        return false; });
+      return e; });
   }
   function construirePoolUnivers(univers, sources) {
     sources = sources || {};
