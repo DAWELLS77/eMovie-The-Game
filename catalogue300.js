@@ -341,7 +341,7 @@
     F071: ['Blind test : hymne de compétition.', 'Masquée : aucun extrait audio avec droits d’utilisation (hymne de compétition).'],
     F072: ['Blind test : chant de supporters.', 'Masquée : aucun extrait audio avec droits d’utilisation (chant de supporters).'],
     F073: ['Blind test : commentaire de but.', 'Masquée : aucun extrait audio avec droits d’utilisation (commentaire de but).'],
-    F074: ['Blind test : hymne national instrumental du domaine public (United States Navy Band), extrait de 15 secondes : de quel pays ?', null],
+    F074: ['Écoute l’hymne national : de quel pays vient-il ?', null],
     F075: ['Blind test : nom de joueur scandé.', 'Masquée : aucun extrait audio avec droits d’utilisation (nom scandé).'],
     F076: ['Décode les emojis : drapeau de la nationalité, ligne de poste et numéro désignent un joueur parmi quatre.', null],
     F077: ['Décode les emojis : drapeau du pays, couleur du club et titres de champion désignent un club parmi quatre.', null],
