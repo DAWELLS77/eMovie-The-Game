@@ -3736,6 +3736,21 @@
     online.timer = setInterval(function () {
       if (ui.feuille && ui.feuille.classList.contains('ouvert')) rendreOnline(true);
     }, 1500);
+    if (online.focusHandler) { document.removeEventListener('visibilitychange', online.focusHandler);
+      global.removeEventListener('focus', online.focusHandler); }
+    online.focusHandler = function () {
+      if (online.roomId && ui.feuille && ui.feuille.classList.contains('ouvert') &&
+          document.visibilityState !== 'hidden') { online.signature = null; rendreOnline(false); } };
+    document.addEventListener('visibilitychange', online.focusHandler);
+    global.addEventListener('focus', online.focusHandler);
+  }
+  function ouvrirSalonOnline(info) {
+    if (!info || !info.roomId || !PAR_CODE[info.variante]) return false;
+    online.roomId = info.roomId; online.codeSalon = info.code;
+    online.fiche = info.variante; online.reglages = reglagesDefaut(PAR_CODE[info.variante]);
+    online.signature = null; sauverSalonOnline();
+    if (info.variante[0] !== 'F') chargerDataAC(info.variante, function () {});
+    rendreOnline(false); demarrerPollOnline(); return true;
   }
   function normaliserSnapshot(snap) {
     if (snap && snap.room) {
@@ -3789,7 +3804,8 @@
      le brouillon survit aux polls tant que la manche ne change pas). */
   function rendreEtatOnline(snap, etat, silencieux) {
     online.codeSalon = snap.code;
-    if (etat.code && PAR_CODE[etat.code]) online.fiche = etat.code;
+    if (snap.variante && PAR_CODE[snap.variante]) online.fiche = snap.variante;
+    else if (etat.code && PAR_CODE[etat.code]) online.fiche = etat.code;
     sauverSalonOnline();
     var fiche = PAR_CODE[online.fiche] || { code: online.fiche, nom: online.fiche, moteur: etat.moteur };
     online.offsetMs = (etat.serveur_ms || Date.now()) - Date.now();
@@ -4118,7 +4134,8 @@
     chronoOptions: chronoOptions,
     DATA_AC: DATA_AC, DATA_F_EXTRA: DATA_F_EXTRA, ONLINE_PROUVE: ONLINE_PROUVE, SEUIL_QUESTIONS: SEUIL_QUESTIONS, provenanceAC: provenanceAC,
     packAC: packAC, chargerDataAC: chargerDataAC,
-    ouvrir: ouvrirCatalogue, ouvrirFiche: ouvrirFiche, ouvrirOnline: ouvrirOnline, fermer: fermer };
+    ouvrir: ouvrirCatalogue, ouvrirFiche: ouvrirFiche, ouvrirOnline: ouvrirOnline,
+    ouvrirSalonOnline: ouvrirSalonOnline, fermer: fermer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_CATALOGUE300 = api;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -113,7 +113,15 @@
 
   function demarrerPoll(f) {
     clearInterval(timer);
-    timer = setInterval(function () { if (f.classList.contains('ouvert')) rendreSalon(f, true); }, 2500);
+    timer = setInterval(function () { if (f.classList.contains('ouvert')) rendreSalon(f, true); }, 2000);
+    if (global.__emovieImposteurFocus) {
+      document.removeEventListener('visibilitychange', global.__emovieImposteurFocus);
+      global.removeEventListener('focus', global.__emovieImposteurFocus); }
+    global.__emovieImposteurFocus = function () {
+      if (roomId && f.classList.contains('ouvert') &&
+          document.visibilityState !== 'hidden') { dernierEtat = null; rendreSalon(f); } };
+    document.addEventListener('visibilitychange', global.__emovieImposteurFocus);
+    global.addEventListener('focus', global.__emovieImposteurFocus);
   }
 
   async function rendreSalon(f, silencieux) {
@@ -143,8 +151,10 @@
     var moi = snap.joueurs.find(function (j) { return j.moi; });
     var hote = moi && moi.role === 'hote';
     var phase = etat.phase;
-    var signature = JSON.stringify([snap.statut, snap.joueurs.map(function (j) { return [j.pseudo, j.pret, j.connexion]; }),
-      phase, etat.manche, (etat.joueurs || []).map(function (j) { return [j.a_vu, j.a_indice, j.a_vote]; })]);
+    var signature = JSON.stringify([snap.statut, snap.joueurs.map(function (j) {
+        return [j.pseudo, j.pret, j.connexion, j.role]; }),
+      phase, etat.manche, etat.indices, etat.revelation,
+      (etat.joueurs || []).map(function (j) { return [j.a_vu, j.a_indice, j.a_vote, j.score]; })]);
     if (silencieux && signature === dernierEtat) return;
     dernierEtat = signature;
 
@@ -233,5 +243,10 @@
     });
   }
 
-  global.EMOVIE_IMPOSTEUR_ONLINE = { ouvrir: ouvrir, branche: branche };
+  function ouvrirSalon(info) {
+    if (!info || !info.roomId) return false;
+    roomId = info.roomId; codeSalon = info.code; dernierEtat = null; sauverSalon();
+    var f = feuille(); rendreSalon(f); demarrerPoll(f); return true;
+  }
+  global.EMOVIE_IMPOSTEUR_ONLINE = { ouvrir: ouvrir, ouvrirSalon: ouvrirSalon, branche: branche };
 })(typeof window !== 'undefined' ? window : globalThis);

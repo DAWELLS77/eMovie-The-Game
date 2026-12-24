@@ -10,6 +10,31 @@
   const optionsJeux = (sel) => jeuxLancables().map((j) =>
     '<option value="' + j.id + '"' + (j.id === sel ? ' selected' : '') + '>' + esc(j.icone + ' ' + j.nom) + ' (' + j.joueursMin + '–' + j.joueursMax + ')</option>').join('');
   const optionsVariantes = () => Object.entries(LIB_VAR).map(([v, l]) => '<option value="' + v + '">' + esc(l) + '</option>').join('');
+  /* Entrée générique : uniquement des moteurs online réels. Avant, elle
+     créait/rejoignait des salons sans écran de jeu : l'hôte partait seul
+     dans son module, les invités restaient dans ce lobby générique. */
+  const JEUX_ONLINE = [
+    { valeur: 'soiree|five-500-silhouettes', nom: '🎉 Five silhouettes 500 M€', min: 2, max: 8 },
+    { valeur: 'soiree|bracket-debat', nom: '🎉 Bracket débat', min: 2, max: 12 },
+    { valeur: 'soiree|draft20', nom: '🎉 Draft aveugle 20 €', min: 2, max: 8 },
+    { valeur: 'soiree|xi-aveugle', nom: '🎉 XI à l’aveugle (football)', min: 2, max: 6 },
+    { valeur: 'catalogue300|006', nom: '🎮 QCM éclair', min: 2, max: 12 },
+    { valeur: 'foot-imposteur|imposteur', nom: '🕵️ Imposteur Football', min: 4, max: 12 },
+  ];
+  const optionsJeuxOnline = () => JEUX_ONLINE.map((j) =>
+    '<option value="' + j.valeur + '">' + esc(j.nom) + ' (' + j.min + '–' + j.max + ')</option>').join('');
+  const optionsUniversOnline = () =>
+    '<option value="football">⚽ Le stade</option><option value="anime">★ L’arène shōnen</option>' +
+    '<option value="cinema">🎬 La salle obscure</option>';
+  function choixOnline(valeur, univers) {
+    const jeu = JEUX_ONLINE.find((j) => j.valeur === valeur) || JEUX_ONLINE[0];
+    const [gameId, variante] = jeu.valeur.split('|');
+    const u = ['football', 'anime', 'cinema'].includes(univers) ? univers : 'football';
+    return { jeu, gameId, univers: u,
+      variante: gameId === 'soiree' ? variante + '|' + u
+        : gameId === 'catalogue300' ? ({ football: 'F', anime: 'A', cinema: 'C' }[u] + variante)
+        : variante };
+  }
   const bandeauOnline = etat.branche ? '' :
     '<p class="salon-alerte">🌐 <b>Online pas encore branché.</b> Il manque une étape compte : créer le projet Supabase gratuit <b>eMovie</b> (séparé de NOETIQ), appliquer le schéma fourni, puis coller URL + clé publishable dans <code>config.js</code>. En attendant, aucun faux salon : le <b>mode local</b> ci-dessous est réel et jouable tout de suite.</p>';
 
@@ -58,11 +83,11 @@
     '<h2 id="t-creer">Créer une partie en ligne</h2>' + bandeauOnline +
     '<form id="form-creer" class="salon-form">' +
     '<label>Ton pseudo<input id="c-pseudo" maxlength="20" autocomplete="off" placeholder="Pseudo"></label>' +
-    '<label>Jeu<select id="c-jeu">' + optionsJeux() + '</select></label>' +
+     '<label>Jeu<select id="c-jeu">' + optionsJeuxOnline() + '</select></label>' +
     '<label>Visibilité<select id="c-visibilite"><option value="prive">Privé (code)</option><option value="public">Public</option><option value="invitation">Invitation uniquement</option></select></label>' +
     '<label>Joueurs max<input id="c-max" type="number" min="2" max="12" value="8"></label>' +
     '<label>Équipes<select id="c-equipes"><option value="individuel">Individuel</option><option value="choix">Choix libre</option><option value="auto">Automatique</option><option value="duel-1v1">1 contre 1</option><option value="equilibrees">Équilibrées</option><option value="multi">Plusieurs équipes</option></select></label>' +
-    '<label>Variante<select id="c-variante">' + optionsVariantes() + '</select></label>' +
+     '<label>Univers<select id="c-variante">' + optionsUniversOnline() + '</select></label>' +
     '<label>Durée de manche (secondes)<input id="c-duree" type="number" min="5" max="600" value="60"></label>' +
     '<label>Difficulté<select id="c-difficulte"><option value="1">Facile</option><option value="2" selected>Moyenne</option><option value="3">Expert</option></select></label>' +
     '<button class="btn btn-creer" type="submit">Créer le salon</button></form>' +
@@ -89,8 +114,8 @@
     '<button class="fermer" type="button" data-fermer>Fermer</button></section>' +
     '<section class="feuille" id="feuille-matchmaking" aria-labelledby="t-mm"><h2 id="t-mm">⚡ Matchmaking</h2>' + bandeauOnline +
     '<form id="form-mm" class="salon-form"><label>Ton pseudo<input id="mm-pseudo" maxlength="20" autocomplete="off" placeholder="Pseudo"></label>' +
-    '<label>Jeu<select id="mm-jeu">' + optionsJeux() + '</select></label>' +
-    '<label>Variante<select id="mm-variante">' + optionsVariantes() + '</select></label>' +
+     '<label>Jeu<select id="mm-jeu">' + optionsJeuxOnline() + '</select></label>' +
+     '<label>Univers<select id="mm-variante">' + optionsUniversOnline() + '</select></label>' +
     '<label>Joueurs voulus<input id="mm-nb" type="number" min="2" max="12" value="4"></label>' +
     '<label>Difficulté<select id="mm-difficulte"><option value="1">Facile</option><option value="2" selected>Moyenne</option><option value="3">Expert</option></select></label>' +
     '<button class="btn btn-creer" type="submit">Chercher des joueurs</button></form>' +
@@ -100,7 +125,47 @@
     .forEach((b) => b.addEventListener('click', fermerFeuille));
 
   /* ---------- Lobby en ligne (quand branché) ---------- */
-  let salonOnline = null, pollTimer = null;
+  let salonOnline = null, pollTimer = null, signatureLobby = null;
+  function chargerScript(src, suite) {
+    const sc = document.createElement('script'); sc.src = src; sc.onload = suite;
+    sc.onerror = suite; document.body.appendChild(sc);
+  }
+  function fermerSalonsGeneriques() {
+    clearInterval(pollTimer); pollTimer = null; salonOnline = null; signatureLobby = null;
+    ['feuille-salon', 'feuille-rejoindre', 'feuille-creer', 'feuille-matchmaking']
+      .forEach((id) => { const f = document.getElementById(id);
+        if (f) f.classList.remove('ouvert'); });
+  }
+  /* Route unique lobby -> partie : quel que soit le bouton utilisé pour
+     créer/rejoindre (accueil, code, public, matchmaking, lien), tout le
+     monde atterrit dans le même module de jeu que l'hôte. */
+  function routerSalon(snap) {
+    const jeuId = snap.parametres.jeuId, variante = snap.parametres.variante;
+    const info = { roomId: snap.id, code: snap.code, variante };
+    if (jeuId === 'soiree') {
+      fermerSalonsGeneriques();
+      const ouvrir = () => window.EMOVIE_SOIREE &&
+        window.EMOVIE_SOIREE.ouvrirSalonOnline(info);
+      if (window.EMOVIE_SOIREE) ouvrir();
+      else chargerScript('compose.js', () => chargerScript('soiree.js', ouvrir));
+      return true;
+    }
+    if (jeuId === 'catalogue300' && /^[FAC]\d{3}$/.test(variante || '')) {
+      fermerSalonsGeneriques();
+      const ouvrir = () => window.EMOVIE_CATALOGUE300 &&
+        window.EMOVIE_CATALOGUE300.ouvrirSalonOnline(info);
+      if (window.EMOVIE_CATALOGUE300) ouvrir();
+      else if (window.EMOVIE_CHARGER_CATALOGUE300) window.EMOVIE_CHARGER_CATALOGUE300(ouvrir);
+      else chargerScript('catalogue300.js', ouvrir);
+      return true;
+    }
+    if (jeuId === 'foot-imposteur' && window.EMOVIE_IMPOSTEUR_ONLINE) {
+      fermerSalonsGeneriques();
+      window.EMOVIE_IMPOSTEUR_ONLINE.ouvrirSalon(info);
+      return true;
+    }
+    return false;
+  }
   function rendreLobbyOnline(snap) {
     const moi = snap.joueurs.find((j) => j.moi);
     $('#salon-contenu').innerHTML =
@@ -110,13 +175,14 @@
       '<div class="salon-actions"><button class="btn btn-local" id="s-inviter" type="button">🔗 Copier le lien d’invitation</button>' +
       '<button class="btn btn-local" id="s-pret" type="button">' + (moi && moi.pret ? '✅ Prêt' : 'Je suis prêt') + '</button></div>' +
       '<ul class="liste-joueurs">' + snap.joueurs.map((j) =>
-        '<li><span class="pastille-joueur">' + esc(j.avatar) + '</span><span>' + esc(j.pseudo) +
+        '<li><span class="pastille-joueur">' + esc(j.avatar || (j.pseudo || '?')[0]) + '</span><span>' + esc(j.pseudo) +
         (j.role === 'hote' ? ' 👑 hôte' : '') + (j.equipe ? ' · ' + esc(j.equipe) : '') +
         (j.pret ? ' · prêt' : '') + (j.connexion !== 'connecte' ? ' · absent' : '') + '</span></li>').join('') + '</ul>' +
       '<div class="chat-salon">' + snap.chat.map((m) => '<p>' + (m.type === 'systeme'
         ? '<i>' + esc(m.texte) + '</i>' : '<b>' + esc(m.pseudo) + '</b> ' + esc(m.texte)) + '</p>').join('') + '</div>' +
       '<form id="form-chat" class="joueur-ligne"><input id="chat-texte" maxlength="280" placeholder="Message au salon… 😀"><button type="submit">Envoyer</button></form>' +
-      (moi && moi.role === 'hote' ? '<button class="btn btn-creer" id="s-lancer" type="button">▶ Lancer la partie</button>' : '') +
+      '<p class="salon-alerte">Ce salon ancien n’a pas de moteur de partie en ligne. ' +
+      'Quitte-le et crée une partie depuis un jeu marqué « En ligne ».</p>' +
       '<button class="btn btn-local" id="s-quitter" type="button">Quitter le salon</button>';
     $('#s-inviter').addEventListener('click', async () => {
       const lien = L.lienInvitation(location.href, snap.code);
@@ -130,18 +196,6 @@
       try { await Online.rpc('qiduel_send_chat', { p_room: snap.id, p_body: t }); $('#chat-texte').value = ''; rafraichirLobby(); }
       catch (err) { toast(err.message); }
     });
-    const lancer = $('#s-lancer');
-    if (lancer) lancer.addEventListener('click', async () => {
-      try { await Online.rpc('qiduel_start_game', { p_room: snap.id }); toast('Partie lancée côté serveur'); rafraichirLobby(); }
-      catch (err) { toast(err.message); }
-    });
-    if (snap.parametres.jeuId === 'foot-imposteur' && window.EMOVIE_IMPOSTEUR_ONLINE) {
-      const b = document.createElement('button');
-      b.className = 'btn btn-creer'; b.type = 'button';
-      b.textContent = '🕵️ Ouvrir l’Imposteur Football';
-      b.addEventListener('click', () => window.EMOVIE_IMPOSTEUR_ONLINE.ouvrir());
-      $('#salon-contenu').appendChild(b);
-    }
     $('#s-quitter').addEventListener('click', async () => {
       clearInterval(pollTimer);
       try { await Online.rpc('qiduel_leave_room', { p_room: snap.id }); } catch {}
@@ -161,6 +215,12 @@
             role: j.role, equipe: j.team, pret: j.ready, connexion: j.connection, moi: j.user_id === snap.me })),
           chat: (snap.chat || []).map((m) => ({ type: m.kind, pseudo: m.pseudo, texte: m.body })) };
       }
+      if (routerSalon(snap)) return;
+      Online.rpc('qiduel_heartbeat', { p_room: snap.id }).catch(() => {});
+      const signature = JSON.stringify([snap.statut, snap.parametres,
+        snap.joueurs.map((j) => [j.pseudo, j.pret, j.role, j.connexion]), snap.chat]);
+      if (signature === signatureLobby) return;
+      signatureLobby = signature;
       rendreLobbyOnline(snap);
     } catch (err) { toast(err.message); }
   }
@@ -169,18 +229,21 @@
     ouvrirFeuille('feuille-salon');
     rafraichirLobby();
     clearInterval(pollTimer);
-    pollTimer = setInterval(rafraichirLobby, 2500); // présence + état ; Realtime Postgres Changes remplaçable sans changer les RPC
+    pollTimer = setInterval(rafraichirLobby, 2000);
   }
 
   $('#form-creer').addEventListener('submit', async (e) => {
     e.preventDefault(); if (!exigerOnline()) return;
     const pseudo = $('#c-pseudo').value.trim(); if (!pseudo) { toast('Choisis un pseudo'); return; }
     try {
-      const jeuChoisi = QIDUEL_CATALOGUE.JEUX.find((j) => j.id === $('#c-jeu').value);
+      const choix = choixOnline($('#c-jeu').value, $('#c-variante').value);
+      if (choix.variante.startsWith('xi-aveugle') && choix.univers !== 'football') {
+        toast('XI à l’aveugle : football uniquement'); return; }
       const r = await Online.rpc('qiduel_create_room', {
-        p_pseudo: pseudo, p_game_id: $('#c-jeu').value, p_visibility: $('#c-visibilite').value,
-        p_players_min: jeuChoisi ? jeuChoisi.joueursMin : 2,
-        p_players_max: Number($('#c-max').value), p_teams_mode: $('#c-equipes').value, p_variant: $('#c-variante').value,
+        p_pseudo: pseudo, p_game_id: choix.gameId, p_visibility: $('#c-visibilite').value,
+        p_players_min: choix.jeu.min,
+        p_players_max: Math.min(choix.jeu.max, Math.max(choix.jeu.min, Number($('#c-max').value))),
+        p_teams_mode: 'individuel', p_variant: choix.variante,
         p_round_seconds: Number($('#c-duree').value), p_difficulty: Number($('#c-difficulte').value),
       });
       ouvrirLobbyOnline(r.room_id || r.id);
@@ -215,8 +278,11 @@
     e.preventDefault(); if (!exigerOnline()) return;
     const pseudo = $('#mm-pseudo').value.trim(); if (!pseudo) { toast('Choisis un pseudo'); return; }
     try {
+      const choix = choixOnline($('#mm-jeu').value, $('#mm-variante').value);
+      if (choix.variante.startsWith('xi-aveugle') && choix.univers !== 'football') {
+        toast('XI à l’aveugle : football uniquement'); return; }
       const r = await Online.rpc('qiduel_enqueue_matchmaking', {
-        p_pseudo: pseudo, p_game: $('#mm-jeu').value, p_variant: $('#mm-variante').value,
+        p_pseudo: pseudo, p_game: choix.gameId, p_variant: choix.variante,
         p_difficulty: Number($('#mm-difficulte').value), p_wanted: Number($('#mm-nb').value),
       });
       mmId = r.id;
@@ -287,7 +353,7 @@
       '<p class="salon-note">Code local ' + esc(snap.code) + ' (ce téléphone seulement) · ' +
       snap.joueurs.length + ' joueur(s), minimum ' + snap.parametres.joueursMin + '</p>' +
       '<ul class="liste-joueurs">' + snap.joueurs.map((j) =>
-        '<li><span class="pastille-joueur">' + esc(j.avatar) + '</span><span>' + esc(j.pseudo) +
+        '<li><span class="pastille-joueur">' + esc(j.avatar || (j.pseudo || '?')[0]) + '</span><span>' + esc(j.pseudo) +
         (j.role === 'hote' ? ' 👑' : '') + (j.equipe ? ' · ' + esc(j.equipe) : '') + '</span>' +
         '<button type="button" data-pret-local="' + j.id + '">' + (j.pret ? '✅ Prêt' : 'Prêt ?') + '</button></li>').join('') + '</ul>' +
       '<div class="chat-salon">' + snap.chat.slice(-6).map((m) => '<p><i>' + esc(m.texte) + '</i></p>').join('') + '</div>';
