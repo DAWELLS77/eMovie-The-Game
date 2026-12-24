@@ -1,7 +1,7 @@
 'use strict';
 /* eMovie — guide intégré : coach marks sur les vrais contrôles. */
 (function (global) {
-  var VERSION = 'v46';
+  var VERSION = 'v47';
   var CLE_VU = 'emovie-guide-vu-v45';
   var CLE_ACTIF = 'emovie-guide-actif';
   var etape = 0, actif = false, overlay = null, cible = null;

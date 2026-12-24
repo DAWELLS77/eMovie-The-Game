@@ -285,7 +285,7 @@
   function composition(s, j) { return s.compositions[j].map(function (id) { return parId(s, id); }).filter(Boolean); }
   function joueurActuel(s) { return s.ordre[s.tour]; }
   function coutComposition(s, j) {
-    if (s.config.surenchere || s.config.mode === 'budget')
+    if (s.config.surenchere || s.config.mode === 'budget' || s.config.mode === 'encheres')
       return s.depenses[j] || 0;
     return composition(s, j).reduce(function (t, e) { return t + e.cout; }, 0);
   }
@@ -463,7 +463,9 @@
     s.enchere.prix = prix; s.enchere.meneur = j; s.enchere.passes = 0;
     s.enchere.repondant = s.config.joueurs.length === 1 ? j : 1 - j;
     if (s.config.joueurs.length === 1) {
-      attribuer(s, j, s.enchere.id, prix); return cibleSuivante(s);
+      attribuer(s, j, s.enchere.id, prix);
+      s.vente = { id: s.enchere.id, gagnant: j, prix: prix };
+      s.phase = 'vente'; return s;
     }
     return s;
   }
@@ -473,12 +475,21 @@
     if (c.repondant !== j) throw new Error('Ce n’est pas à toi de répondre');
     if (c.prix != null) {
       attribuer(s, c.meneur, c.id, c.prix);
-      return cibleSuivante(s);
+      s.vente = { id: c.id, gagnant: c.meneur, prix: c.prix, passeur: j };
+      s.phase = 'vente'; return s;
     }
     c.passes++;
-    if (s.config.joueurs.length === 1 || c.passes >= 2) return cibleSuivante(s);
+    if (s.config.joueurs.length === 1 || c.passes >= 2) {
+      s.vente = { id: c.id, gagnant: null, prix: null, passeur: j };
+      s.phase = 'vente'; return s;
+    }
     c.repondant = 1 - j; c.proposeur = c.repondant;
     return s;
+  }
+  function continuerVente(s) {
+    if (s.phase !== 'vente') throw new Error('Aucune vente en cours');
+    s.vente = null;
+    return cibleSuivante(s);
   }
   function choisirForce(s, j, choix) {
     if (s.phase !== 'choix-force' || !s.paire) throw new Error('Aucun choix forcé en cours');
@@ -661,6 +672,7 @@
       : { passerEnchere: true, joueur: s.enchere.repondant };
     if (s.phase === 'choix-force') return { choixForce: 'premier', joueur: s.paire.designe };
     if (s.phase === 'revelation-force') return { continuerForce: true };
+    if (s.phase === 'vente') return { continuerVente: true };
     if (s.phase === 'vote') return { vote: 0 };
     if (s.phase === 'surenchere') return { passer: true, joueur: s.contestation.repondant };
     var j = joueurActuel(s);
@@ -756,7 +768,7 @@
     creerPartie: creerPartie, choixPossibles: choixPossibles, choisir: choisir,
     voter: voter, surencherir: surencherir, proposerPrix: proposerPrix,
     passerEnchere: passerEnchere, raisonPrix: raisonPrix, prixMaxEnchere: prixMaxEnchere,
-    choisirForce: choisirForce, continuerForce: continuerForce, miseDepart: miseDepart,
+    choisirForce: choisirForce, continuerForce: continuerForce, continuerVente: continuerVente, miseDepart: miseDepart,
     passerSurenchere: passerSurenchere, raisonSurenchere: raisonSurenchere, noter: noter, composition: composition, joueurActuel: joueurActuel,
     coutComposition: coutComposition, indicesAveugle: indicesAveugle,
     exemples: exemples, guide: guide, actionAuto: actionAuto, parId: parId,

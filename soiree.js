@@ -700,13 +700,31 @@
     return '<span class="compose-visuel fallback' + (grand ? ' grand' : '') +
       '" aria-hidden="true"><b>' + esc(initiales) + '</b></span>';
   }
+  function animationsReduites() {
+    try { return global.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      global.localStorage.getItem('qiduel-anim-reduites') === 'oui'; } catch (e) { return false; }
+  }
   function htmlBudgetsCompose(s) {
     var C = composeApi(), cfg = s.config;
     if (cfg.mode !== 'encheres') return '';
+    var prev = ui.animPrev && ui.animPrev.depenses;
     return '<div class="compose-budgets">' + cfg.joueurs.map(function (nom, j) {
-      return '<span><b>' + esc(nom) + '</b><strong>' +
+      var baisse = prev && s.depenses[j] > prev[j];
+      return '<span class="joueur-' + j + (baisse ? ' budget-baisse' : '') + '"><b>' + esc(nom) + '</b><strong>' +
         (cfg.budget - C.coutComposition(s, j)) + '</strong><small>restant / ' +
-        cfg.budget + '</small></span>'; }).join('') + '</div>';
+        cfg.budget + (baisse ? ' · −' + (s.depenses[j] - prev[j]) : '') + '</small></span>'; }).join('') + '</div>';
+  }
+  function compterPrix(el, de, a) {
+    if (!el) return;
+    if (animationsReduites() || de == null || de === a) { el.textContent = a; return; }
+    var debut = null;
+    function pas(t) {
+      if (!debut) debut = t;
+      var k = Math.min(1, (t - debut) / 450);
+      el.textContent = Math.round(de + (a - de) * k);
+      if (k < 1 && el.isConnected) requestAnimationFrame(pas);
+    }
+    requestAnimationFrame(pas);
   }
   function ecranLobbyCompose(fmt) {
     var C = composeApi();
@@ -837,25 +855,32 @@
       var c = s.enchere, e = C.parId(s, c.id);
       var minimum = c.prix == null ? c.depart : c.prix + 1;
       var maximum = C.prixMaxEnchere(s, c.repondant);
+      var prev = ui.animPrev || {};
+      var nouvelleCarte = prev.id !== c.id;
+      var prixMonte = prev.id === c.id && c.prix != null && prev.prix !== c.prix;
+      var meneurChange = prixMonte && prev.meneur !== c.meneur;
       var fe = montrer(
         '<p class="c300-meta">' + esc(fmt.nom) + ' · 🔨 Enchères visibles</p>' +
         htmlBudgetsCompose(s) +
-        '<article class="compose-hero">' + htmlVisuelCompose(e, true) +
+         '<article class="compose-hero' + (nouvelleCarte ? ' carte-entree' : '') + '">' + htmlVisuelCompose(e, true) +
         '<div><h2>' + esc(e.label) + '</h2><p>' + esc(e.posteLabel) + ' · ' + esc(e.club) + '</p></div></article>' +
-        '<div class="compose-enchere-etat"><span>Prix actuel<strong>' +
+        '<div class="compose-enchere-etat' + (meneurChange ? ' meneur-change joueur-' + c.meneur : '') +
+        '"><span>Prix actuel<strong id="compose-prix-actuel" class="' +
+        (prixMonte ? 'prix-monte' : '') + '">' +
         (c.prix == null ? c.depart : c.prix) + '</strong></span><span>' +
         (c.prix == null ? 'Mise de départ' : 'Meneur : ' + esc(cfg.joueurs[c.meneur])) +
         '<strong>À ' + esc(cfg.joueurs[c.repondant]) + '</strong></span></div>' +
         '<div class="compose-paliers">' + [0, 10, 25, 50].map(function (plus) {
           var prix = minimum + plus;
-          return '<button type="button" data-compose-prix="' + prix + '"' +
+          return '<button type="button" class="' + (prixMonte ? 'pulse-surenchere' : '') + '" data-compose-prix="' + prix + '"' +
             (prix > maximum ? ' disabled' : '') + '>' +
             (plus === 0 ? (c.prix == null ? 'Proposer ' : 'Surenchérir ') + prix : '+' + plus + ' → ' + prix) +
             '</button>'; }).join('') + '</div>' +
         '<div class="compose-libre"><input id="compose-prix-libre" type="number" min="' +
         minimum + '" max="' + maximum + '" value="' + minimum + '" aria-label="Prix libre">' +
         '<button class="btn btn-creer" type="button" id="compose-proposer">Proposer ce prix</button></div>' +
-        '<button class="btn btn-local" type="button" id="compose-passer-enchere">Passer</button>' +
+         '<button class="btn btn-local" type="button" id="compose-passer-enchere">✋ Passer' +
+        (c.prix != null ? ' — ' + esc(cfg.joueurs[c.meneur]) + ' remporte ' + esc(e.label) : '') + '</button>' +
         '<p class="c300-meta">Maximum sur ce nom : ' + maximum +
         ' pour garder de quoi finir ta composition.</p>' +
         htmlCompositionsCompose(s) +
@@ -871,6 +896,33 @@
       fe.querySelector('#compose-passer-enchere').onclick = function () {
         try { C.passerEnchere(s, c.repondant); ecranCompose(); } catch (err) { erreurEnchere(err); } };
       fe.querySelector('#compose-quitter').onclick = ouvrir;
+      if (prixMonte) compterPrix(fe.querySelector('#compose-prix-actuel'), prev.prix, c.prix);
+      ui.animPrev = { id: c.id, prix: c.prix, meneur: c.meneur, depenses: s.depenses.slice() };
+      return;
+    }
+    if (s.phase === 'vente') {
+      var v = s.vente, ev = C.parId(s, v.id);
+      var fv = montrer(
+        '<p class="c300-meta">' + esc(fmt.nom) + ' · 🔨 Enchères visibles</p>' +
+        htmlBudgetsCompose(s) +
+        '<article class="compose-hero carte-entree">' + htmlVisuelCompose(ev, true) +
+        '<div><h2>' + esc(ev.label) + '</h2><p>' + esc(ev.posteLabel) + ' · ' + esc(ev.club) + '</p></div>' +
+        (v.gagnant != null
+          ? '<span class="tampon-vendu joueur-' + v.gagnant + '">VENDU</span>'
+          : '<span class="tampon-vendu passe">PERSONNE</span>') + '</article>' +
+        '<h2 class="compose-tour">' + (v.gagnant != null
+          ? '🎉 ' + esc(cfg.joueurs[v.gagnant]) + ' remporte ' + esc(ev.label) + ' pour ' + v.prix + ' !'
+          : '✋ Personne n’a enchéri sur ' + esc(ev.label) + '.') + '</h2>' +
+        (v.gagnant != null
+          ? '<p class="compose-sous">' + esc(ev.label) + ' rejoint la composition de ' +
+            esc(cfg.joueurs[v.gagnant]) + '.</p>' : '') +
+        '<button class="btn btn-creer" type="button" id="compose-continuer-vente">Continuer</button>' +
+        htmlCompositionsCompose(s) +
+        '<button class="suggestion" type="button" id="compose-quitter">Quitter</button>');
+      fv.querySelector('#compose-continuer-vente').onclick = function () {
+        C.continuerVente(s); ecranCompose(); };
+      fv.querySelector('#compose-quitter').onclick = ouvrir;
+      ui.animPrev = { id: null, prix: null, meneur: null, depenses: s.depenses.slice() };
       return;
     }
     if (s.phase === 'choix-force' || s.phase === 'revelation-force') {
@@ -891,7 +943,7 @@
             (premier.indicesCourts || []).filter(function (x, i, a) { return x && a.indexOf(x) === i; }).slice(0, 2).map(function (x) {
               return '<em>' + esc(x) + '</em>'; }).join('')) +
         '</article>';
-      var carteMystere = '<article class="compose-choix compose-mystere">' +
+      var carteMystere = '<article class="compose-choix compose-mystere' + (revelation ? ' mystere-revele' : '') + '">' +
         '<span class="compose-lettre">Joueur mystère</span>' +
         (revelation
           ? htmlVisuelCompose(mystere, true) + '<strong>' + esc(mystere.label) + '</strong>' +
