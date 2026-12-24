@@ -1,9 +1,9 @@
 # eMovie v41-v42 — Compose ton Five / Compose ton Trio
 
-Date : 2026-12-23. Cache : `qiduel-v42` (v41 Compose, v42 surenchère).
+Date : 2026-12-23. Cache : `qiduel-v43` (v41 Compose, v42 surenchère, v43 trois univers).
 
 ## Où cliquer
-Accueil → 🎉 Mode Soirée → ⚽ Le stade → **Compose ton Trio** ou **Compose ton Five** (en tête de liste) → réglages → ▶ Jouer.
+Accueil → 🎉 Mode Soirée → univers au choix (⚽ Le stade, ★ L’arène shōnen, 🎬 La salle obscure) → **Compose ton Trio** puis **Compose ton Five**, les deux premiers jeux de chaque liste → réglages → ▶ Jouer.
 
 Les anciennes entrées « Trio aux enchères » et « Compose ton 5 » sont remplacées, sans doublon. Les deux jeux sont football, locaux, 1 ou 2 joueurs sur le même téléphone. Aucun faux salon en ligne : l'ancien moteur serveur ne correspond pas à ces règles, donc pas d'online simulé.
 
@@ -28,3 +28,6 @@ Bouton « 📖 Règles exactes et exemples » dans les réglages et l'écran fin
 
 ## Surenchère v42
 À 2 joueurs en Duel draft croisé (budget 560 Five / 340 Trio) et Budget-Cap, si l'option est activée dans les réglages : chaque joueur choisi est contesté. L'autre surenchérit par paliers +10/+25 ou passe et laisse. Le gagnant paie le prix final et prend le joueur ; le perdant choisit un autre joueur sur le même slot. Aucun doublon, budget jamais négatif, surenchère qui empêcherait de finir refusée avec raison. Solo et autres modes : pas de surenchère simulée. Tests : 636 assertions Compose.
+
+## Trois univers v43
+Compose ton Trio et Compose ton Five sont les deux premiers formats affichés dans Football, Anime et Cinéma, sans doublon. Même moteur et surenchère partout. Anime : 134 personnages de la base vérifiée (œuvre, rôle, genre), socle = secondaire/antagoniste/soutien, thèmes même œuvre/même genre/héros/soutien. Cinéma : 57 acteurs/actrices de la base (poste de braquage de jeu, nationalité, naissance quand connue), socle = spécialiste/pilote/négociateur, thèmes nationalité/poste/expérience/nouvelle génération. Époque actifs/légendes réservée au football. Tests : 688 assertions Compose, parcours UI des trois univers.

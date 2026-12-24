@@ -204,7 +204,7 @@ for (const regle of ['.actions .btn,.btn-tous-jeux{width:100%}',
 
 /* --- poids, chargement à la demande, précache --- */
 const sw = lire('./app/sw.js');
-ok(sw.includes("qiduel-v42"), 'cache v42');
+ok(sw.includes("qiduel-v43"), 'cache v43');
 ok(sw.includes('compteurs-catalogue.js'), 'compteurs précachés');
 ok(!sw.includes('data-anime.js') && !sw.includes('data-cinema.js'),
   'packs A/C hors précache, chargés à la demande');

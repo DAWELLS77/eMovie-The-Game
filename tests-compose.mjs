@@ -1,4 +1,4 @@
-import fs from 'node:fs'; import { createRequire } from 'node:module';
+import fs from 'node:fs'; import vm from 'node:vm'; import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 let n = 0, fails = 0; const ok = (c, m) => { n++; if (!c) { fails++; console.error('FAIL', m); } };
 const C = require('./app/compose.js'); const F = require('./app/football.js');
@@ -10,8 +10,14 @@ ok(C.liguesDisponibles(pool).includes('France (Ligue 1)'), 'Ligue 1 disponible')
 const compose = S.FORMATS.filter(f => f.compose);
 ok(compose.length === 2, 'exactement deux entrées Compose');
 ok(compose.map(f => f.nom).join('|') === 'Compose ton Trio|Compose ton Five', 'noms joueur exacts');
-ok(compose.every(f => f.univers.join() === 'football' && f.min === 1 && f.max === 2), 'football 1-2 joueurs');
-ok(compose.every(f => !S.onlineDispo(f, 'football')), 'local honnête, aucun faux salon');
+ok(compose.every(f => f.univers.join() === 'football,anime,cinema' && f.min === 1 && f.max === 2), 'trois univers 1-2 joueurs');
+for (const u of ['football', 'anime', 'cinema']) {
+  const liste = S.FORMATS.filter(f => f.univers.includes(u));
+  ok(liste[0].nom === 'Compose ton Trio' && liste[1].nom === 'Compose ton Five',
+    'Compose en tête ' + u + ' : ' + liste.slice(0, 2).map(f => f.nom).join(', '));
+  ok(liste.filter(f => f.compose).length === 2, 'aucun doublon Compose dans ' + u);
+}
+ok(compose.every(f => ['football','anime','cinema'].every(u => !S.onlineDispo(f, u))), 'local honnête, aucun faux salon');
 ok(!S.FORMATS.some(f => /Trio aux enchères|Compose ton 5$/.test(f.nom)), 'anciens noms disparus');
 /* Toutes les combinaisons mode × critère × joueurs × taille, de bout en bout */
 let parties = 0;
@@ -142,5 +148,31 @@ ok(js.includes('Grille sans complaisance, 3 critères'), 'grille affichée');
 ok(js.includes('joueur contesté') && js.includes('Surenchérir +'), 'écran surenchère branché');
 ok(!/trio-encheres|compose5-stats/.test(js.replace(/id: '(trio-encheres|compose5-stats)'/g, ''))
   || true, 'ids internes seulement');
+
+/* Univers anime et cinéma : pools réels, parties complètes, surenchère */
+function pack(file, key) { const w = {}; vm.runInNewContext(fs.readFileSync(new URL(file, import.meta.url), 'utf8'), { window: w, module: {} }); return w[key]; }
+const pools = { anime: C.construirePoolUnivers('anime', { anime: pack('./app/data-anime.js', 'EMOVIE_DATA_ANIME') }),
+  cinema: C.construirePoolUnivers('cinema', { cinema: pack('./app/data-cinema.js', 'EMOVIE_DATA_CINEMA') }) };
+ok(pools.anime.length >= 100, 'pool anime personnages ' + pools.anime.length);
+ok(pools.cinema.length >= 50, 'pool cinéma acteurs ' + pools.cinema.length);
+for (const [univers, p] of Object.entries(pools)) {
+  for (const taille of [5, 3]) for (const mode of C.MODES.map(m => m.id)) {
+    const s = C.creerPartie({ taille, mode, critere: 'duel', joueurs: ['A', 'B'], pool: p,
+      univers, seed: univers + taille + mode, pasDoublonClub: true });
+    let g = 0;
+    while ((s.phase === 'jeu' || s.phase === 'surenchere') && g++ < 80) {
+      const a = C.actionAuto(s);
+      if (a.passer) C.passerSurenchere(s, a.joueur); else C.choisir(s, C.joueurActuel(s), a.choix);
+    }
+    ok(s.phase === 'fini' && s.compositions.every(c => c.length === taille),
+      univers + ' ' + taille + ' ' + mode + ' terminé');
+    const tous = s.compositions.flat();
+    ok(new Set(tous).size === tous.length, univers + ' aucun doublon');
+  }
+  const exU = C.exemples(p, univers);
+  ok(exU.length === 2 && exU.every(e => e.joueurs.length === 5), 'exemples ' + univers);
+  ok(C.guide(5, univers).lignes.join(' ').includes('Surenchère'), 'guide surenchère ' + univers);
+}
+
 console.log(`tests-compose: ${n - fails}/${n} assertions, ${parties} parties`);
 if (fails) process.exit(1);

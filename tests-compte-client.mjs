@@ -74,7 +74,7 @@ t(compte.includes('arrivent bientôt'), 'message honnête si alertes indisponibl
 t(index.indexOf('social.js') < index.indexOf('compte-online.js'), 'script compte après le profil');
 t(index.indexOf('compte-online.js') < index.indexOf('competitif.js'), 'script compte avant le compétitif');
 t(sw.includes("'compte-online.js'"), 'module dans le cache hors ligne');
-t(sw.includes("const CACHE = 'qiduel-v42'"), 'cache v42');
+t(sw.includes("const CACHE = 'qiduel-v43'"), 'cache v43');
 
 t(social.includes('Compte synchronisé') && social.includes('Continuer avec Google'), 'carte compte dans le profil');
 t(social.includes('Mode invité') && social.includes('Synchroniser maintenant'), 'états invité et synchronisation');
