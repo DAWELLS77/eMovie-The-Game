@@ -14,6 +14,8 @@
      créait/rejoignait des salons sans écran de jeu : l'hôte partait seul
      dans son module, les invités restaient dans ce lobby générique. */
   const JEUX_ONLINE = [
+    { valeur: 'soiree|trio-encheres', nom: '🎉 Compose ton Trio', min: 2, max: 2 },
+    { valeur: 'soiree|compose5-stats', nom: '🎉 Compose ton Five', min: 2, max: 2 },
     { valeur: 'soiree|five-500-silhouettes', nom: '🎉 Five silhouettes 500 M€', min: 2, max: 8 },
     { valeur: 'soiree|bracket-debat', nom: '🎉 Bracket débat', min: 2, max: 12 },
     { valeur: 'soiree|draft20', nom: '🎉 Draft aveugle 20 €', min: 2, max: 8 },
@@ -283,7 +285,8 @@
         toast('XI à l’aveugle : football uniquement'); return; }
       const r = await Online.rpc('qiduel_enqueue_matchmaking', {
         p_pseudo: pseudo, p_game: choix.gameId, p_variant: choix.variante,
-        p_difficulty: Number($('#mm-difficulte').value), p_wanted: Number($('#mm-nb').value),
+        p_difficulty: Number($('#mm-difficulte').value),
+        p_wanted: Math.min(choix.jeu.max, Math.max(choix.jeu.min, Number($('#mm-nb').value))),
       });
       mmId = r.id;
       const debut = Date.now();
