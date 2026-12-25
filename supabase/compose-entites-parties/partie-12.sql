@@ -1,4 +1,4 @@
--- eMovie Compose online — entités partie 12/16 (100 entités : football)
+-- eMovie Compose online — entités partie 12/19 (100 entités : football)
 -- Généré par generer-compose-online.mjs depuis les pools app/compose.js
 -- (IDs exacts du client). Appliquer après supabase/compose.sql, dans
 -- l’ordre numérique. Upsert idempotent, ne supprime rien.
@@ -6,7 +6,6 @@
 
 insert into public.emovie_compose_entites
   (univers, id, label, poste_label, club, ligne, force, indices) values
-  ('football', 'joueur-youri-regeer-1100', 'Youri Regeer', 'Milieu défensif', 'Ajax Amsterdam', 'Milieu', 60, '["Pays-Bas"]'::jsonb),
   ('football', 'joueur-davy-klaassen-1101', 'Davy Klaassen', 'Milieu central', 'Ajax Amsterdam', 'Milieu', 64, '["Pays-Bas"]'::jsonb),
   ('football', 'joueur-julian-brandt-1102', 'Julian Brandt', 'Milieu offensif', 'Ajax Amsterdam', 'Milieu', 71, '["Allemagne","Pays-Bas"]'::jsonb),
   ('football', 'joueur-oscar-gloukh-1103', 'Oscar Gloukh', 'Milieu offensif', 'Ajax Amsterdam', 'Milieu', 63, '["Israël","Pays-Bas"]'::jsonb),
@@ -105,7 +104,8 @@ insert into public.emovie_compose_entites
   ('football', 'joueur-jota-1196', 'Jota', 'Ailier gauche', 'Celtic FC', 'Attaque', 70, '["Portugal","Écosse"]'::jsonb),
   ('football', 'joueur-camilo-duran-1197', 'Camilo Durán', 'Ailier gauche', 'Celtic FC', 'Attaque', 74, '["Colombie","Écosse"]'::jsonb),
   ('football', 'joueur-sebastian-tounekti-1198', 'Sebastian Tounekti', 'Ailier gauche', 'Celtic FC', 'Attaque', 73, '["Tunisie","Écosse"]'::jsonb),
-  ('football', 'joueur-michel-ange-balikwisha-1199', 'Michel Ange Balikwisha', 'Ailier gauche', 'Celtic FC', 'Attaque', 70, '["RD Congo","Écosse"]'::jsonb)
+  ('football', 'joueur-michel-ange-balikwisha-1199', 'Michel Ange Balikwisha', 'Ailier gauche', 'Celtic FC', 'Attaque', 70, '["RD Congo","Écosse"]'::jsonb),
+  ('football', 'joueur-yang-hyun-jun-1200', 'Yang Hyun Jun', 'Ailier droit', 'Celtic FC', 'Attaque', 76, '["Corée du Sud","Écosse"]'::jsonb)
 on conflict (univers, id) do update set
   label = excluded.label, poste_label = excluded.poste_label,
   club = excluded.club, ligne = excluded.ligne,

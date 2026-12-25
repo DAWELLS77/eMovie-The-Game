@@ -1,4 +1,4 @@
--- eMovie Compose online — entités partie 13/16 (100 entités : football)
+-- eMovie Compose online — entités partie 13/19 (100 entités : football)
 -- Généré par generer-compose-online.mjs depuis les pools app/compose.js
 -- (IDs exacts du client). Appliquer après supabase/compose.sql, dans
 -- l’ordre numérique. Upsert idempotent, ne supprime rien.
@@ -6,7 +6,6 @@
 
 insert into public.emovie_compose_entites
   (univers, id, label, poste_label, club, ligne, force, indices) values
-  ('football', 'joueur-yang-hyun-jun-1200', 'Yang Hyun Jun', 'Ailier droit', 'Celtic FC', 'Attaque', 76, '["Corée du Sud","Écosse"]'::jsonb),
   ('football', 'joueur-haissem-hassan-1201', 'Haissem Hassan', 'Ailier droit', 'Celtic FC', 'Attaque', 72, '["Égypte","Écosse"]'::jsonb),
   ('football', 'joueur-james-forrest-1202', 'James Forrest', 'Ailier droit', 'Celtic FC', 'Attaque', 60, '["Écosse"]'::jsonb),
   ('football', 'joueur-kasper-h-gh-1203', 'Kasper Høgh', 'Buteur / avant-centre', 'Celtic FC', 'Attaque', 72, '["Danemark","Écosse"]'::jsonb),
@@ -105,7 +104,8 @@ insert into public.emovie_compose_entites
   ('football', 'joueur-levent-mercan-1296', 'Levent Mercan', 'Défenseur gauche', 'Fenerbahçe', 'Défense', 71, '["Turquie"]'::jsonb),
   ('football', 'joueur-yigit-efe-demir-1297', 'Yiğit Efe Demir', 'Défenseur central', 'Fenerbahçe', 'Défense', 60, '["Turquie"]'::jsonb),
   ('football', 'joueur-nathan-ake-1298', 'Nathan Aké', 'Défenseur central', 'Fenerbahçe', 'Défense', 61, '["Pays-Bas","Turquie"]'::jsonb),
-  ('football', 'joueur-jayden-oosterwolde-1299', 'Jayden Oosterwolde', 'Défenseur central', 'Fenerbahçe', 'Défense', 73, '["Pays-Bas","Turquie"]'::jsonb)
+  ('football', 'joueur-jayden-oosterwolde-1299', 'Jayden Oosterwolde', 'Défenseur central', 'Fenerbahçe', 'Défense', 73, '["Pays-Bas","Turquie"]'::jsonb),
+  ('football', 'joueur-milan-skriniar-1300', 'Milan Škriniar', 'Défenseur central', 'Fenerbahçe', 'Défense', 62, '["Slovaquie","Turquie"]'::jsonb)
 on conflict (univers, id) do update set
   label = excluded.label, poste_label = excluded.poste_label,
   club = excluded.club, ligne = excluded.ligne,

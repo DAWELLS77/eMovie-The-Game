@@ -1,4 +1,4 @@
--- eMovie Compose online — entités partie 10/16 (100 entités : football)
+-- eMovie Compose online — entités partie 10/19 (100 entités : football)
 -- Généré par generer-compose-online.mjs depuis les pools app/compose.js
 -- (IDs exacts du client). Appliquer après supabase/compose.sql, dans
 -- l’ordre numérique. Upsert idempotent, ne supprime rien.
@@ -6,7 +6,6 @@
 
 insert into public.emovie_compose_entites
   (univers, id, label, poste_label, club, ligne, force, indices) values
-  ('football', 'joueur-edan-diop-900', 'Edan Diop', 'Milieu gauche', 'AS Monaco', 'Milieu', 62, '["France","France (Ligue 1)"]'::jsonb),
   ('football', 'joueur-takumi-minamino-901', 'Takumi Minamino', 'Milieu gauche', 'AS Monaco', 'Milieu', 60, '["Japon","France (Ligue 1)"]'::jsonb),
   ('football', 'joueur-folarin-balogun-902', 'Folarin Balogun', 'Buteur / avant-centre', 'AS Monaco', 'Attaque', 72, '["États-Unis","France (Ligue 1)"]'::jsonb),
   ('football', 'joueur-matthis-abline-903', 'Matthis Abline', 'Buteur / avant-centre', 'AS Monaco', 'Attaque', 64, '["France","France (Ligue 1)"]'::jsonb),
@@ -105,7 +104,8 @@ insert into public.emovie_compose_entites
   ('football', 'joueur-anisio-996', 'Anísio', 'Buteur / avant-centre', 'SL Benfica', 'Attaque', 69, '["Portugal"]'::jsonb),
   ('football', 'joueur-claudio-ramos-997', 'Cláudio Ramos', 'Gardien de but', 'FC Porto', 'Gardiens', 67, '["Portugal"]'::jsonb),
   ('football', 'joueur-joao-afonso-998', 'João Afonso', 'Gardien de but', 'FC Porto', 'Gardiens', 68, '["Portugal"]'::jsonb),
-  ('football', 'joueur-diogo-costa-999', 'Diogo Costa', 'Gardien de but', 'FC Porto', 'Gardiens', 77, '["Portugal"]'::jsonb)
+  ('football', 'joueur-diogo-costa-999', 'Diogo Costa', 'Gardien de but', 'FC Porto', 'Gardiens', 77, '["Portugal"]'::jsonb),
+  ('football', 'joueur-joao-costa-1000', 'João Costa', 'Gardien de but', 'FC Porto', 'Gardiens', 77, '["Portugal"]'::jsonb)
 on conflict (univers, id) do update set
   label = excluded.label, poste_label = excluded.poste_label,
   club = excluded.club, ligne = excluded.ligne,

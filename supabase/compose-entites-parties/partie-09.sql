@@ -1,4 +1,4 @@
--- eMovie Compose online — entités partie 09/16 (100 entités : football)
+-- eMovie Compose online — entités partie 09/19 (100 entités : football)
 -- Généré par generer-compose-online.mjs depuis les pools app/compose.js
 -- (IDs exacts du client). Appliquer après supabase/compose.sql, dans
 -- l’ordre numérique. Upsert idempotent, ne supprime rien.
@@ -6,7 +6,6 @@
 
 insert into public.emovie_compose_entites
   (univers, id, label, poste_label, club, ligne, force, indices) values
-  ('football', 'joueur-finn-jeltsch-800', 'Finn Jeltsch', 'Défenseur central', 'VfB Stuttgart', 'Défense', 61, '["Allemagne"]'::jsonb),
   ('football', 'joueur-josha-vagnoman-801', 'Josha Vagnoman', 'Défenseur droit', 'VfB Stuttgart', 'Défense', 74, '["Allemagne"]'::jsonb),
   ('football', 'joueur-leonidas-stergiou-802', 'Leonidas Stergiou', 'Défenseur droit', 'VfB Stuttgart', 'Défense', 76, '["Suisse","Allemagne"]'::jsonb),
   ('football', 'joueur-lorenz-assignon-803', 'Lorenz Assignon', 'Défenseur droit', 'VfB Stuttgart', 'Défense', 71, '["France","Allemagne"]'::jsonb),
@@ -105,7 +104,8 @@ insert into public.emovie_compose_entites
   ('football', 'joueur-alexandr-golovin-896', 'Alexandr Golovin', 'Milieu offensif', 'AS Monaco', 'Milieu', 73, '["Russie","France (Ligue 1)"]'::jsonb),
   ('football', 'joueur-mathys-detourbet-897', 'Mathys Detourbet', 'Milieu gauche', 'AS Monaco', 'Milieu', 60, '["France","France (Ligue 1)"]'::jsonb),
   ('football', 'joueur-stanis-idumbo-898', 'Stanis Idumbo', 'Milieu gauche', 'AS Monaco', 'Milieu', 63, '["Belgique","France (Ligue 1)"]'::jsonb),
-  ('football', 'joueur-ansu-fati-899', 'Ansu Fati', 'Milieu gauche', 'AS Monaco', 'Milieu', 73, '["Espagne","France (Ligue 1)"]'::jsonb)
+  ('football', 'joueur-ansu-fati-899', 'Ansu Fati', 'Milieu gauche', 'AS Monaco', 'Milieu', 73, '["Espagne","France (Ligue 1)"]'::jsonb),
+  ('football', 'joueur-edan-diop-900', 'Edan Diop', 'Milieu gauche', 'AS Monaco', 'Milieu', 62, '["France","France (Ligue 1)"]'::jsonb)
 on conflict (univers, id) do update set
   label = excluded.label, poste_label = excluded.poste_label,
   club = excluded.club, ligne = excluded.ligne,
