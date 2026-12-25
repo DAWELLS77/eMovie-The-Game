@@ -1083,6 +1083,75 @@
           'Niveau brut (valeurs de jeu) : <b>' + n.niveau + '/10</b><br>' +
           troisiemeNom + ' : <b>' + n.troisieme + '/10</b></p></article>'; }).join('') + '</div>';
   }
+  /* Verdict Compose : 2 tableaux changeables (onglets Gagnant/Perdant),
+     un seul terrain pleine largeur à la fois + liste noms/prix lisible.
+     Fini les deux terrains minuscules empilés. */
+  function htmlListeVerdictCompose(entites, prixPayes) {
+    return '<ol class="verdict-liste">' + (entites || []).map(function (e) {
+      var prix = prixPayes && prixPayes[e.id];
+      return '<li>' + htmlVisuelCompose(e, false) + '<span><b>' + esc(e.label) +
+        '</b><small>' + esc(e.posteLabel || e.club || '') + '</small></span>' +
+        (prix != null ? '<strong class="' + (prix < 0 ? 'recu' : '') + '">' +
+          (prix < 0 ? 'reçu +' + (-prix) : 'payé ' + prix) + ' M€</strong>' : '') +
+        '</li>'; }).join('') + '</ol>';
+  }
+  function htmlOngletsVerdictCompose(panneaux) {
+    if (panneaux.length < 2) return panneaux.map(function (x) { return x.html; }).join('');
+    return '<div class="verdict-onglets"><div class="verdict-onglets-barre" role="tablist">' +
+      panneaux.map(function (x, i) {
+        return '<button type="button" role="tab" data-verdict-onglet="' + i +
+          '" aria-selected="' + (i === 0) + '" class="' + (i === 0 ? 'actif' : '') +
+          '">' + esc(x.titre) + '</button>'; }).join('') + '</div>' +
+      panneaux.map(function (x, i) {
+        return '<section class="verdict-panneau" data-verdict-panneau="' + i + '"' +
+          (i === 0 ? '' : ' hidden') + '>' + x.html + '</section>'; }).join('') +
+      '</div>';
+  }
+  function brancherOngletsVerdictCompose(f) {
+    if (!f) return;
+    f.querySelectorAll('[data-verdict-onglet]').forEach(function (b) {
+      b.onclick = function () {
+        var i = b.dataset.verdictOnglet, zone = b.closest('.verdict-onglets');
+        zone.querySelectorAll('[data-verdict-onglet]').forEach(function (x) {
+          x.classList.toggle('actif', x === b);
+          x.setAttribute('aria-selected', x === b); });
+        zone.querySelectorAll('[data-verdict-panneau]').forEach(function (x) {
+          x.hidden = x.dataset.verdictPanneau !== i; });
+      }; });
+  }
+  function htmlVerdictComposeLocal(s) {
+    var C = composeApi(), cfg = s.config, g = s.verdict && s.verdict.gagnant;
+    var ordre = cfg.joueurs.map(function (nom, j) { return j; })
+      .sort(function (a, b) { return (b === g) - (a === g); });
+    return htmlOngletsVerdictCompose(ordre.map(function (j) {
+      var nom = cfg.joueurs[j], entites = C.composition(s, j);
+      var role = cfg.joueurs.length < 2 ? '' : j === g ? '🏆 Gagnant · ' : 'Perdant · ';
+      var corps = cfg.univers === 'football'
+        ? htmlTerrainCompose(entites, s.prixPayes, cfg.taille,
+            '⚽ ' + nom, false, null)
+        : '';
+      return { titre: role + nom + (s.notes && s.notes[j] ? ' · ' + s.notes[j].total + '/30' : ''),
+        html: corps + htmlListeVerdictCompose(entites, s.prixPayes) };
+    }));
+  }
+  function htmlVerdictComposeOnline(etat, cfg, joueurs, parId) {
+    var g = indexJoueurCompose(etat.verdict && etat.verdict.gagnant, joueurs);
+    var ordre = joueurs.slice().sort(function (a, b) {
+      return (b.index === g) - (a.index === g); });
+    var notes = etat.notes;
+    if (notes && !Array.isArray(notes)) notes = [notes[0], notes[1]];
+    return htmlOngletsVerdictCompose(ordre.map(function (j) {
+      var ids = (etat.compositions || [])[j.index] || [];
+      var entites = ids.map(function (id) { return entiteComposeOnline(id, parId); });
+      var role = joueurs.length < 2 ? '' : j.index === g ? '🏆 Gagnant · ' : 'Perdant · ';
+      var corps = (cfg.univers || ui.univers) === 'football'
+        ? htmlTerrainCompose(entites, etat.prix_payes, cfg.taille,
+            '⚽ ' + j.pseudo + (j.moi ? ' (toi)' : ''), false, null) : '';
+      var n = notes && notes[j.index];
+      return { titre: role + j.pseudo + (n ? ' · ' + n.total + '/30' : ''),
+        html: corps + htmlListeVerdictCompose(entites, etat.prix_payes) };
+    }));
+  }
   function ecranCompose() {
     var C = composeApi(), s = ui.compose, fmt = ui.composeFmt, cfg = s.config;
     if (s.phase === 'enchere') {
@@ -1286,11 +1355,12 @@
         esc(C.MODES.filter(function (m) { return m.id === cfg.mode; })[0].nom) + ' · ' +
         esc(C.CRITERES.filter(function (c) { return c.id === cfg.critere; })[0].nom) + '</p>' +
         '<h2>🏆 ' + esc(s.verdict.texte) + '</h2>' +
-        htmlCompositionsCompose(s) + htmlGrilleCompose(s) +
+        htmlVerdictComposeLocal(s) + htmlGrilleCompose(s) +
         htmlGuideCompose(cfg.taille, ui.composePool, cfg.univers) +
         '<button class="btn btn-creer" type="button" id="compose-revanche">Revanche, mêmes réglages</button>' +
         '<button class="suggestion" type="button" id="compose-reglages">Changer les réglages</button>' +
         '<button class="suggestion" type="button" id="compose-autre">Autre format</button>');
+      brancherOngletsVerdictCompose(ff);
       ff.querySelector('#compose-revanche').onclick = function () {
         ui.compose = C.creerPartie({ taille: cfg.taille, joueurs: cfg.joueurs, pool: ui.composePool, univers: cfg.univers,
           mode: cfg.mode, critere: cfg.critere, ligue: cfg.ligue, epoque: cfg.epoque,
@@ -1511,7 +1581,7 @@
       return { code: e && e.poste ? e.poste : pt[0], label: pt[1],
         x: pt[2], y: pt[3], actif: i === triees.length,
         nouveau: !!e && e.id === nouveauId, entite: e || null,
-        detail: e ? (prix ? 'payé ' + prix : (e.posteLabel || pt[1])) : '' };
+        detail: e ? (prix != null ? (prix < 0 ? 'reçu +' + (-prix) : 'payé ' + prix) + ' M€' : (e.posteLabel || pt[1])) : '' };
     }), titre, compact);
   }
   function htmlCarteXI(c, i, opts) {
@@ -3350,7 +3420,7 @@
               ? pseudoIndex(verdict.gagnant) + ' gagne la composition !'
               : 'Compositions terminées !')) + '</h2>' +
             htmlBudgetsComposeOnline(etat, cfg, joueurs) +
-            htmlCompositionsComposeOnline(etat, cfg, joueurs, parId) +
+            htmlVerdictComposeOnline(etat, cfg, joueurs, parId) +
             htmlGrilleComposeOnline(etat, cfg, joueurs) +
             (poolInfo.pool.length ? htmlGuideCompose(cfg.taille, poolInfo.pool, cfg.univers) : '') +
             (hote
@@ -3383,6 +3453,7 @@
           '<button class="suggestion" type="button" id="compose-on-refresh">Actualiser</button>' +
           '<button class="fermer" type="button" id="compose-on-quitter">Quitter le salon</button>';
         var f = montrer(corps);
+        brancherOngletsVerdictCompose(f);
         Object.keys(saisiesAvant).forEach(function (id) {
           var el = f.querySelector('#' + id);
           if (el && saisiesAvant[id] !== '') el.value = saisiesAvant[id];
