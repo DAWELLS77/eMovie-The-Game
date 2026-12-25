@@ -419,14 +419,14 @@
   }
   GENERATEURS['foot-ultimate-xi'] = function (ctx) {
     var items = poolJoueurs(ctx, 15);
-    return selectionEquipe(ctx, 'Ultimate XI', 'Choisis 5 joueurs, budget 420 points de jeu, au moins 3 postes différents pour le bonus.',
-      items, 5, 420, 'equipe');
+    return selectionEquipe(ctx, 'Ultimate XI', 'Choisis 5 joueurs, budget 480 points de jeu, au moins 3 postes différents pour le bonus.',
+      items, 5, 480, 'equipe');
   };
   GENERATEURS['foot-construis-equipe'] = function (ctx) {
     var items = poolJoueurs(ctx, 14);
     return selectionEquipe(ctx, 'Construis ton équipe',
-      'Objectifs simultanés : 5 joueurs, budget 400, au moins 3 nationalités et 3 postes différents. Chaque objectif vaut un bonus.',
-      items, 5, 400, 'objectifs');
+      'Objectifs simultanés : 5 joueurs, budget 460, au moins 3 nationalités et 3 postes différents. Chaque objectif vaut un bonus.',
+      items, 5, 460, 'objectifs');
   };
   GENERATEURS['foot-xi-reve'] = function (ctx) {
     var themes = ['que des joueurs de moins de 25 ans au snapshot', 'que des numéros 10 ou 9', 'une équipe de rêve sans contrainte de budget'];

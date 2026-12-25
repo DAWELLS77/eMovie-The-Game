@@ -19,6 +19,10 @@
     { valeur: 'soiree|bracket-debat', nom: '🎉 Bracket débat', min: 2, max: 12 },
     { valeur: 'soiree|xi-aveugle', nom: '🎉 XI à l’aveugle (football)', min: 2, max: 2 },
     { valeur: 'soiree|rapproche-zero', nom: '🎉 Rapproche du Zéro', min: 2, max: 2 },
+    { valeur: 'soiree|culture-ldc', nom: '🏆 Culture LDC (football)', min: 2, max: 8 },
+    { valeur: 'soiree|xi-ldc', nom: '⭐ XI LDC (football)', min: 2, max: 4 },
+    { valeur: 'soiree|culture-worldcup', nom: '🌍 Culture World Cup (football)', min: 2, max: 8 },
+    { valeur: 'soiree|xi-worldcup', nom: '🌎 XI World Cup (football)', min: 2, max: 4 },
     { valeur: 'catalogue300|006', nom: '🎮 QCM éclair', min: 2, max: 12 },
     { valeur: 'foot-imposteur|imposteur', nom: '🕵️ Imposteur Football', min: 4, max: 12 },
   ];
@@ -30,7 +34,12 @@
   function choixOnline(valeur, univers) {
     const jeu = JEUX_ONLINE.find((j) => j.valeur === valeur) || JEUX_ONLINE[0];
     const [gameId, variante] = jeu.valeur.split('|');
-    const u = ['football', 'anime', 'cinema'].includes(univers) ? univers : 'football';
+    /* Mission3 (Culture/XI LDC + Coupe du monde) : football uniquement,
+       quel que soit l'univers choisi dans le formulaire générique. */
+    const mission3 = ['culture-ldc', 'xi-ldc', 'culture-worldcup', 'xi-worldcup']
+      .includes(variante);
+    const u = mission3 ? 'football'
+      : ['football', 'anime', 'cinema'].includes(univers) ? univers : 'football';
     return { jeu, gameId, univers: u,
       variante: gameId === 'soiree' ? variante + '|' + u
         : gameId === 'catalogue300' ? ({ football: 'F', anime: 'A', cinema: 'C' }[u] + variante)

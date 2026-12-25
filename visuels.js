@@ -262,7 +262,7 @@
       var x = (tuile % cols), y = Math.floor(tuile / cols);
       var fond = 'background-size:' + (cols * 100) + '% auto;' +
         'background-position:' + (cols > 1 ? (x * 100 / (cols - 1)) : 0) + '% ' +
-        (y * 100 / Math.max(1, Math.ceil((ref.atlas === 'logos' ? 64 : 145) / cols) - 1)) + '%;';
+        (y * 100 / Math.max(1, Math.ceil((ref.atlas === 'logos' ? tableau(objet(DATA).clubs).length : 145) / cols) - 1)) + '%;';
       return '<div class="vis-cadre" style="width:' + taille + 'px;height:' + taille +
         'px" role="img" aria-label="Image à reconnaître">' +
         '<div class="vis-img" data-atlas="' + esc(ref.atlas) + '" style="' + fond +

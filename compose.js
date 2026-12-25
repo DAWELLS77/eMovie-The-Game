@@ -76,7 +76,7 @@
         club: (j.clubsHistoriques || ['Légende'])[0] + ' (historique)',
         ligue: 'Légendes', nationalite: j.nationalite || '—', age: null,
         epoque: 'legende', periode: j.epoque, palmares: j.palmares,
-        forceJeu: 90, cout: 75, imageAtlas: portraits[j.nom] != null ? portraits[j.nom] : null,
+        forceJeu: j.herosNational ? 84 : 90, cout: j.herosNational ? 65 : 75, herosNational: !!j.herosNational, imageAtlas: portraits[j.nom] != null ? portraits[j.nom] : null,
         imageV48: (global.EMOVIE_FOOT_PORTRAITS_V48 || {}).map ? global.EMOVIE_FOOT_PORTRAITS_V48.map[j.id] || null : null,
         indicesCourts: [j.nationalite || 'Nationalité non précisée', j.epoque || 'Légende'],
         socle5: LIGNES[j.poste] === 'Défense',
@@ -194,8 +194,9 @@
     return construirePool(sources.football || global.QIDUEL_FOOT);
   }
   function liguesDisponibles(pool) {
-    var vues = {}; pool.forEach(function (e) { if (e.ligue && e.ligue !== 'Légendes' && e.ligue.indexOf('non précisé') < 0) vues[e.ligue] = 1; });
-    return Object.keys(vues).sort();
+    var vues = {}; pool.forEach(function (e) { if (e.ligue && e.ligue !== 'Légendes' && e.ligue.indexOf('non précisé') < 0) vues[e.ligue] = (vues[e.ligue] || 0) + 1; });
+    /* ligue trop petite après purge v55 (ex. Belgique) : pas proposée, sinon partie impossible */
+    return Object.keys(vues).filter(function (l) { return vues[l] >= 10; }).sort();
   }
   function estDefenseur(e) { return e.ligne === 'Défense'; }
   function aSocle(e) { return e.ligne === 'Défense' || e.ligne === 'Milieu' || e.ligne === 'Gardiens'; }
@@ -645,7 +646,7 @@
       ];
     }
     function trouver(nom) { return pool.filter(function (e) { return e.label === nom; })[0] || null; }
-    var synergieF = ['William Saliba', 'Declan Rice', 'Martin Ødegaard', 'Bukayo Saka', 'Gabriel Martinelli']
+    var synergieF = ['Jurriën Timber', 'Declan Rice', 'Martin Ødegaard', 'Bukayo Saka', 'Gabriel Martinelli']
       .map(trouver).filter(Boolean);
     var starsF = ['Virgil van Dijk', 'Jude Bellingham', 'Lamine Yamal', 'Kylian Mbappé', 'Erling Haaland']
       .map(trouver).filter(Boolean);
@@ -666,7 +667,7 @@
         'Pool naturel : les noms sortent mélangés sans équilibrage forcé. Une partie peut enchaîner plusieurs légendes ou plusieurs profils faibles.',
         univers === 'anime' ? 'Pool : personnages anime de la base eMovie vérifiée, avec œuvre, rôle et genre quand la base les donne.'
           : univers === 'cinema' ? 'Pool : acteurs et actrices de la base cinéma eMovie, avec poste de braquage de jeu, nationalité et naissance quand la base les donne.'
-          : 'Pool : joueurs de la base football eMovie. Actifs = effectifs actuels ; Légendes = les 20 légendes curées ; Mixte = les deux. Un championnat choisi ne garde que les actifs de ce championnat.',
+          : 'Pool : joueurs de la base football eMovie. Actifs = effectifs actuels ; Légendes = les 150 légendes et héros nationaux ; Mixte = les deux. Un championnat choisi ne garde que les actifs de ce championnat.',
         'Tours : 1 joueur compose seul ; à 2, on alterne un slot chacun. En Duel draft croisé, ordre serpent J1, J2, J2, J1… pour compenser le premier choix.',
         'Doublons : un même joueur ne peut jamais apparaître deux fois dans la partie. « Sans doublon de club » interdit en plus deux joueurs du même club dans une même composition (club historique pour une légende).',
         univers === 'anime' ? 'Socle : au moins un personnage secondaire, antagoniste ou de soutien si la contrainte est activée. Pas que des héros.'

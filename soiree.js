@@ -11,7 +11,8 @@
    Online prouvé le 2026-12-23 : formats actifs via RPC
    emovie_soiree_* (4 utilisateurs, 331 assertions), audio-off masqué
    faute de source audio. Compose via emovie_compose_*, duels XI/Zéro
-   via emovie_duel_*. Aucun faux salon n'est annoncé. */
+   via emovie_duel_*, Mission3 Culture/XI LDC + Coupe du monde via
+   emovie_mission3_*. Aucun faux salon n'est annoncé. */
 (function (global) {
   var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
   function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
@@ -75,6 +76,29 @@
     { id: 'loto-foot', nom: 'Loto Foot All-Time', icone: '🎰', priorite: 1,
       univers: ['football'], min: 1, max: 2, duree: '8 min', scoring: 'objectif', loto: true,
       regle: 'Ligue des champions : grille de 30 cases club-saison, 5 pièges où l’adversaire choisit pour toi, 1 joker historique du club par joueur. Compose ton XI sans doublon.' },
+    /* Mission3 : Culture + XI, Ligue des champions et Coupe du monde.
+       Local pass-and-play (moteur mission3.js chargé à la demande) et
+       salons en ligne emovie_mission3_* sur le salon soirée existant. */
+    { id: 'culture-ldc', nom: 'Culture LDC', icone: '🏆', priorite: 1,
+      univers: ['football'], min: 1, max: 8, duree: '6 min', scoring: 'objectif',
+      difficulte: 'Réglable : facile à difficile',
+      mission3: { jeu: 'culture', theme: 'ldc' },
+      regle: 'Ligue des champions : QCM, nombres, réponses directes, vrai ou faux et joueur mystère à indices. Chacun répond en secret, le meilleur score gagne.' },
+    { id: 'xi-ldc', nom: 'XI LDC', icone: '⭐', priorite: 1,
+      univers: ['football'], min: 1, max: 4, duree: '8 min', scoring: 'objectif',
+      difficulte: 'Aveugle, draft ou budget',
+      mission3: { jeu: 'xi', theme: 'ldc' },
+      regle: 'Compose ton XI de légendes de Ligue des champions : à l’aveugle, en draft ou avec un budget. Aucun joueur en double, la meilleure alchimie gagne.' },
+    { id: 'culture-worldcup', nom: 'Culture World Cup', icone: '🌍', priorite: 1,
+      univers: ['football'], min: 1, max: 8, duree: '6 min', scoring: 'objectif',
+      difficulte: 'Réglable : facile à difficile',
+      mission3: { jeu: 'culture', theme: 'worldcup' },
+      regle: 'Coupe du monde : finales, palmarès et records en QCM, nombres, réponses directes, vrai ou faux et joueur mystère à indices.' },
+    { id: 'xi-worldcup', nom: 'XI World Cup', icone: '🌎', priorite: 1,
+      univers: ['football'], min: 1, max: 4, duree: '8 min', scoring: 'objectif',
+      difficulte: 'Aveugle, draft ou budget',
+      mission3: { jeu: 'xi', theme: 'worldcup' },
+      regle: 'Compose ton XI de légendes de Coupe du monde : à l’aveugle, en draft ou avec un budget. Aucun joueur en double, la meilleure alchimie gagne.' },
     { id: 'meilleur-five-dates', nom: 'Meilleur five des dates', icone: '📅', priorite: 1,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F034', 'A023', 'C009'],
@@ -251,6 +275,7 @@
   /* ---------- session pass-and-play ---------- */
   function creerSession(opts) {
     var format = PAR_FORMAT[opts.format]; if (!format) throw new Error('Format inconnu');
+    if (format.mission3) throw new Error('Format Mission3 : passe par son lobby dédié');
     if (format.univers.indexOf(opts.univers) < 0) throw new Error('Univers non disponible pour ce format');
     var joueurs = (opts.joueurs || []).map(function (n) { return String(n).trim(); }).filter(Boolean);
     if (joueurs.length < format.min || joueurs.length > format.max)
@@ -699,7 +724,8 @@
     zone.innerHTML = FORMATS.filter(function (fmt) {
       return !fmt.masque && fmt.univers.indexOf(ui.univers) >= 0; }).map(function (fmt) {
       var dispo = fmt.univers.indexOf(ui.univers) >= 0;
-      return '<article class="c300-carte' + (dispo ? '' : ' c300-indispo') + '">' +
+      return '<article class="c300-carte' + (dispo ? '' : ' c300-indispo') +
+        (fmt.mission3 ? ' m3-carte m3-theme-' + fmt.mission3.theme : '') + '">' +
         '<div class="c300-carte-haut"><span class="c300-code">' + (fmt.priorite === 1 ? '⭐ PRIORITAIRE' : 'SOIRÉE') + '</span>' +
         '<span class="c300-badges"><span class="c300-badge ' +
         (dispo ? 'c300-ok' : 'c300-masque') + '">' +
@@ -710,9 +736,10 @@
         '</span></div>' +
         '<h3>' + fmt.icone + ' ' + esc(fmt.nom) + '</h3><p>' + esc(texteJoueur(fmt.regle)) + '</p>' +
         '<p class="c300-meta">' + fmt.min + '–' + fmt.max + ' joueurs · ' + fmt.duree +
-        '</p>' +
+        (fmt.difficulte ? ' · ' + esc(fmt.difficulte) : '') + '</p>' +
         '<button class="btn btn-local" type="button" data-soiree-format="' + fmt.id + '"' +
-        (dispo ? '' : ' disabled') + '>Préparer la soirée</button></article>';
+        (dispo ? '' : ' disabled') + '>' +
+        (fmt.mission3 ? 'Préparer' : 'Préparer la soirée') + '</button></article>';
     }).join('');
     zone.querySelectorAll('[data-soiree-format]').forEach(function (b) {
       b.onclick = function () { ui.format = b.dataset.soireeFormat; ecranLobby(); }; });
@@ -723,6 +750,7 @@
     if (fmt.zero) return ecranLobbyZero(fmt);
     if (fmt.duel === 'xi') return ecranLobbyXI(fmt);
     if (fmt.loto) return ecranLobbyLoto(fmt);
+    if (fmt.mission3) return ecranLobbyMission3(fmt);
     var noms = joueursLocaux();
     while (noms.length < Math.max(2, fmt.min)) noms.push('Joueur ' + (noms.length + 1));
     var f = montrer('<p class="c300-meta">' + esc(ui.univers) + ' · ' + fmt.duree + '</p>' +
@@ -1703,6 +1731,567 @@
     if (bs) bs.onclick = function () { L.relancer(s); ui.lotoSlot = null; ecranLoto(); };
   }
 
+  /* ---------- Mission3 : Culture + XI, LDC / Coupe du monde ----------
+     Local : moteur pur mission3.js + données mission3-data.js, chargés
+     à la demande (jamais au démarrage). En ligne : salon soirée existant
+     (game_id 'soiree', variante '<format>|football') + RPC
+     emovie_mission3_configurer/demarrer/etat/agir, autorité serveur,
+     état filtré. Aucun faux online : si les RPC ne répondent pas,
+     message honnête et le local reste jouable. */
+  var M3_THEMES = { ldc: 'Ligue des champions', worldcup: 'Coupe du monde' };
+  var M3_TYPES = { qcm: 'QCM', nombre: 'Nombre', direct: 'Réponse directe',
+    libre: 'Réponse directe', vf: 'Vrai ou faux', 'vrai-faux': 'Vrai ou faux',
+    mystere: 'Joueur mystère', indices: 'Joueur mystère' };
+  var M3_POSTES = { GB: 'Gardien', DG: 'Latéral gauche', DC: 'Défenseur central',
+    DD: 'Latéral droit', MDF: 'Milieu défensif', MC: 'Milieu central',
+    MO: 'Milieu offensif', AG: 'Ailier gauche', AD: 'Ailier droit',
+    BU: 'Avant-centre', DEF: 'Défense', MIL: 'Milieu', ATT: 'Attaque' };
+  /* Coordonnées terrain dans l'ordre de remplissage serveur (slots XI
+     online) ; le local utilise les x/y des slots du moteur. */
+  var M3_TERRAINS = {
+    '4-3-3': [['GB',50,91],['DG',13,74],['DC',36,79],['DC',64,79],['DD',87,74],
+      ['MDF',50,58],['MC',30,42],['MC',70,42],['AG',14,19],['BU',50,11],['AD',86,19]],
+    '4-2-3-1': [['GB',50,91],['DG',13,74],['DC',36,79],['DC',64,79],['DD',87,74],
+      ['MDF',35,58],['MDF',65,58],['AG',14,34],['MO',50,32],['AD',86,34],['BU',50,11]],
+    '3-5-2': [['GB',50,91],['DC',25,76],['DC',50,80],['DC',75,76],['DG',10,50],
+      ['MC',32,54],['MDF',50,60],['MC',68,54],['DD',90,50],['BU',35,14],['BU',65,14]],
+    '4-4-2': [['GB',50,91],['DG',13,74],['DC',36,79],['DC',64,79],['DD',87,74],
+      ['AG',14,44],['MC',38,50],['MC',62,50],['AD',86,44],['BU',35,14],['BU',65,14]] };
+  function formatMission3(jeu, theme) {
+    return FORMATS.filter(function (f) {
+      return f.mission3 && f.mission3.jeu === jeu && f.mission3.theme === theme;
+    })[0] || null;
+  }
+  function chargerMission3(suite) {
+    if (global.EMOVIE_MISSION3 && global.EMOVIE_MISSION3_DATA) return suite(true);
+    if (ui.m3Chargement) { ui.m3Chargement.push(suite); return; }
+    ui.m3Chargement = [suite];
+    var finir = function (ok) {
+      var cbs = ui.m3Chargement || []; ui.m3Chargement = null;
+      cbs.forEach(function (cb) { cb(ok); }); };
+    var etape2 = function () {
+      if (global.EMOVIE_MISSION3) return finir(!!global.EMOVIE_MISSION3_DATA);
+      chargerScriptSimple('mission3.js', function () {
+        finir(!!(global.EMOVIE_MISSION3 && global.EMOVIE_MISSION3_DATA)); }); };
+    if (global.EMOVIE_MISSION3_DATA) return etape2();
+    chargerScriptSimple('mission3-data.js', etape2);
+  }
+  /* Config serveur Mission3 (contrat emovie_mission3_configurer). */
+  function configMission3Online(fmt, r) {
+    r = r || {};
+    var m = (fmt && fmt.mission3) || { jeu: 'culture', theme: 'ldc' };
+    if (m.jeu === 'culture') {
+      var diff = r.difficulte === 'progressive' ? 'progressive'
+        : [0, 1, 2, 3].indexOf(Number(r.difficulte)) >= 0 ? Number(r.difficulte) : 0;
+      return { jeu: 'culture', theme: m.theme,
+        manches: Math.max(1, Math.min(20, Math.round(Number(r.manchesOnline) || 10))),
+        difficulte: diff, temps_reponse: 30 };
+    }
+    var mode = ['aveugle', 'draft', 'budget'].indexOf(r.mode) >= 0 ? r.mode : 'aveugle';
+    var cfg = { jeu: 'xi', theme: m.theme, mode: mode,
+      formation: M3_TERRAINS[r.formation] ? r.formation : '4-3-3', offres: 4 };
+    if (mode === 'budget')
+      cfg.budget = Math.max(50, Math.min(1000, Math.round(Number(r.budget) || 200)));
+    return cfg;
+  }
+  function resumeConfigMission3(fmt, cfg) {
+    var theme = M3_THEMES[cfg.theme] || cfg.theme;
+    if (cfg.jeu === 'culture') {
+      var diff = cfg.difficulte === 'progressive' ? 'difficulté progressive'
+        : cfg.difficulte === 1 ? 'facile' : cfg.difficulte === 2 ? 'moyen'
+        : cfg.difficulte === 3 ? 'difficile' : 'difficulté mixte';
+      return fmt.nom + ' · ' + theme + ' · ' + cfg.manches +
+        ' questions simultanées · ' + diff + ' · bonus vitesse 30 s';
+    }
+    return fmt.nom + ' · ' + theme + ' · ' +
+      (cfg.mode === 'aveugle' ? 'cartes anonymes' : cfg.mode === 'draft'
+        ? 'draft, identités visibles' : 'budget ' + cfg.budget) +
+      ' · formation ' + cfg.formation + ' · 11 postes, aucun doublon';
+  }
+  function htmlHeroMission3(fmt, meta, compact) {
+    return '<section class="m3-hero m3-theme-' + fmt.mission3.theme +
+      (compact ? ' m3-hero-compact' : '') + '">' +
+      '<p class="c300-meta">' + esc(meta) + '</p>' +
+      '<h2 class="compose-titre">' + fmt.icone + ' ' + esc(fmt.nom) + '</h2>' +
+      '<p class="compose-sous">' + esc(texteJoueur(fmt.regle)) + '</p>' +
+      '<p class="m3-chips"><span>' + fmt.min + '–' + fmt.max + ' joueurs</span>' +
+      '<span>⏱ ' + fmt.duree + '</span><span>' + esc(fmt.difficulte) + '</span>' +
+      '<span>📱 Local</span><span>🌐 En ligne</span></p></section>';
+  }
+  function ecranLobbyMission3(fmt) {
+    var m = fmt.mission3, noms = joueursLocaux();
+    var nbDefaut = 2;
+    var optionsNb = '';
+    for (var i = fmt.min; i <= fmt.max; i++)
+      optionsNb += '<option value="' + i + '"' + (i === nbDefaut ? ' selected' : '') +
+        '>' + i + (i === 1 ? ' joueur' : ' joueurs') + '</option>';
+    var reglages = m.jeu === 'culture'
+      ? '<div class="m3-reglages">' +
+        '<label>Manches par joueur (local)<select class="rech-input" id="m3-manches">' +
+        [3, 5, 7].map(function (n) {
+          return '<option value="' + n + '"' + (n === 5 ? ' selected' : '') + '>' +
+            n + ' manches</option>'; }).join('') + '</select></label>' +
+        '<label>Questions en ligne<select class="rech-input" id="m3-manches-online">' +
+        [5, 10, 15, 20].map(function (n) {
+          return '<option value="' + n + '"' + (n === 10 ? ' selected' : '') + '>' +
+            n + ' questions</option>'; }).join('') + '</select></label>' +
+        '<label>Difficulté<select class="rech-input" id="m3-difficulte">' +
+        '<option value="0" selected>Mixte</option><option value="1">Facile</option>' +
+        '<option value="2">Moyen</option><option value="3">Difficile</option>' +
+        '<option value="progressive">Progressive (en ligne)</option></select></label></div>' +
+        '<p class="c300-meta">En local, la difficulté est un plafond (facile = que du facile, ' +
+        'moyen = facile + moyen). En ligne, niveau exact ou mixte, réponses simultanées ' +
+        'secrètes et bonus vitesse.</p>'
+      : '<div class="compose-modes" role="radiogroup" aria-label="Mode XI">' +
+        [['aveugle', '🙈 À l’aveugle', 'Un joueur tiré au sort : place-le au bon poste, ' +
+          'ou refuse (3 refus). En ligne : 4 cartes anonymes au poste imposé.'],
+         ['draft', '🃏 Draft', 'Choisis parmi 4 joueurs visibles, puis place-le. ' +
+          'Le premier qui prend un joueur le garde pour lui.'],
+         ['budget', '💰 Budget', '4 offres avec prix : compose ton XI sans dépasser ' +
+          'ton budget, la réserve pour les postes restants est protégée.']]
+        .map(function (x, idx) {
+          return '<button type="button" class="compose-mode' + (idx === 0 ? ' actif' : '') +
+            '" data-m3-mode="' + x[0] + '"><strong>' + x[1] + '</strong><span>' +
+            x[2] + '</span></button>'; }).join('') + '</div>' +
+        '<div class="m3-reglages">' +
+        '<label>Formation<select class="rech-input" id="m3-formation">' +
+        Object.keys(M3_TERRAINS).map(function (fo) {
+          return '<option value="' + fo + '">' + fo + '</option>'; }).join('') +
+        '</select></label>' +
+        '<label id="m3-budget-zone" style="display:none">Budget par joueur<select ' +
+        'class="rech-input" id="m3-budget">' +
+        [[160, '160 · serré'], [200, '200 · équilibré'], [240, '240 · confort'],
+         [280, '280 · stars']].map(function (b) {
+          return '<option value="' + b[0] + '"' + (b[0] === 200 ? ' selected' : '') +
+            '>' + b[1] + '</option>'; }).join('') + '</select></label></div>' +
+        '<p class="c300-meta">Valeurs et notes = valeurs de jeu. Placer un joueur hors ' +
+        'de son poste est possible, mais coûte de l’alchimie.</p>';
+    var f = montrer(
+      htmlHeroMission3(fmt, '⚽ Le stade · ' + M3_THEMES[m.theme] +
+        ' · 📱 même téléphone ou 🌐 chacun le sien') +
+      '<h3>📱 Même téléphone</h3>' +
+      '<label>Joueurs<select class="rech-input" id="m3-nb">' + optionsNb + '</select></label>' +
+      '<div class="compose-noms m3-noms" id="m3-noms"></div>' +
+      '<label class="m3-ia"><input type="checkbox" id="m3-ia"> 🤖 Ajouter l’IA ' +
+      '(étiquetée, elle joue ses tours toute seule)</label>' +
+      reglages +
+      '<details class="compose-guide"><summary>📖 Règles du jeu</summary><ul>' +
+      (m.jeu === 'culture'
+        ? '<li>À tour de rôle en local : écran de passage secret, puis ta question.</li>' +
+          '<li>QCM et vrai/faux au toucher, nombre à estimer (points partiels si tu es proche), ' +
+          'réponse directe au clavier, joueur mystère avec indices (−25 % de points par indice en local).</li>' +
+          '<li>Points selon la difficulté. En ligne : tout le monde répond en même temps, en secret, ' +
+          'bonus vitesse, premier indice offert.</li>'
+        : '<li>Chacun remplit ses 11 postes sur le terrain, à tour de rôle.</li>' +
+          '<li>Un joueur placé disparaît pour tout le monde : aucun doublon entre les XI.</li>' +
+          '<li>Score final : notes, alchimie (mêmes équipes/nationalités/éditions), ' +
+          'titres et buts connus. En ligne, le serveur impose le poste du tour.</li>') +
+      '</ul></details>' +
+      '<p class="c300-erreur" id="m3-erreur" role="alert"></p>' +
+      '<button class="btn btn-creer" type="button" id="m3-lancer">▶ Jouer en local</button>' +
+      '<section class="compose-online m3-online"><h3>🌐 En ligne — ' +
+      (m.jeu === 'culture' ? '2 à 8 joueurs' : '2 à 4 joueurs') +
+      ', chacun son téléphone</h3>' +
+      '<p class="c300-meta" id="m3-on-reglages"></p>' +
+      '<label>Ton pseudo<input class="rech-input" id="m3-on-pseudo" maxlength="20" value="' +
+      esc(noms[0] || 'Joueur 1') + '"></label>' +
+      '<button class="btn btn-creer" type="button" id="m3-on-creer">Créer un salon (code à partager)</button>' +
+      '<label>Code d’un ami<input class="rech-input" id="m3-on-code" maxlength="6" ' +
+      'style="text-transform:uppercase" autocomplete="off"></label>' +
+      '<button class="btn btn-rejoindre" type="button" id="m3-on-rejoindre">Rejoindre par code</button>' +
+      '<p class="c300-erreur" id="m3-on-erreur" role="alert"></p></section>' +
+      '<button class="suggestion" type="button" id="m3-retour">Retour</button>');
+    var modeXI = 'aveugle';
+    function rendreNoms() {
+      var nb = Number(f.querySelector('#m3-nb').value);
+      var anciens = Array.prototype.map.call(
+        f.querySelectorAll('.m3-nom'), function (x) { return x.value; });
+      var zone = f.querySelector('#m3-noms'), html = '';
+      for (var k = 0; k < nb; k++)
+        html += '<label>Joueur ' + (k + 1) + '<input class="rech-input m3-nom" ' +
+          'maxlength="20" value="' + esc(anciens[k] || noms[k] || 'Joueur ' + (k + 1)) +
+          '"></label>';
+      zone.innerHTML = html;
+    }
+    function lireReglages() {
+      if (m.jeu === 'culture') return {
+        manches: Number(f.querySelector('#m3-manches').value),
+        manchesOnline: Number(f.querySelector('#m3-manches-online').value),
+        difficulte: f.querySelector('#m3-difficulte').value };
+      return { mode: modeXI, formation: f.querySelector('#m3-formation').value,
+        budget: Number(f.querySelector('#m3-budget').value) };
+    }
+    function majResumeOnline() {
+      var z = f.querySelector('#m3-on-reglages');
+      if (z) z.textContent = 'Réglages du salon : ' +
+        resumeConfigMission3(fmt, configMission3Online(fmt, lireReglages()));
+    }
+    rendreNoms(); majResumeOnline();
+    f.querySelector('#m3-nb').onchange = rendreNoms;
+    ['#m3-manches', '#m3-manches-online', '#m3-difficulte', '#m3-formation', '#m3-budget']
+      .forEach(function (sel) {
+        var el = f.querySelector(sel); if (el) el.onchange = majResumeOnline; });
+    f.querySelectorAll('[data-m3-mode]').forEach(function (b) {
+      b.onclick = function () {
+        modeXI = b.dataset.m3Mode;
+        f.querySelectorAll('[data-m3-mode]').forEach(function (x) {
+          x.classList.toggle('actif', x === b); });
+        f.querySelector('#m3-budget-zone').style.display =
+          modeXI === 'budget' ? '' : 'none';
+        majResumeOnline(); }; });
+    f.querySelector('#m3-retour').onclick = ouvrir;
+    f.querySelector('#m3-lancer').onclick = function () {
+      var joueurs = Array.prototype.map.call(f.querySelectorAll('.m3-nom'),
+        function (x) { return x.value.trim(); }).filter(Boolean);
+      var ia = f.querySelector('#m3-ia').checked;
+      var reglages = lireReglages();
+      chargerMission3(function (ok) {
+        if (!ok) { f.querySelector('#m3-erreur').textContent =
+          '⚠️ Le jeu local n’a pas pu charger ses données. Réessaie dans un instant.'; return; }
+        try {
+          lancerMission3Local(fmt, joueurs, ia, reglages);
+          try { global.localStorage.setItem('qiduel-joueurs-locaux',
+            JSON.stringify(joueurs)); } catch (e) {}
+        } catch (e) { f.querySelector('#m3-erreur').textContent = '⚠️ ' + e.message; }
+      });
+    };
+    brancherOnlineMission3(f, fmt, lireReglages);
+  }
+  function lancerMission3Local(fmt, joueurs, ia, reglages) {
+    var M = global.EMOVIE_MISSION3, m = fmt.mission3, etat;
+    if (m.jeu === 'culture') {
+      var diff = reglages.difficulte === 'progressive' ? 0 : Number(reglages.difficulte);
+      etat = M.creerCulture({ joueurs: joueurs, theme: m.theme,
+        manches: reglages.manches, difficulteMax: diff > 0 ? diff : null, ia: ia });
+    } else {
+      etat = M.creerXI({ joueurs: joueurs, theme: m.theme, mode: reglages.mode,
+        formation: reglages.formation, budget: reglages.budget, offres: 4, ia: ia });
+    }
+    ui.format = fmt.id; ui.univers = 'football';
+    ui.m3Gen = (ui.m3Gen || 0) + 1;
+    ui.m3 = { fmt: fmt, etat: etat, joueurs: joueurs, ia: ia, reglages: reglages,
+      etape: 'passage', offreSel: null, offreCle: null, questionAvant: null };
+    ecranMission3Local();
+  }
+  function ecranMission3Local() {
+    if (!ui.m3) return;
+    if (ui.m3.fmt.mission3.jeu === 'culture') ecranM3Culture();
+    else ecranM3XI();
+  }
+  function quitterMission3Local() { ui.m3Gen = (ui.m3Gen || 0) + 1; ui.m3 = null; ouvrir(); }
+  function htmlScoresM3Culture(etat) {
+    return '<div class="m3-scores">' + etat.joueurs.map(function (j, i) {
+      return '<span' + (i === etat.actif && etat.phase !== 'termine' ? ' class="actif"' : '') +
+        '><b>' + esc(j.nom) + (j.estIA ? ' 🤖' : '') + '</b><strong>' + j.score +
+        '</strong><small>' + j.bonnes + ' bonne' + (j.bonnes > 1 ? 's' : '') +
+        (j.serie > 1 ? ' · série ' + j.serie + ' 🔥' : '') + '</small></span>';
+    }).join('') + '</div>';
+  }
+  function ecranM3Culture() {
+    var fmt = ui.m3.fmt, etat = ui.m3.etat, M = global.EMOVIE_MISSION3;
+    var gen = ui.m3Gen;
+    if (etat.phase === 'termine') {
+      var cl = etat.classementFinal || M.classement(etat);
+      var gagnants = cl.filter(function (x) { return x.score === cl[0].score; });
+      var ff = montrer(htmlHeroMission3(fmt, '🏁 Culture terminée') +
+        '<h2 class="m3-verdict">' + (gagnants.length > 1
+          ? '🤝 Égalité entre ' + gagnants.map(function (x) { return esc(x.joueur); }).join(' et ') + ' !'
+          : '🏆 ' + esc(cl[0].joueur) + ' gagne avec ' + cl[0].score + ' points !') + '</h2>' +
+        '<ol class="classement-partie">' + cl.map(function (x) {
+          return '<li><span>' + x.rang + '. ' + esc(x.joueur) + (x.estIA ? ' 🤖' : '') +
+            ' <small>' + x.bonnes + '/' + x.reponses + ' bonnes · meilleure série ' +
+            x.meilleureSerie + '</small></span><b>' + x.score + ' pts</b></li>';
+        }).join('') + '</ol>' +
+        '<button class="btn btn-creer" type="button" id="m3-revanche">Revanche, mêmes réglages</button>' +
+        '<button class="suggestion" type="button" id="m3-reglages">Changer les réglages</button>' +
+        '<button class="suggestion" type="button" id="m3-autre">Autre format</button>');
+      ff.querySelector('#m3-revanche').onclick = function () {
+        lancerMission3Local(fmt, ui.m3.joueurs, ui.m3.ia, ui.m3.reglages); };
+      ff.querySelector('#m3-reglages').onclick = function () { ecranLobbyMission3(fmt); };
+      ff.querySelector('#m3-autre').onclick = quitterMission3Local;
+      return;
+    }
+    var joueur = etat.joueurs[etat.actif];
+    var manche = Math.floor(etat.index / etat.joueurs.length) + 1;
+    if (etat.phase === 'question' && joueur.estIA) {
+      montrer(htmlHeroMission3(fmt, 'Manche ' + manche + '/' + etat.manches, true) +
+        '<div class="m3-passage"><h2>🤖 ' + esc(joueur.nom) + ' réfléchit…</h2>' +
+        '<p>Sa réponse arrive, sans tricher : elle se trompe parfois.</p></div>' +
+        htmlScoresM3Culture(etat));
+      setTimeout(function () {
+        if (gen !== ui.m3Gen || !ui.m3) return;
+        try { ui.m3.questionAvant = etat.questionCourante; M.jouerTourIA(etat); }
+        catch (e) {}
+        ui.m3.etape = 'revelation'; ecranM3Culture();
+      }, 750);
+      return;
+    }
+    if (etat.phase === 'question' && ui.m3.etape === 'passage' &&
+        etat.joueurs.length > 1) {
+      var fp = montrer(htmlHeroMission3(fmt, 'Manche ' + manche + '/' + etat.manches +
+          ' · question ' + (etat.index + 1) + '/' + etat.total, true) +
+        '<div class="m3-passage"><p class="c300-meta">📱 Passe le téléphone à</p>' +
+        '<h2>' + esc(joueur.nom) + '</h2>' +
+        '<p>Les autres regardent ailleurs : la question reste secrète.</p>' +
+        '<button class="btn btn-creer" type="button" id="m3-cest-moi">C’est moi, montrer la question</button></div>' +
+        htmlScoresM3Culture(etat) +
+        '<button class="suggestion" type="button" id="m3-quitter">Quitter la partie</button>');
+      fp.querySelector('#m3-cest-moi').onclick = function () {
+        ui.m3.etape = 'question'; ecranM3Culture(); };
+      fp.querySelector('#m3-quitter').onclick = quitterMission3Local;
+      return;
+    }
+    if (etat.phase === 'question') {
+      var q = etat.questionCourante;
+      var indices = etat.indicesReveles || [];
+      var corps = htmlHeroMission3(fmt, 'Manche ' + manche + '/' + etat.manches +
+          ' · au tour de ' + joueur.nom, true) +
+        '<article class="m3-question"><p class="m3-chips"><span>' + esc(q.categorie) +
+        '</span><span>' + esc(M3_TYPES[q.type] || q.type) + '</span><span>' +
+        '★'.repeat(q.difficulte) + ' ' + (q.difficulte * 100) + ' pts</span></p>' +
+        '<h2>' + esc(texteJoueur(q.question)) + '</h2>' +
+        (indices.length ? '<ul class="m3-indices">' + indices.map(function (x) {
+          return '<li>🔎 ' + esc(texteJoueur(x)) + '</li>'; }).join('') + '</ul>' : '') +
+        (q.type === 'mystere' && indices.length < (q.nbIndices || 0)
+          ? '<button class="suggestion" type="button" id="m3-indice">🔎 ' +
+            (indices.length ? 'Indice suivant' : 'Premier indice') +
+            ' (−25 % de points)</button>' : '') +
+        '</article>';
+      if (q.type === 'qcm' || q.type === 'vf') {
+        corps += '<div class="choix-partie m3-choix">' + (q.choix || []).map(function (c, i) {
+          return '<button type="button" data-m3-choix="' + i + '">' + esc(c) + '</button>';
+        }).join('') + '</div>';
+      } else if (q.type === 'nombre') {
+        corps += '<label>Ta réponse' + (q.unite ? ' en ' + esc(q.unite) : '') +
+          '<input class="rech-input m3-reponse" id="m3-reponse" type="number" ' +
+          'step="any" inputmode="decimal" autocomplete="off"></label>' +
+          '<button class="btn btn-creer" type="button" id="m3-valider">Valider</button>';
+      } else {
+        corps += '<label>Ta réponse<input class="rech-input m3-reponse" id="m3-reponse" ' +
+          'maxlength="80" autocomplete="off" placeholder="Écris ta réponse…"></label>' +
+          '<button class="btn btn-creer" type="button" id="m3-valider">Valider</button>';
+      }
+      corps += '<p class="c300-erreur" id="m3-erreur" role="alert"></p>' +
+        '<button class="suggestion" type="button" id="m3-passer">Je passe (0 point)</button>' +
+        htmlScoresM3Culture(etat) +
+        '<button class="suggestion" type="button" id="m3-quitter">Quitter la partie</button>';
+      var f = montrer(corps);
+      function repondre(valeur) {
+        try {
+          ui.m3.questionAvant = q;
+          M.repondreCulture(etat, valeur);
+          ui.m3.etape = 'revelation'; ecranM3Culture();
+        } catch (e) { f.querySelector('#m3-erreur').textContent = '⚠️ ' + e.message; }
+      }
+      f.querySelectorAll('[data-m3-choix]').forEach(function (b) {
+        b.onclick = function () { repondre((q.choix || [])[Number(b.dataset.m3Choix)]); }; });
+      var valider = f.querySelector('#m3-valider');
+      if (valider) valider.onclick = function () {
+        var v = f.querySelector('#m3-reponse').value.trim();
+        if (!v) { f.querySelector('#m3-erreur').textContent =
+          '⚠️ Écris une réponse, ou passe.'; return; }
+        repondre(q.type === 'nombre' ? Number(v.replace(',', '.')) : v);
+      };
+      var saisie = f.querySelector('#m3-reponse');
+      if (saisie && saisie.addEventListener) saisie.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && valider) valider.click(); });
+      var indice = f.querySelector('#m3-indice');
+      if (indice) indice.onclick = function () {
+        try { M.revelerIndice(etat); ecranM3Culture(); }
+        catch (e) { f.querySelector('#m3-erreur').textContent = '⚠️ ' + e.message; } };
+      f.querySelector('#m3-passer').onclick = function () {
+        ui.m3.questionAvant = q;
+        try { M.revelerCulture(etat); } catch (e) {}
+        ui.m3.etape = 'revelation'; ecranM3Culture(); };
+      f.querySelector('#m3-quitter').onclick = quitterMission3Local;
+      return;
+    }
+    /* révélation */
+    var corr = etat.correction || {};
+    var qa = ui.m3.questionAvant || {};
+    var dernier = etat.index + 1 >= etat.total;
+    var fr = montrer(htmlHeroMission3(fmt, 'Manche ' + manche + '/' + etat.manches +
+        ' · ' + esc(corr.joueur || joueur.nom), true) +
+      '<article class="m3-question ' + (corr.correct ? 'm3-bonne' : 'm3-ratee') + '">' +
+      '<h2>' + (corr.correct ? '✅ Bonne réponse !'
+        : corr.part > 0 ? '🟡 Presque !' : '❌ Raté') + '</h2>' +
+      '<p>' + esc(texteJoueur(qa.question || '')) + '</p>' +
+      '<p>Réponse : <b>' + esc(corr.bonneReponse) +
+      (qa.unite ? ' ' + esc(qa.unite) : '') + '</b>' +
+      (corr.reponseDonnee != null && String(corr.reponseDonnee) !== String(corr.bonneReponse)
+        ? '<br>Ta réponse : ' + esc(corr.reponseDonnee) : '') + '</p>' +
+      (corr.explication ? '<p class="c300-meta">' +
+        esc(texteJoueur(corr.explication)) + '</p>' : '') +
+      '<p class="m3-points">+' + (corr.points || 0) + ' points</p></article>' +
+      htmlScoresM3Culture(etat) +
+      '<button class="btn btn-creer" type="button" id="m3-suivant">' +
+      (dernier ? 'Voir le classement final ▶' : 'Question suivante ▶') + '</button>' +
+      '<button class="suggestion" type="button" id="m3-quitter">Quitter la partie</button>');
+    fr.querySelector('#m3-suivant').onclick = function () {
+      try { M.suivantCulture(etat); } catch (e) {}
+      ui.m3.etape = 'passage'; ecranM3Culture(); };
+    fr.querySelector('#m3-quitter').onclick = quitterMission3Local;
+  }
+  function joueurM3ParId(theme, id) {
+    var data = global.EMOVIE_MISSION3_DATA;
+    var liste = (data && data.joueurs[theme]) || [];
+    return liste.filter(function (j) { return j.id === id; })[0] || null;
+  }
+  function htmlTerrainsM3Local(etat) {
+    return '<div class="xi-terrains-duo m3-terrains">' + etat.joueurs.map(function (j, ji) {
+      var points = j.slots.map(function (s) {
+        var p = s.joueurId ? joueurM3ParId(etat.theme, s.joueurId) : null;
+        return { code: s.ligne, label: s.label, x: s.x, y: s.y,
+          actif: ji === etat.actif && !p && etat.phase !== 'termine',
+          nom: p && p.nom,
+          detail: p ? 'note ' + p.noteJeu + ' · ' + p.valeurJeu : '' };
+      });
+      var places = j.slots.filter(function (s) { return s.joueurId; }).length;
+      return htmlTerrainFootball(points,
+        '⚽ ' + j.nom + (j.estIA ? ' 🤖' : '') + ' · ' + j.formation,
+        etat.joueurs.length > 1);
+    }).join('') + '</div>';
+  }
+  function htmlStatsJoueurM3(p) {
+    var stats = [];
+    if (p.titres != null) stats.push('🏆 ' + p.titres + ' titre' + (p.titres > 1 ? 's' : ''));
+    if (p.buts != null) stats.push('⚽ ' + p.buts + ' buts');
+    if (p.matchs != null) stats.push(p.matchs + ' matchs');
+    if (p.participations && p.participations.length)
+      stats.push('éditions ' + p.participations.join(', '));
+    return stats.join(' · ');
+  }
+  function ecranM3XI() {
+    var fmt = ui.m3.fmt, etat = ui.m3.etat, M = global.EMOVIE_MISSION3;
+    var gen = ui.m3Gen;
+    if (etat.phase === 'termine') {
+      var verdict = etat.verdict || {};
+      var cl = verdict.classement || M.classement(etat);
+      var ff = montrer(htmlHeroMission3(fmt, '🏁 XI terminés · ' +
+          (etat.mode === 'aveugle' ? 'à l’aveugle' : etat.mode)) +
+        '<h2 class="m3-verdict">🏆 ' + esc((verdict.gagnants || []).join(' et ') ||
+          (cl[0] && cl[0].joueur) || '') + ' gagne le XI !</h2>' +
+        '<ol class="classement-partie">' + cl.map(function (x) {
+          return '<li><span>' + esc(x.joueur) + ' <small>' + esc(x.mention || '') +
+            ' · note ' + x.noteMoyenne + ' · alchimie ' + x.alchimie +
+            (x.horsPoste ? ' · ' + x.horsPoste + ' hors poste' : '') +
+            (x.budgetRestant != null ? ' · budget restant ' + x.budgetRestant : '') +
+            '</small></span><b>' + x.total + ' pts</b></li>';
+        }).join('') + '</ol>' + htmlTerrainsM3Local(etat) +
+        '<button class="btn btn-creer" type="button" id="m3-revanche">Revanche, mêmes réglages</button>' +
+        '<button class="suggestion" type="button" id="m3-reglages">Changer les réglages</button>' +
+        '<button class="suggestion" type="button" id="m3-autre">Autre format</button>');
+      ff.querySelector('#m3-revanche').onclick = function () {
+        lancerMission3Local(fmt, ui.m3.joueurs, ui.m3.ia, ui.m3.reglages); };
+      ff.querySelector('#m3-reglages').onclick = function () { ecranLobbyMission3(fmt); };
+      ff.querySelector('#m3-autre').onclick = quitterMission3Local;
+      return;
+    }
+    var joueur = etat.joueurs[etat.actif];
+    var places = joueur.slots.filter(function (s) { return s.joueurId; }).length;
+    if (joueur.estIA) {
+      montrer(htmlHeroMission3(fmt, 'Tour de ' + joueur.nom + ' 🤖', true) +
+        '<div class="m3-passage"><h2>🤖 ' + esc(joueur.nom) + ' compose…</h2>' +
+        '<p>Elle choisit son joueur et son poste.</p></div>' +
+        htmlTerrainsM3Local(etat));
+      setTimeout(function () {
+        if (gen !== ui.m3Gen || !ui.m3) return;
+        try { M.jouerTourIA(etat); } catch (e) {}
+        ui.m3.offreSel = null; ecranM3XI();
+      }, 750);
+      return;
+    }
+    var prop;
+    try { prop = M.propositionXI(etat); }
+    catch (e) {
+      var fe = montrer(htmlHeroMission3(fmt, 'Oups') +
+        '<p role="alert">⚠️ ' + esc(e.message) + '</p>' +
+        '<button class="suggestion" type="button" id="m3-autre">Autre format</button>');
+      fe.querySelector('#m3-autre').onclick = quitterMission3Local;
+      return;
+    }
+    var cle = etat.tour + '-' + etat.actif + '-' +
+      (prop.joueur ? prop.joueur.joueurId
+        : (prop.offres || []).map(function (o) { return o.joueurId; }).join(','));
+    if (ui.m3.offreCle !== cle) { ui.m3.offreCle = cle; ui.m3.offreSel = null; }
+    var libres = joueur.slots.filter(function (s) { return !s.joueurId; });
+    var offreSel = null;
+    if (etat.mode === 'aveugle') offreSel = prop.joueur;
+    else offreSel = (prop.offres || []).filter(function (o) {
+      return o.joueurId === ui.m3.offreSel; })[0] || null;
+    var corps = htmlHeroMission3(fmt, 'Au tour de ' + joueur.nom + ' · ' +
+        (places + 1) + 'e joueur sur 11 · ' + joueur.formation, true) +
+      '<div class="m3-scores">' + etat.joueurs.map(function (j, ji) {
+        return '<span' + (ji === etat.actif ? ' class="actif"' : '') + '><b>' +
+          esc(j.nom) + (j.estIA ? ' 🤖' : '') + '</b><strong>' +
+          j.slots.filter(function (s) { return s.joueurId; }).length + '/11</strong>' +
+          '<small>' + (etat.mode === 'budget' ? 'budget ' + j.budgetRestant + ' restant'
+            : etat.mode === 'aveugle' ? j.refusRestants + ' refus restant' +
+              (j.refusRestants > 1 ? 's' : '')
+            : 'valeur ' + j.valeurTotale) + '</small></span>';
+      }).join('') + '</div>';
+    if (etat.mode === 'aveugle') {
+      var p = prop.joueur;
+      corps += '<article class="m3-carte-joueur"><p class="c300-meta">🙈 Joueur tiré au sort</p>' +
+        '<h2>' + esc(p.nom) + '</h2><p>' + esc(M3_POSTES[p.poste] || p.poste) + ' · ' + esc(p.equipe) +
+        ' · ' + esc(p.nationalite) + '</p><p class="c300-meta">' +
+        esc(htmlStatsJoueurM3(p)) + '</p><p class="m3-chips"><span>note ' + p.noteJeu +
+        '</span><span>valeur ' + p.valeurJeu + '</span></p>' +
+        '<p>Choisis son poste sur ton terrain :</p></article>';
+    } else {
+      corps += '<h3>' + (etat.mode === 'budget'
+          ? '💰 Tes offres · budget restant ' + joueur.budgetRestant
+          : '🃏 Tes offres draft') + '</h3>' +
+        (prop.secours ? '<p class="c300-indice">🆘 Secours budget : offre au prix ' +
+          'plafonné pour pouvoir finir ton XI.</p>' : '') +
+        '<div class="m3-offres">' + (prop.offres || []).map(function (o) {
+          var sel = ui.m3.offreSel === o.joueurId;
+          return '<button type="button" class="m3-offre' + (sel ? ' choisi' : '') +
+            '" data-m3-offre="' + esc(o.joueurId) + '"><b>' + esc(o.nom) + '</b>' +
+            '<span>' + esc(M3_POSTES[o.poste] || o.poste) + ' · ' + esc(o.equipe) + ' · ' +
+            esc(o.nationalite) + '</span><small>' + esc(htmlStatsJoueurM3(o)) +
+            '</small><span class="m3-chips"><span>note ' + o.noteJeu + '</span>' +
+            (etat.mode === 'budget' ? '<span>prix ' + o.prix + '</span>'
+              : '<span>valeur ' + o.valeurJeu + '</span>') +
+            (o.secours ? '<span>🆘 secours</span>' : '') + '</span></button>';
+        }).join('') + '</div>' +
+        '<p class="c300-meta">' + (offreSel
+          ? 'Maintenant, choisis le poste de ' + esc(offreSel.nom) + ' :'
+          : 'Touche un joueur, puis son poste.') + '</p>';
+    }
+    corps += '<div class="m3-slots">' + libres.map(function (s) {
+      var compatible = offreSel && offreSel.postes.indexOf(s.ligne) >= 0;
+      return '<button type="button" data-m3-slot="' + esc(s.id) + '" class="' +
+        (compatible ? 'compatible' : 'hors-poste') + '"' +
+        (offreSel ? '' : ' disabled') + '>' + esc(s.label) +
+        (offreSel && !compatible ? ' <small>hors poste</small>' : '') + '</button>';
+    }).join('') + '</div>';
+    if (etat.mode === 'aveugle')
+      corps += '<button class="suggestion" type="button" id="m3-refuser"' +
+        (joueur.refusRestants > 0 ? '' : ' disabled') + '>↩ Refuser ce joueur (' +
+        joueur.refusRestants + ' refus restant' +
+        (joueur.refusRestants > 1 ? 's' : '') + ')</button>';
+    corps += '<p class="c300-erreur" id="m3-erreur" role="alert"></p>' +
+      htmlTerrainsM3Local(etat) +
+      '<button class="suggestion" type="button" id="m3-quitter">Quitter la partie</button>';
+    var f = montrer(corps);
+    function agir(action) {
+      try { M.agirXI(etat, action); ui.m3.offreSel = null; ecranM3XI(); }
+      catch (e) { f.querySelector('#m3-erreur').textContent = '⚠️ ' + e.message; }
+    }
+    f.querySelectorAll('[data-m3-offre]').forEach(function (b) {
+      b.onclick = function () { ui.m3.offreSel = b.dataset.m3Offre; ecranM3XI(); }; });
+    f.querySelectorAll('[data-m3-slot]').forEach(function (b) {
+      b.onclick = function () {
+        if (etat.mode === 'aveugle') agir({ type: 'placer', slotId: b.dataset.m3Slot });
+        else if (ui.m3.offreSel) agir({ type: 'choisir',
+          joueurId: ui.m3.offreSel, slotId: b.dataset.m3Slot });
+      }; });
+    var refuser = f.querySelector('#m3-refuser');
+    if (refuser) refuser.onclick = function () { agir({ type: 'refuser' }); };
+    f.querySelector('#m3-quitter').onclick = quitterMission3Local;
+  }
+
   function htmlGuideZero() {
     return '<details class="compose-guide"><summary>📖 Règles du jeu</summary><ul>' +
       '<li><b>But :</b> deviner le vrai nombre (buts, titres, épisodes, recettes… selon l’univers).</li>' +
@@ -2160,7 +2749,8 @@
       if (ui.onlineEnvoi) return; ui.onlineEnvoi = true;
       var room = ui.online && ui.online.roomId;
       var suite = function () { ui.onlineEnvoi = false; ui.online = null;
-        ui.composeSilence = null; ui.duelSilence = null; sauverSalonOnline(); ouvrir(); };
+        ui.composeSilence = null; ui.duelSilence = null; ui.m3Silence = null;
+        sauverSalonOnline(); ouvrir(); };
       if (room) rpc('qiduel_leave_room', { p_room: room })
         .catch(function () {}).then(suite);
       else suite();
@@ -2196,6 +2786,7 @@
         roomId: ui.online.roomId, code: ui.online.code, manches: ui.online.manches,
         format: ui.format, univers: ui.univers,
         compose: !!ui.online.compose, duel: !!ui.online.duel,
+        mission3: !!ui.online.mission3,
         config: ui.online.config || null }));
       else global.localStorage.removeItem('emovie-soiree-salon');
     } catch (e) {}
@@ -2209,7 +2800,8 @@
     var fmt = formatDepuisServeur(parts[0]) || PAR_FORMAT[info.format];
     if (!fmt || !fmt.online) return false;
     ui.format = fmt.id;
-    ui.univers = ['football', 'anime', 'cinema'].indexOf(parts[1]) >= 0 ? parts[1]
+    ui.univers = fmt.mission3 ? 'football'
+      : ['football', 'anime', 'cinema'].indexOf(parts[1]) >= 0 ? parts[1]
       : (['football', 'anime', 'cinema'].indexOf(info.univers) >= 0 ? info.univers
         : fmt.onlineUnivers[0]);
     ui.mode = 'online';
@@ -2220,6 +2812,14 @@
         ui.online = { roomId: info.roomId, code: info.code, manches: info.manches || 1,
           hote: false, compose: true, config: info.config || null };
         sauverSalonOnline(); ecranSalonComposeOnline(); return;
+      }
+      /* Mission3 : variante culture-ldc|football, xi-ldc|football,
+         culture-worldcup|football ou xi-worldcup|football. */
+      if (fmt.mission3 || info.mission3) {
+        ui.online = { roomId: info.roomId, code: info.code,
+          manches: info.manches || 1, hote: false, mission3: true,
+          config: info.config || null };
+        sauverSalonOnline(); ecranSalonMission3Online(); return;
       }
       /* Duel XI/Zéro : variante xi-aveugle|football ou
          rapproche-zero|<univers>, ou reprise sauvée duel:true. */
@@ -3435,6 +4035,675 @@
       if (b) b.onclick = fermer;
     });
   }
+  /* ---------- Mission3 online réel (emovie_mission3_*) ----------
+     Même patron que Compose/Duel : snapshot salon + état filtré serveur,
+     polling 2 s + heartbeat, reconnexion par l'état sauvé, actions avec
+     action_id idempotent (réutilisé si un envoi échoue et qu'on réessaie
+     la même action). Secrets côté serveur : réponses des autres et pool
+     XI invisibles avant l'heure. */
+  function erreurRpcMission3(e) {
+    var m = erreurJoueur(e);
+    return /bientôt/.test(m)
+      ? 'Mission3 en ligne bientôt ; le local même téléphone marche déjà.'
+      : m;
+  }
+  function brancherOnlineMission3(f, fmt, lireReglages) {
+    function erreur(e) {
+      var z = f.querySelector('#m3-on-erreur');
+      if (z) z.textContent = '⚠️ ' + erreurRpcMission3(e);
+    }
+    f.querySelector('#m3-on-creer').onclick = function () {
+      if (ui.onlineEnvoi) return;
+      var p = f.querySelector('#m3-on-pseudo').value.trim();
+      if (!p) return erreur(new Error('Pseudo requis'));
+      var cfg = configMission3Online(fmt, lireReglages());
+      ui.onlineEnvoi = true;
+      verrouiller(f, authOnline().then(function (sess) {
+        ui.onlineMe = sess.user && sess.user.id;
+        return rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree',
+          p_visibility: 'prive', p_players_min: 2, p_players_max: fmt.max,
+          p_teams_mode: 'individuel', p_variant: fmt.id + '|football',
+          p_round_seconds: 30, p_difficulty: 2 }); })
+        .then(function (r) {
+          ui.online = { roomId: r.room_id || r.id, code: r.code,
+            manches: cfg.manches || 11, hote: true, mission3: true, config: cfg };
+          ui.format = fmt.id; ui.univers = 'football';
+          sauverSalonOnline();
+          return rpc('emovie_mission3_configurer',
+            { p_room: ui.online.roomId, p_config: cfg })
+            .catch(function (e) { ui.online.erreurInitiale = erreurRpcMission3(e); });
+        })
+        .then(function () { ecranSalonMission3Online(); }))
+        .catch(erreur)
+        .finally(function () { ui.onlineEnvoi = false; });
+    };
+    f.querySelector('#m3-on-rejoindre').onclick = function () {
+      if (ui.onlineEnvoi) return;
+      var p = f.querySelector('#m3-on-pseudo').value.trim();
+      var c = f.querySelector('#m3-on-code').value.trim().toUpperCase();
+      if (!p) return erreur(new Error('Pseudo requis'));
+      if (!c) return erreur(new Error('Code du salon requis'));
+      ui.onlineEnvoi = true;
+      verrouiller(f, authOnline().then(function (sess) {
+        ui.onlineMe = sess.user && sess.user.id;
+        return rpc('qiduel_join_room', { p_code: c, p_pseudo: p }); })
+        .then(function (r) {
+          ui.online = { roomId: r.room_id || r.id, code: r.code || c,
+            manches: 1, hote: false, mission3: true, config: null };
+          ui.format = fmt.id; ui.univers = 'football';
+          sauverSalonOnline(); ecranSalonMission3Online();
+        })).catch(erreur)
+        .finally(function () { ui.onlineEnvoi = false; });
+    };
+  }
+  function htmlTerrainsM3Online(xi, joueurs, cfg) {
+    var formation = (xi && xi.formation) || cfg.formation || '4-3-3';
+    var coords = M3_TERRAINS[formation] || M3_TERRAINS['4-3-3'];
+    var comps = (xi && xi.compositions) || {};
+    return '<div class="xi-terrains-duo m3-terrains">' + joueurs.map(function (j) {
+      var liste = comps[j.id] || [];
+      var parSlot = {};
+      liste.forEach(function (e, i) {
+        parSlot[e && e.slot != null ? e.slot : i] = e; });
+      var points = coords.map(function (pt, i) {
+        var e = parSlot[i];
+        var actif = xi && String(xi.actif) === String(j.id) &&
+          Number(xi.slot) === i && !e;
+        return { code: pt[0], label: M3_POSTES[pt[0]] || pt[0],
+          x: pt[1], y: pt[2], actif: actif,
+          nouveau: !!(xi && xi.dernier_choix &&
+            String(xi.dernier_choix.par) === String(j.id) &&
+            Number(xi.dernier_choix.slot) === i),
+          nom: e && e.nom,
+          detail: e ? 'note ' + e.note_jeu +
+            (cfg.mode === 'budget' && e.prix_paye != null
+              ? ' · payé ' + e.prix_paye : '') : '' };
+      });
+      return htmlTerrainFootball(points,
+        '⚽ ' + j.pseudo + (j.moi ? ' (toi)' : '') + ' · ' + formation,
+        joueurs.length > 1);
+    }).join('') + '</div>';
+  }
+  function htmlScoresM3OnlineCulture(culture, joueurs) {
+    if (!culture || !culture.scores) return '';
+    return '<div class="m3-scores">' + joueurs.map(function (j) {
+      return '<span' + (j.moi ? ' class="actif"' : '') + '><b>' + esc(j.pseudo) +
+        (j.moi ? ' (toi)' : '') + '</b><strong>' +
+        (culture.scores[j.id] != null ? culture.scores[j.id] : 0) + '</strong>' +
+        '<small>' + ((culture.bonnes && culture.bonnes[j.id]) || 0) +
+        ' bonne(s)</small></span>';
+    }).join('') + '</div>';
+  }
+  function htmlScoresM3OnlineXI(xi, joueurs, cfg) {
+    if (!xi || !xi.scores) return '';
+    return '<div class="m3-scores">' + joueurs.map(function (j) {
+      var s = xi.scores[j.id] || {};
+      return '<span' + (j.moi ? ' class="actif"' : '') + '><b>' + esc(j.pseudo) +
+        (j.moi ? ' (toi)' : '') + '</b><strong>' +
+        (s.score != null ? s.score : '—') + '</strong><small>score XI · ' +
+        (s.joueurs || 0) + '/11' +
+        (s.alchimie != null ? ' · alchimie +' + s.alchimie : '') +
+        (cfg.mode === 'budget' && s.budget_restant != null
+          ? ' · budget ' + Math.round(Number(s.budget_restant)) + ' restant' : '') +
+        '</small></span>';
+    }).join('') + '</div>';
+  }
+  function signatureMission3Online(snap, etat) {
+    var room = (snap && snap.room) || {};
+    var culture = (etat && etat.culture) || {}, xi = (etat && etat.xi) || {};
+    return JSON.stringify([room.status || (snap && snap.statut),
+      etat && etat.erreur, etat && etat.version, etat && etat.phase,
+      etat && etat.tour, etat && etat.manche, etat && etat.config,
+      culture.j_ai_repondu, culture.repondu, culture.prets, culture.indices_vus,
+      xi.actif, xi.slot,
+      xi.dernier_choix && [xi.dernier_choix.par, xi.dernier_choix.slot,
+        xi.dernier_choix.joueur_id],
+      Object.keys(xi.compositions || {}).map(function (k) {
+        return (xi.compositions[k] || []).length; }),
+      ((snap && (snap.players || snap.joueurs)) || []).map(function (j) {
+        return [j.pseudo, j.ready || j.pret, j.role, j.connection || j.connexion]; }),
+      ((etat && etat.joueurs) || []).map(function (j) {
+        return [j.pseudo, j.pret, j.role, j.connexion, j.abandonne]; })]);
+  }
+  function ecranSalonMission3Online() {
+    var o = ui.online;
+    if (!o) return;
+    if (ui.timer) clearInterval(ui.timer);
+    ui.onlineEnvoi = false;
+    var gen = ++ui.onlineGen;
+    var saisiesAvant = {};
+    ['m3-on-reponse', 'm3-on-manches', 'm3-on-difficulte', 'm3-on-mode',
+     'm3-on-formation', 'm3-on-budget'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) saisiesAvant[id] = el.value; });
+    var reponseFocus = document.activeElement &&
+      document.activeElement.id === 'm3-on-reponse';
+    authOnline().then(function (sess) {
+      ui.onlineMe = (sess.user && sess.user.id) || ui.onlineMe;
+      return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+        rpc('emovie_mission3_etat', { p_room: o.roomId })
+          .catch(function (e) { return { erreur: erreurRpcMission3(e) }; })]);
+    }).then(function (res) {
+      if (gen !== ui.onlineGen || ui.online !== o) return;
+      var snap = res[0], etat = res[1] || {};
+      var roomSnap = snap.room || {};
+      if (snap.me) ui.onlineMe = snap.me;
+      if (etat.moi) ui.onlineMe = etat.moi;
+      o.statut = roomSnap.status || snap.statut;
+      if (statutFermeOnline(o.statut)) {
+        ecranSortieOnline(o.code || roomSnap.code, o.statut); return; }
+      if (roomSnap.code) o.code = roomSnap.code;
+      var partsVar = String(roomSnap.variant || '').split('|');
+      var fmtVar = formatDepuisServeur(partsVar[0]);
+      if (fmtVar && fmtVar.compose) {
+        o.mission3 = false; o.compose = true; sauverSalonOnline();
+        ecranSalonComposeOnline(); return; }
+      if (fmtVar && fmtVar.duel) {
+        o.mission3 = false; o.duel = true; sauverSalonOnline();
+        ecranSalonDuelOnline(); return; }
+      if (fmtVar && !fmtVar.mission3) {
+        o.mission3 = false; sauverSalonOnline(); ecranSalonOnline(); return; }
+      var fmt = fmtVar || PAR_FORMAT[ui.format];
+      if (!fmt || !fmt.mission3) fmt = PAR_FORMAT['culture-ldc'];
+      /* La config serveur fait foi (rejoindre par code depuis un autre
+         lobby, revanche avec d’autres réglages…). */
+      var cfgBrute = etat.config || o.config || {};
+      if (cfgBrute.jeu && cfgBrute.theme) {
+        var fmtCfg = formatMission3(cfgBrute.jeu, cfgBrute.theme);
+        if (fmtCfg) fmt = fmtCfg;
+      }
+      var cfg = configMission3Online(fmt, {
+        manchesOnline: cfgBrute.manches, difficulte: cfgBrute.difficulte,
+        mode: cfgBrute.mode, formation: cfgBrute.formation,
+        budget: cfgBrute.budget });
+      if (cfgBrute.jeu === 'xi' && cfgBrute.mode === 'budget' &&
+          cfgBrute.budget == null && etat.xi && etat.xi.budget_initial != null)
+        cfg.budget = Math.round(Number(etat.xi.budget_initial));
+      o.config = cfg; o.mission3 = true;
+      ui.format = fmt.id; ui.univers = 'football';
+      sauverSalonOnline();
+      var parIdJoueur = {};
+      (snap.players || snap.joueurs || []).forEach(function (j, i) {
+        var id = j.user_id || j.id;
+        parIdJoueur[id] = { id: id, pseudo: j.pseudo, index: i,
+          pret: !!(j.ready || j.pret), role: j.role,
+          connexion: j.connection || j.connexion, abandonne: false }; });
+      (etat.joueurs || []).forEach(function (j, i) {
+        var id = j.user_id || j.id;
+        var base = parIdJoueur[id] || {};
+        parIdJoueur[id] = { id: id, pseudo: j.pseudo || base.pseudo,
+          index: base.index != null ? base.index : i,
+          pret: j.pret != null ? !!j.pret : !!base.pret,
+          role: j.role || base.role,
+          connexion: j.connexion != null ? j.connexion : base.connexion,
+          abandonne: !!j.abandonne }; });
+      var joueurs = Object.keys(parIdJoueur).map(function (k) {
+        return parIdJoueur[k]; }).sort(function (a, b) { return a.index - b.index; });
+      joueurs.forEach(function (j) {
+        j.moi = ui.onlineMe != null && String(j.id) === String(ui.onlineMe);
+        j.absent = j.connexion === false ||
+          ['absent', 'deconnecte', 'déconnecté', 'offline', 'hors-ligne', 'parti']
+            .indexOf(String(j.connexion || '').toLowerCase()) >= 0; });
+      var moi = joueurs.filter(function (j) { return j.moi; })[0] || null;
+      var hote = etat.hote != null && ui.onlineMe != null
+        ? String(etat.hote) === String(ui.onlineMe)
+        : moi ? moi.role === 'hote' : !!o.hote;
+      o.hote = hote;
+      var phase = etat.erreur ? 'erreur' : (etat.phase || 'configuration');
+      var culture = etat.culture || {}, xi = etat.xi || {};
+      var toursTotal = etat.tours_total || cfg.manches || 11;
+      var tourAffiche = Math.max(1, Math.min(toursTotal, Number(etat.tour) || 1));
+      function pseudoUid(uid) {
+        var j = joueurs.filter(function (x) {
+          return String(x.id) === String(uid); })[0];
+        return j ? j.pseudo : 'Joueur';
+      }
+      var corps = htmlHeroMission3(fmt, '🌐 Salon en ligne · ' +
+          M3_THEMES[fmt.mission3.theme] +
+          (phase === 'question' || phase === 'revelation'
+            ? ' · question ' + tourAffiche + '/' + toursTotal
+            : phase === 'tour' ? ' · poste ' + tourAffiche + '/11' : '') +
+          (etat.manche > 1 ? ' · manche ' + etat.manche : ''), true) +
+        '<h2>Code <span class="c300-code-salon">' + esc(o.code || '') + '</span></h2>' +
+        '<ul class="liste-joueurs">' + joueurs.map(function (j) {
+          return '<li>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') +
+            (j.role === 'hote' ? ' · 👑 hôte' : '') +
+            (j.pret ? ' · ✅ prêt' : ' · pas prêt') +
+            (j.abandonne ? ' · 🏳️ abandonné' : j.absent ? ' · absent' : '') +
+            '</li>'; }).join('') + '</ul>' +
+        '<p class="c300-meta">Réglages : ' + esc(resumeConfigMission3(fmt, cfg)) + '</p>';
+      if (o.erreurInitiale) corps += '<p class="salon-alerte">⚠️ ' +
+        esc(o.erreurInitiale) + '</p>';
+      if (phase === 'erreur') {
+        corps += '<p class="salon-alerte">⚠️ ' + esc(etat.erreur) + '</p>' +
+          '<p>Le salon existe, mais le jeu en ligne ne répond pas encore. ' +
+          'Réessaie dans un instant ou joue en local même téléphone.</p>' +
+          '<button class="btn btn-local" type="button" id="m3-on-local">Jouer en local</button>';
+      } else if (phase === 'configuration') {
+        var minJ = 2, maxJ = fmt.max;
+        corps += '<p>Partage le code : ' + minJ + ' à ' + maxJ + ' joueurs, ' +
+          'chacun son téléphone. Les invités se déclarent prêts, puis l’hôte lance.</p>' +
+          '<button class="btn btn-local" type="button" id="m3-on-pret">' +
+          (moi && moi.pret ? '✅ Prêt — retirer' : 'Je suis prêt') + '</button>';
+        if (hote) {
+          corps += '<h3>Réglages de l’hôte</h3>';
+          if (cfg.jeu === 'culture') {
+            corps += '<div class="m3-reglages">' +
+              '<label>Questions<select class="rech-input" id="m3-on-manches">' +
+              [5, 10, 15, 20].map(function (n) {
+                return '<option value="' + n + '"' +
+                  (cfg.manches === n ? ' selected' : '') + '>' + n +
+                  ' questions</option>'; }).join('') + '</select></label>' +
+              '<label>Difficulté<select class="rech-input" id="m3-on-difficulte">' +
+              [['0', 'Mixte'], ['1', 'Facile'], ['2', 'Moyen'], ['3', 'Difficile'],
+               ['progressive', 'Progressive']].map(function (d) {
+                return '<option value="' + d[0] + '"' +
+                  (String(cfg.difficulte) === d[0] ? ' selected' : '') + '>' +
+                  d[1] + '</option>'; }).join('') + '</select></label></div>';
+          } else {
+            corps += '<div class="m3-reglages">' +
+              '<label>Mode<select class="rech-input" id="m3-on-mode">' +
+              [['aveugle', '🙈 Cartes anonymes'], ['draft', '🃏 Draft visible'],
+               ['budget', '💰 Budget']].map(function (md) {
+                return '<option value="' + md[0] + '"' +
+                  (cfg.mode === md[0] ? ' selected' : '') + '>' + md[1] +
+                  '</option>'; }).join('') + '</select></label>' +
+              '<label>Formation<select class="rech-input" id="m3-on-formation">' +
+              Object.keys(M3_TERRAINS).map(function (fo) {
+                return '<option value="' + fo + '"' +
+                  (cfg.formation === fo ? ' selected' : '') + '>' + fo +
+                  '</option>'; }).join('') + '</select></label>' +
+              '<label>Budget (mode budget)<select class="rech-input" id="m3-on-budget">' +
+              [160, 200, 240, 280].map(function (b) {
+                return '<option value="' + b + '"' +
+                  (cfg.budget === b ? ' selected' : '') + '>' + b +
+                  '</option>'; }).join('') + '</select></label></div>';
+          }
+          corps += '<button class="btn btn-local" type="button" id="m3-on-appliquer">' +
+            'Appliquer les réglages</button>' +
+            '<button class="btn btn-creer" type="button" id="m3-on-lancer">▶ Lancer la partie</button>';
+        } else {
+          corps += '<p class="c300-meta">⏳ En attente de l’hôte : il peut encore ' +
+            'changer les réglages avant le lancement.</p>';
+        }
+      } else if (phase === 'question' && cfg.jeu === 'culture') {
+        corps += htmlScoresM3OnlineCulture(culture, joueurs) +
+          '<article class="m3-question"><p class="m3-chips"><span>' +
+          esc(culture.categorie || '') + '</span><span>' +
+          esc(M3_TYPES[culture.type] || culture.type || '') + '</span><span>' +
+          '★'.repeat(culture.difficulte || 1) + '</span></p>' +
+          '<h2>' + esc(texteJoueur(culture.question || '')) + '</h2>' +
+          ((culture.indices || []).length
+            ? '<ul class="m3-indices">' + culture.indices.map(function (x) {
+                return '<li>🔎 ' + esc(texteJoueur(x)) + '</li>'; }).join('') + '</ul>'
+            : '') + '</article>';
+        var repondu = culture.repondu || {};
+        corps += '<p class="c300-meta">' + joueurs.map(function (j) {
+          return esc(j.pseudo) + (repondu[j.id] ? ' ✅' : ' ⏳'); }).join(' · ') + '</p>';
+        if (culture.j_ai_repondu) {
+          corps += '<p class="c300-indice">✅ Réponse envoyée en secret. ' +
+            'En attente des autres…</p>';
+        } else {
+          if ((culture.indices_total || 0) > (culture.indices_vus || 0))
+            corps += '<button class="suggestion" type="button" id="m3-on-indice">🔎 ' +
+              ((culture.indices_vus || 0) > 0
+                ? 'Indice suivant (−25 % de points)' : 'Premier indice') + '</button>';
+          if (culture.type === 'qcm' || culture.type === 'vrai-faux') {
+            corps += '<div class="choix-partie m3-choix">' +
+              (culture.choix || []).map(function (c, i) {
+                return '<button type="button" data-m3-on-choix="' + i + '">' +
+                  esc(c) + '</button>'; }).join('') + '</div>';
+          } else if (culture.type === 'nombre') {
+            corps += '<label>Ta réponse' + (culture.unite
+                ? ' en ' + esc(culture.unite) : '') +
+              '<input class="rech-input m3-reponse" id="m3-on-reponse" type="number" ' +
+              'step="any" inputmode="decimal" autocomplete="off"></label>' +
+              '<button class="btn btn-creer" type="button" id="m3-on-valider">Valider en secret</button>';
+          } else {
+            corps += '<label>Ta réponse<input class="rech-input m3-reponse" ' +
+              'id="m3-on-reponse" maxlength="200" autocomplete="off" ' +
+              'placeholder="Écris ta réponse…"></label>' +
+              '<button class="btn btn-creer" type="button" id="m3-on-valider">Valider en secret</button>';
+          }
+        }
+      } else if (phase === 'revelation' && cfg.jeu === 'culture') {
+        var rev = culture.revelation || {};
+        var correcte = rev.correcte || {};
+        corps += '<article class="m3-question"><h2>✨ Révélation</h2>' +
+          '<p>' + esc(texteJoueur(rev.question || culture.question || '')) + '</p>' +
+          '<p>Réponse : <b>' + esc(correcte.texte != null ? correcte.texte
+            : correcte.valeur) +
+          (correcte.unite ? ' ' + esc(correcte.unite) : '') + '</b></p>' +
+          (correcte.explication ? '<p class="c300-meta">' +
+            esc(texteJoueur(correcte.explication)) + '</p>' : '') + '</article>' +
+          '<div class="zero-ecarts m3-reponses">' + joueurs.map(function (j) {
+            var rep = (rev.reponses || {})[j.id] || {};
+            var texteRep = rep.texte != null ? rep.texte
+              : rep.valeur != null ? rep.valeur
+              : rep.choix != null && rev.choix ? rev.choix[rep.choix] : null;
+            return '<article' + (rep.juste ? ' class="zero-point-manche"' : '') +
+              '><b>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') + '</b><span>' +
+              (rep.repondu ? esc(texteRep != null ? texteRep : '—')
+                : 'pas de réponse') + '</span><strong>' +
+              (rep.juste ? '✅' : '❌') + ' +' + (rep.points || 0) + '</strong></article>';
+          }).join('') + '</div>' +
+          htmlScoresM3OnlineCulture(culture, joueurs);
+        var prets = culture.prets || {};
+        if (prets[ui.onlineMe]) {
+          corps += '<p class="c300-indice">✅ Prêt pour la suite. En attente de ' +
+            joueurs.filter(function (j) { return !prets[j.id] && !j.abandonne; })
+              .map(function (j) { return esc(j.pseudo); }).join(', ') + '…</p>';
+        } else {
+          corps += '<button class="btn btn-creer" type="button" id="m3-on-continuer">' +
+            (tourAffiche >= toursTotal ? 'Voir le verdict ▶' : 'Question suivante ▶') +
+            '</button>';
+        }
+      } else if (phase === 'tour' && cfg.jeu === 'xi') {
+        corps += htmlScoresM3OnlineXI(xi, joueurs, cfg);
+        if (xi.dernier_choix && xi.dernier_choix.nom)
+          corps += '<p class="c300-indice">✨ ' +
+            esc(pseudoUid(xi.dernier_choix.par)) + ' a placé <b>' +
+            esc(xi.dernier_choix.nom) + '</b> (' +
+            esc(xi.dernier_choix.label || xi.dernier_choix.poste || '') + ')' +
+            (xi.dernier_choix.secours ? ' · 🆘 secours' : '') + '.</p>';
+        corps += '<h2 class="compose-tour">' +
+          (xi.mon_tour ? 'À toi de choisir' : 'Au tour de ' + pseudoUid(xi.actif)) +
+          ' · ' + esc(xi.label || M3_POSTES[xi.poste] || xi.poste || '') + '</h2>';
+        if (cfg.mode === 'budget' && xi.budgets)
+          corps += '<p class="c300-meta">💰 Budgets restants : ' + joueurs.map(function (j) {
+            return esc(j.pseudo) + ' <b>' +
+              (xi.budgets[j.id] != null ? Math.round(Number(xi.budgets[j.id])) : '—') +
+              '</b>'; }).join(' · ') +
+            (xi.reserve != null ? ' · réserve à garder : ' +
+              Math.round(Number(xi.reserve)) : '') + '</p>';
+        if (xi.mon_tour) {
+          var props = xi.propositions || [];
+          if (props.length) {
+            corps += '<div class="m3-offres">' + props.map(function (p, i) {
+              var carte = p.carte != null ? p.carte : i;
+              var inabordable = cfg.mode === 'budget' && p.abordable === false;
+              var stats = htmlStatsJoueurM3({ titres: p.titres, buts: p.buts,
+                matchs: p.matchs, participations: p.participations });
+              if (cfg.mode === 'draft') {
+                return '<button type="button" class="m3-offre" data-m3-on-carte="' +
+                  carte + '"><b>' + esc(p.nom) + '</b><span>' + esc(p.poste) +
+                  ' · ' + esc(p.equipe) + ' · ' + esc(p.nationalite) + '</span>' +
+                  '<small>' + esc(stats) + '</small><span class="m3-chips">' +
+                  '<span>note ' + esc(p.note_jeu) + '</span><span>valeur ' +
+                  esc(p.valeur_jeu) + '</span></span></button>';
+              }
+              return '<button type="button" class="m3-offre m3-anonyme' +
+                (inabordable ? ' cher' : '') + '" data-m3-on-carte="' + carte + '"' +
+                (inabordable ? ' disabled' : '') + '>' +
+                '<span class="xi-carte-mystere" aria-hidden="true">?</span>' +
+                '<b>' + esc(p.nationalite || 'Joueur mystère') + '</b>' +
+                '<small>' + esc(stats) + '</small>' +
+                (cfg.mode === 'budget'
+                  ? '<span class="m3-chips"><span>prix ' + esc(p.prix) + '</span>' +
+                    (inabordable ? '<span>💰 trop cher</span>' : '') + '</span>'
+                  : '') + '</button>';
+            }).join('') + '</div>' +
+            '<p class="c300-meta">' + (cfg.mode === 'draft'
+              ? 'Touche un joueur : il entre dans ton XI à ce poste.'
+              : 'Cartes anonymes : touche-en une pour découvrir qui tu as recruté.') +
+              '</p>';
+          }
+          if (xi.secours_possible)
+            corps += '<p class="c300-indice">🆘 Aucune offre abordable : le serveur ' +
+              'peut te donner le joueur compatible le moins cher, au prix plafonné.</p>' +
+              '<button class="btn btn-creer" type="button" id="m3-on-secours">' +
+              '🆘 Prendre le secours</button>';
+        } else {
+          corps += '<p class="c300-meta">⏳ ' + esc(pseudoUid(xi.actif)) +
+            ' choisit son joueur, ses propositions restent secrètes. ' +
+            'Les terrains se remplissent en direct.</p>';
+        }
+        corps += htmlTerrainsM3Online(xi, joueurs, cfg);
+      } else if (phase === 'fini' || phase === 'abandon') {
+        var verdict = etat.verdict || {};
+        corps += '<h2 class="m3-verdict">' +
+          (phase === 'abandon' ? '🏳️ Partie abandonnée'
+            : '🏆 ' + esc(verdict.texte || 'Partie terminée !')) + '</h2>';
+        if (phase === 'abandon' && verdict.texte)
+          corps += '<p>' + esc(verdict.texte) + '</p>';
+        if (cfg.jeu === 'culture') {
+          var clCulture = joueurs.slice().sort(function (a, b) {
+            return ((culture.scores || {})[b.id] || 0) -
+              ((culture.scores || {})[a.id] || 0); });
+          corps += '<ol class="classement-partie">' + clCulture.map(function (j, i) {
+            return '<li><span>' + (i + 1) + '. ' + esc(j.pseudo) +
+              (j.moi ? ' (toi)' : '') + ' <small>' +
+              ((culture.bonnes || {})[j.id] || 0) + ' bonne(s)</small></span><b>' +
+              ((culture.scores || {})[j.id] || 0) + ' pts</b></li>';
+          }).join('') + '</ol>';
+        } else {
+          corps += htmlScoresM3OnlineXI(xi, joueurs, cfg) +
+            htmlTerrainsM3Online(xi, joueurs, cfg);
+        }
+        corps += '<button class="btn btn-local" type="button" id="m3-on-pret">' +
+          (moi && moi.pret ? '✅ Prêt pour la revanche — retirer'
+            : 'Je suis prêt pour la revanche') + '</button>';
+        corps += hote
+          ? '<button class="btn btn-creer" type="button" id="m3-on-revanche">' +
+            'Revanche, mêmes réglages</button>'
+          : '<p class="c300-meta">⏳ En attente de l’hôte pour la revanche…</p>';
+      } else {
+        corps += '<p class="c300-meta">⏳ Partie en cours, synchronisation…</p>';
+      }
+      var enAttente = [];
+      if (phase === 'question')
+        enAttente = joueurs.filter(function (j) {
+          return !j.moi && !j.abandonne && !(culture.repondu || {})[j.id]; });
+      else if (phase === 'revelation')
+        enAttente = joueurs.filter(function (j) {
+          return !j.moi && !j.abandonne && !(culture.prets || {})[j.id]; });
+      else if (phase === 'tour' && xi.actif && String(xi.actif) !== String(ui.onlineMe))
+        enAttente = joueurs.filter(function (j) {
+          return String(j.id) === String(xi.actif); });
+      if (['question', 'revelation', 'tour'].indexOf(phase) >= 0) {
+        var silenceMs = ui.m3Silence &&
+          ui.m3Silence.cle === signatureMission3Online(snap, etat)
+          ? Date.now() - ui.m3Silence.depuis : 0;
+        if (hote && enAttente.length &&
+            (enAttente.some(function (j) { return j.absent; }) || silenceMs >= 60000))
+          corps += '<button class="suggestion" type="button" id="m3-on-forcer">' +
+            'Forcer : ' + enAttente.map(function (j) { return esc(j.pseudo); })
+              .join(', ') +
+            (enAttente.some(function (j) { return j.absent; })
+              ? ' absent(s)' : ' ne répond(ent) plus depuis 60 s') + '</button>';
+        corps += '<button class="suggestion" type="button" id="m3-on-abandonner">' +
+          'Abandonner la partie</button>';
+      }
+      corps += '<p class="c300-erreur" id="m3-on-erreur" role="alert"></p>' +
+        '<p class="c300-meta" data-poll-erreur role="status">' +
+        esc(ui.pollErreur || '') + '</p>' +
+        '<button class="suggestion" type="button" id="m3-on-refresh">Actualiser</button>' +
+        '<button class="fermer" type="button" id="m3-on-quitter">Quitter le salon</button>';
+      var f = montrer(corps);
+      Object.keys(saisiesAvant).forEach(function (id) {
+        var el = f.querySelector('#' + id);
+        if (el && saisiesAvant[id] !== '') el.value = saisiesAvant[id]; });
+      if (reponseFocus) { var rf = f.querySelector('#m3-on-reponse');
+        if (rf && rf.focus) { rf.focus({ preventScroll: true });
+          try { rf.setSelectionRange(rf.value.length, rf.value.length); } catch (e) {} } }
+      function erreur(e) { ui.onlineEnvoi = false;
+        var z = f.querySelector('#m3-on-erreur');
+        if (z) z.textContent = '⚠️ ' + erreurRpcMission3(e); }
+      function agir(action) {
+        if (ui.onlineEnvoi) return;
+        ui.onlineEnvoi = true;
+        var cle = JSON.stringify([etat.version, phase, etat.tour, action]);
+        if (!ui.m3Action || ui.m3Action.cle !== cle)
+          ui.m3Action = { cle: cle, id: actionIdCompose() };
+        action.action_id = ui.m3Action.id;
+        verrouiller(f, rpc('emovie_mission3_agir',
+            { p_room: o.roomId, p_action: action }))
+          .then(function () {
+            ui.m3Action = null; ui.m3Silence = null; ui.m3ForcerCle = null;
+            ecranSalonMission3Online(); })
+          .catch(erreur)
+          .finally(function () { ui.onlineEnvoi = false; });
+      }
+      function agirSimple(promesseFn) {
+        if (ui.onlineEnvoi) return;
+        ui.onlineEnvoi = true;
+        verrouiller(f, promesseFn())
+          .then(function () { ecranSalonMission3Online(); })
+          .catch(erreur)
+          .finally(function () { ui.onlineEnvoi = false; });
+      }
+      function configFormulaire() {
+        if (cfg.jeu === 'culture') {
+          var mm = f.querySelector('#m3-on-manches');
+          var dd = f.querySelector('#m3-on-difficulte');
+          return configMission3Online(fmt, {
+            manchesOnline: mm ? mm.value : cfg.manches,
+            difficulte: dd ? dd.value : cfg.difficulte });
+        }
+        var md = f.querySelector('#m3-on-mode');
+        var fo = f.querySelector('#m3-on-formation');
+        var bb = f.querySelector('#m3-on-budget');
+        return configMission3Online(fmt, {
+          mode: md ? md.value : cfg.mode,
+          formation: fo ? fo.value : cfg.formation,
+          budget: bb ? bb.value : cfg.budget });
+      }
+      var pret = f.querySelector('#m3-on-pret');
+      if (pret) pret.onclick = function () {
+        agirSimple(function () {
+          return rpc('qiduel_set_ready',
+            { p_room: o.roomId, p_ready: !(moi && moi.pret) }); }); };
+      var appliquer = f.querySelector('#m3-on-appliquer');
+      if (appliquer) appliquer.onclick = function () {
+        var nouveau = configFormulaire();
+        agirSimple(function () {
+          return rpc('emovie_mission3_configurer',
+              { p_room: o.roomId, p_config: nouveau })
+            .then(function () { o.config = nouveau; o.erreurInitiale = null; }); }); };
+      var lancer = f.querySelector('#m3-on-lancer');
+      if (lancer) lancer.onclick = function () {
+        var presents = joueurs.filter(function (j) {
+          return String(j.connexion || '').toLowerCase() !== 'parti'; });
+        if (presents.length < 2 || presents.length > fmt.max)
+          return erreur(new Error(fmt.nom + ' en ligne se joue à 2–' + fmt.max +
+            ' joueurs présents (actuellement ' + presents.length + ').'));
+        if (!presents.every(function (j) { return j.pret || j.role === 'hote'; }))
+          return erreur(new Error(
+            'Tous les invités doivent se déclarer prêts avant le lancement.'));
+        var nouveau = configFormulaire();
+        agirSimple(function () {
+          return rpc('emovie_mission3_configurer',
+              { p_room: o.roomId, p_config: nouveau })
+            .then(function () {
+              o.config = nouveau; o.erreurInitiale = null;
+              return o.statut === 'lobby'
+                ? rpc('qiduel_start_game', { p_room: o.roomId }) : null; })
+            .then(function () {
+              return rpc('emovie_mission3_demarrer',
+                { p_room: o.roomId, p_config: nouveau }); }); }); };
+      var revanche = f.querySelector('#m3-on-revanche');
+      if (revanche) revanche.onclick = function () {
+        var presents = joueurs.filter(function (j) {
+          return String(j.connexion || '').toLowerCase() !== 'parti' &&
+            !j.abandonne; });
+        if (!presents.every(function (j) { return j.pret || j.role === 'hote'; }))
+          return erreur(new Error(
+            'Tous les invités doivent se déclarer prêts pour la revanche.'));
+        agirSimple(function () {
+          return rpc('emovie_mission3_demarrer',
+            { p_room: o.roomId, p_config: cfg }); }); };
+      var local = f.querySelector('#m3-on-local');
+      if (local) local.onclick = function () { ecranLobbyMission3(fmt); };
+      f.querySelectorAll('[data-m3-on-choix]').forEach(function (b) {
+        b.onclick = function () {
+          agir({ type: 'reponse', choix: Number(b.dataset.m3OnChoix) }); }; });
+      var valider = f.querySelector('#m3-on-valider');
+      if (valider) valider.onclick = function () {
+        var v = f.querySelector('#m3-on-reponse').value.trim();
+        if (!v) return erreur(new Error('Écris une réponse avant de valider.'));
+        if (culture.type === 'nombre') {
+          var n = Number(v.replace(',', '.'));
+          if (!isFinite(n)) return erreur(new Error('Entre un nombre.'));
+          agir({ type: 'reponse', valeur: n });
+        } else agir({ type: 'reponse', texte: v });
+      };
+      var saisie = f.querySelector('#m3-on-reponse');
+      if (saisie && saisie.addEventListener) saisie.addEventListener('keydown',
+        function (e) { if (e.key === 'Enter' && valider) valider.click(); });
+      var indice = f.querySelector('#m3-on-indice');
+      if (indice) indice.onclick = function () { agir({ type: 'indice' }); };
+      var continuer = f.querySelector('#m3-on-continuer');
+      if (continuer) continuer.onclick = function () {
+        agir({ type: 'continuer' }); };
+      f.querySelectorAll('[data-m3-on-carte]').forEach(function (b) {
+        b.onclick = function () {
+          agir({ type: 'choix', choix: Number(b.dataset.m3OnCarte) }); }; });
+      var secours = f.querySelector('#m3-on-secours');
+      if (secours) secours.onclick = function () {
+        agir({ type: 'choix', choix: 0 }); };
+      var forcer = f.querySelector('#m3-on-forcer');
+      if (forcer) forcer.onclick = function () { agir({ type: 'forcer' }); };
+      var abandonner = f.querySelector('#m3-on-abandonner');
+      if (abandonner) abandonner.onclick = function () {
+        if (!global.confirm || global.confirm('Abandonner la partie ?'))
+          agir({ type: 'abandonner' }); };
+      f.querySelector('#m3-on-refresh').onclick = function () {
+        if (!ui.onlineEnvoi) ecranSalonMission3Online(); };
+      f.querySelector('#m3-on-quitter').onclick = function () {
+        if (ui.onlineEnvoi) return; ui.onlineEnvoi = true;
+        arreterPollOnline();
+        verrouiller(f, rpc('qiduel_leave_room', { p_room: o.roomId })
+          .catch(function () {}))
+          .then(function () {
+            ui.onlineEnvoi = false; ui.online = null; ui.m3Silence = null;
+            sauverSalonOnline(); ouvrir(); }); };
+      var signature = signatureMission3Online(snap, etat);
+      if (!ui.m3Silence || ui.m3Silence.cle !== signature)
+        ui.m3Silence = { cle: signature, depuis: Date.now() };
+      ui.timer = setInterval(function () {
+        if (!ui.online || !ui.online.mission3) return;
+        pollTickOnline(function () {
+          return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+            rpc('emovie_mission3_etat', { p_room: o.roomId })
+              .catch(function (e) { return { erreur: erreurRpcMission3(e) }; })])
+            .then(function (r) {
+              var sig2 = signatureMission3Online(r[0], r[1]);
+              rpc('qiduel_heartbeat', { p_room: o.roomId }).catch(function () {});
+              if (sig2 !== signature) {
+                ui.m3Silence = { cle: sig2, depuis: Date.now() };
+                ui.m3ForcerCle = null;
+                ecranSalonMission3Online();
+              } else if (Date.now() - ui.m3Silence.depuis >= 60000 &&
+                  ui.m3ForcerCle !== signature &&
+                  !document.querySelector('#m3-on-forcer')) {
+                ui.m3ForcerCle = signature;
+                ecranSalonMission3Online();
+              }
+            });
+        });
+      }, 2000);
+      if (ui.onlineFocus) { document.removeEventListener('visibilitychange',
+          ui.onlineFocus);
+        global.removeEventListener('focus', ui.onlineFocus); }
+      ui.onlineFocus = function () {
+        if (ui.online && ui.online.mission3 && ui.feuille &&
+            ui.feuille.classList.contains('ouvert') && !ui.pollEnCours &&
+            document.visibilityState !== 'hidden') ecranSalonMission3Online(); };
+      document.addEventListener('visibilitychange', ui.onlineFocus);
+      global.addEventListener('focus', ui.onlineFocus);
+    }).catch(function (e) {
+      if (gen !== ui.onlineGen || ui.online !== o) return;
+      montrer('<h2>🌐 Salon Mission3</h2><p role="alert">⚠️ ' +
+        esc(erreurRpcMission3(e)) + '</p>' +
+        '<button class="suggestion" type="button" id="m3-on-oublier">Oublier ce salon</button>' +
+        '<button class="fermer" type="button" id="m3-on-fermer">Fermer</button>');
+      var oublier = document.querySelector('#m3-on-oublier');
+      if (oublier) oublier.onclick = function () {
+        ui.online = null; sauverSalonOnline(); ouvrir(); };
+      var b = document.querySelector('#m3-on-fermer');
+      if (b) b.onclick = fermer;
+    });
+  }
   function ecranSalonOnline() {
     var o = ui.online, fmt = PAR_FORMAT[ui.format];
     if (!o) return;
@@ -3715,7 +4984,8 @@
     scoreAssignation: scoreAssignation, scoreRisque: scoreRisque, ressemblance: ressemblance,
     scoreClassement: scoreClassement, scoreMercato: scoreMercato, ouvrir: ouvrir, fermer: fermer,
     onlineDispo: onlineDispo, ouvrirSalonOnline: ouvrirSalonOnline,
-    configDuelOnline: configDuelOnline, compose: global.EMOVIE_COMPOSE || null };
+    configDuelOnline: configDuelOnline, configMission3Online: configMission3Online,
+    formatMission3: formatMission3, compose: global.EMOVIE_COMPOSE || null };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_SOIREE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
