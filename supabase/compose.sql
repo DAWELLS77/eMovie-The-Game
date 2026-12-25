@@ -554,7 +554,7 @@ begin
       'places_restantes', v_places,
       'prix_min', case when v_config->>'mode' = 'encheres'
         then -((v_config->>'budget')::int - coalesce(
-          (select (g.etat->'depenses'->>x->>'user_id')::int
+          (select (g.etat->'depenses'->>(x->>'user_id'))::int
              from jsonb_array_elements(g.joueurs) x
             where x->>'user_id' <> v_uid limit 1), 0))
         else null::int end,
