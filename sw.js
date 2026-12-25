@@ -6,7 +6,7 @@
      conservés d'une version à l'autre pour rester jouable hors ligne.
    Réseau d'abord partout : en ligne, on sert toujours la version fraîche
    et on met le cache à jour ; hors ligne, on sert la copie gardée. */
-const CACHE = 'qiduel-v65';
+const CACHE = 'qiduel-v66';
 const PACKS = 'qiduel-packs-v1';
 const CACHES_GARDES = [CACHE, PACKS];
 
@@ -15,14 +15,14 @@ const CACHES_GARDES = [CACHE, PACKS];
    paresseux (catalogue, soirée, football, packs de données et visuels) :
    ceux-là entrent dans PACKS à leur premier usage réel. */
 const SHELL = [
-  'index.html', 'styles.css', 'manifest.webmanifest', 'icon-192.svg', 'icon-512.svg', 'icon-maskable-512.svg',
-  'texte-joueur.js', 'compteurs-catalogue.js', 'logo-assets.js', 'config.js',
-  'catalogue.js', 'notifications.js', 'lobbies.js', 'engine.js',
-  'prototypes.js', 'app.js', 'play.js', 'salons.js', 'imposteur-online.js',
-  'progression.js', 'social.js', 'compte-online.js', 'competitif.js',
-  'guide.js', 'partage-resultat.js',
+  'index.html', 'styles.css?v=66', 'manifest.webmanifest', 'icon-192.svg', 'icon-512.svg', 'icon-maskable-512.svg',
+  'texte-joueur.js?v=66', 'compteurs-catalogue.js?v=66', 'logo-assets.js?v=66', 'config.js?v=66',
+  'catalogue.js?v=66', 'notifications.js?v=66', 'lobbies.js?v=66', 'engine.js?v=66',
+  'prototypes.js?v=66', 'app.js?v=66', 'play.js?v=66', 'salons.js?v=66', 'imposteur-online.js?v=66',
+  'progression.js?v=66', 'social.js?v=66', 'compte-online.js?v=66', 'competitif.js?v=66',
+  'guide.js?v=66', 'partage-resultat.js?v=66',
 ];
-const SHELL_FICHIERS = new Set(SHELL.map((p) => p.replace(/^\.\//, '') || 'index.html'));
+const SHELL_FICHIERS = new Set(SHELL.map((p) => p.split('?')[0].replace(/^\.\//, '') || 'index.html'));
 
 /* Jamais de cache pour l'API, l'auth ou tout ce qui porte une session :
    ces réponses sont personnelles ou éphémères. */
@@ -84,7 +84,9 @@ self.addEventListener('fetch', (e) => {
   if (request.headers.get('authorization')) return;
 
   e.respondWith(
-    fetch(request)
+    /* no-cache : revalider auprès du serveur au lieu de servir une
+       copie HTTP périmée (cause du verdict v65 sans styles). */
+    fetch(request, { cache: 'no-cache' })
       .then((response) => {
         if (estCacheable(request, response)) {
           const copie = response.clone();

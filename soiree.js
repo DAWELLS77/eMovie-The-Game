@@ -1107,7 +1107,44 @@
           (i === 0 ? '' : ' hidden') + '>' + x.html + '</section>'; }).join('') +
       '</div>';
   }
+
+  /* Styles du verdict injectés par le JS : même si un ancien
+     styles.css traîne dans le cache du téléphone, les onglets et la
+     liste restent propres (bug v65 vu par Dawells). */
+  function assurerStylesVerdictCompose() {
+    if (document.getElementById('emovie-verdict-compose-css')) return;
+    var st = document.createElement('style');
+    st.id = 'emovie-verdict-compose-css';
+    st.textContent =
+      '.verdict-onglets{margin:14px 0}' +
+      '.verdict-onglets-barre{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}' +
+      '.verdict-onglets-barre button{min-height:52px;padding:8px 6px;border-radius:16px;cursor:pointer;' +
+      'border:2px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#FFF7ED;' +
+      'font-weight:900;font-size:.95rem;line-height:1.25;overflow-wrap:anywhere}' +
+      '.verdict-onglets-barre button.actif{border-color:#ffd94d;background:rgba(255,217,77,.16);' +
+      'box-shadow:0 0 0 2px rgba(255,217,77,.25)}' +
+      '.verdict-panneau .xi-terrain-zone{max-width:100%;margin:0 auto}' +
+      '.verdict-panneau .terrain-3 .xi-joueur .compose-visuel,' +
+      '.verdict-panneau .terrain-5 .xi-joueur .compose-visuel{width:64px;height:64px}' +
+      '.verdict-panneau .xi-joueur{width:31%}' +
+      '.verdict-panneau .xi-joueur b{font-size:.85rem;padding:2px 8px}' +
+      '.verdict-panneau .xi-joueur small{font-size:.78rem;padding:2px 8px}' +
+      '.verdict-liste{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}' +
+      '.verdict-liste li{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:16px;' +
+      'border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);text-align:left}' +
+      '.verdict-liste .compose-visuel{width:52px;height:52px;border-radius:50%;overflow:hidden;flex:0 0 auto}' +
+      '.verdict-liste li span{flex:1;min-width:0;display:flex;flex-direction:column}' +
+      '.verdict-liste li b{font-size:1rem;overflow-wrap:anywhere}' +
+      '.verdict-liste li small{opacity:.75}' +
+      '.verdict-liste li strong{color:#ffd94d;white-space:nowrap}' +
+      '.verdict-liste li strong.recu{color:#2ee66b}' +
+      '@media(max-width:380px){.verdict-panneau .terrain-3 .xi-joueur .compose-visuel,' +
+      '.verdict-panneau .terrain-5 .xi-joueur .compose-visuel{width:54px;height:54px}' +
+      '.verdict-onglets-barre button{font-size:.88rem}}';
+    document.head.appendChild(st);
+  }
   function brancherOngletsVerdictCompose(f) {
+    assurerStylesVerdictCompose();
     if (!f) return;
     f.querySelectorAll('[data-verdict-onglet]').forEach(function (b) {
       b.onclick = function () {

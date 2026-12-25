@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="emovie-version" content="v65">
+<meta name="emovie-version" content="v66">
 <title>eMovie : The Game — Football, anime, cinéma entre amis</title>
 <meta name="description" content="eMovie : The Game : mini-jeux multijoueurs football, anime et cinéma, en ligne chacun son téléphone ou en local.">
 <meta name="theme-color" content="#160B2E">
@@ -19,7 +19,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="eMovie">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=66">
 </head>
 <body>
 
@@ -182,25 +182,25 @@
 </section>
 <section class="ecran-partie" id="ecran-partie" aria-label="Partie en cours"><div id="partie-contenu"></div></section>
 <p class="toast" id="toast" role="status" aria-live="polite"></p>
-<script src="texte-joueur.js" defer></script>
-<script src="compteurs-catalogue.js" defer></script>
-<script src="logo-assets.js" defer></script>
-<script src="config.js" defer></script>
-<script src="catalogue.js" defer></script>
-<script src="notifications.js" defer></script>
-<script src="lobbies.js" defer></script>
-<script src="engine.js" defer></script>
-<script src="prototypes.js" defer></script>
-<script src="app.js" defer></script>
-<script src="play.js" defer></script>
-<script src="salons.js" defer></script>
-<script src="imposteur-online.js" defer></script>
-<script src="progression.js" defer></script>
-<script src="social.js" defer></script>
-<script src="compte-online.js" defer></script>
-<script src="competitif.js" defer></script>
-<script src="partage-resultat.js" defer></script>
-<script src="guide.js" defer></script>
+<script src="texte-joueur.js?v=66" defer></script>
+<script src="compteurs-catalogue.js?v=66" defer></script>
+<script src="logo-assets.js?v=66" defer></script>
+<script src="config.js?v=66" defer></script>
+<script src="catalogue.js?v=66" defer></script>
+<script src="notifications.js?v=66" defer></script>
+<script src="lobbies.js?v=66" defer></script>
+<script src="engine.js?v=66" defer></script>
+<script src="prototypes.js?v=66" defer></script>
+<script src="app.js?v=66" defer></script>
+<script src="play.js?v=66" defer></script>
+<script src="salons.js?v=66" defer></script>
+<script src="imposteur-online.js?v=66" defer></script>
+<script src="progression.js?v=66" defer></script>
+<script src="social.js?v=66" defer></script>
+<script src="compte-online.js?v=66" defer></script>
+<script src="competitif.js?v=66" defer></script>
+<script src="partage-resultat.js?v=66" defer></script>
+<script src="guide.js?v=66" defer></script>
 <script>
 /* Chargeurs de modules à la demande : un seul téléchargement par fichier
    même en cas de double tap, erreur réseau dite au joueur (toast) et
@@ -217,7 +217,10 @@ function chargerScript(src) {
   if (scriptsEnCours[src]) return scriptsEnCours[src];
   var promesse = new Promise(function (resolve, reject) {
     var s = document.createElement('script');
-    s.src = src; s.dataset.emovieSrc = src;
+    /* Version dans l'URL : jamais de JS neuf avec un CSS ancien
+       (cache HTTP GitHub Pages ~10 min) ni l'inverse. */
+    s.src = src + (src.indexOf('?') >= 0 ? '&' : '?') + 'v=66';
+    s.dataset.emovieSrc = src;
     s.onload = function () { resolve(); };
     s.onerror = function () {
       delete scriptsEnCours[src]; s.remove(); reject(new Error(src));

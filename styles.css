@@ -535,7 +535,7 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .compte-liens button{background:none;border:0;color:var(--cyan);font-weight:800;font-size:14px;min-height:44px;padding:4px 2px}
 .compte-actions{display:grid;gap:10px;margin:12px 0}
 @media(min-width:640px){.compte-actions{grid-template-columns:1fr auto}}
-.compte-secondaire{min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.20);background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:900;font-size:15px;padding:10px 18px}
+.compte-secondaire{min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.20);background:rgba(255,255,255,.06);color:#FFF7ED;font-weight:900;font-size:15px;padding:10px 18px}
 .compte-secondaire.danger{color:#fda4af;border-color:rgba(255,90,95,.45)}
 .compte-carte button:disabled{opacity:.55}
 .prog-sync{margin-top:18px}
@@ -552,7 +552,7 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .presence.en-ligne i{background:var(--lime);box-shadow:0 0 0 3px rgba(163,230,53,.18)}
 .mondial-univers{margin-top:4px}
 .btn-primaire{width:100%;min-height:54px;border-radius:16px;border:0;background:linear-gradient(135deg,#7c3aed,#5b21b6);color:var(--ivoire);font-weight:900;font-size:16px;box-shadow:0 10px 24px rgba(124,58,237,.35)}
-.btn-secondaire{min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.20);background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:900;font-size:15px;padding:10px 18px}
+.btn-secondaire{min-height:52px;border-radius:16px;border:1px solid rgba(255,255,255,.20);background:rgba(255,255,255,.06);color:#FFF7ED;font-weight:900;font-size:15px;padding:10px 18px}
 @media(prefers-reduced-motion:reduce){.btn-google:active{transform:none}}
 
 /* Compose ton Five / Trio */
@@ -708,7 +708,7 @@ body.anim-reduites button.duel-carte:active{transform:none}
 .loto-joker{width:100%;min-height:48px;border-radius:16px;border:2px dashed rgba(250,204,21,.65);background:rgba(250,204,21,.08);color:var(--ivoire);font-weight:900}
 .loto-joker.actif{background:rgba(250,204,21,.28);border-style:solid}
 .loto-slots{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
-.loto-slots button{min-height:44px;border-radius:999px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:850;padding:8px 14px}
+.loto-slots button{min-height:44px;border-radius:999px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#FFF7ED;font-weight:850;padding:8px 14px}
 .loto-slots button.actif{border-color:var(--lime);box-shadow:0 0 0 2px rgba(163,230,53,.18)}
 .loto-compositions{display:grid;gap:12px;margin:14px 0}
 .loto-compositions article{border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:12px 14px;background:rgba(255,255,255,.04)}
@@ -859,7 +859,7 @@ body.anim-reduites button.duel-carte:active{transform:none}
 .m3-offre.m3-anonyme{align-items:center;text-align:center}
 .m3-slots{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
 .m3-slots button{min-height:46px;border-radius:999px;border:2px solid rgba(255,255,255,.2);
-  background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:850;padding:8px 14px}
+  background:rgba(255,255,255,.06);color:#FFF7ED;font-weight:850;padding:8px 14px}
 .m3-slots button.compatible{border-color:rgba(46,230,107,.75)}
 .m3-slots button.hors-poste{border-style:dashed;opacity:.85}
 .m3-slots button:disabled{opacity:.45}
@@ -885,11 +885,11 @@ body.anim-reduites button.duel-carte:active{transform:none}
 .btn-partage-resultat{width:100%;margin:12px 0;min-height:52px;font-size:1.02rem}
 @media(prefers-reduced-motion:reduce){.guide-cible{animation:none}.guide-progression span{transition:none}}
 
-/* Verdict Compose v65 : onglets Gagnant/Perdant, terrain pleine largeur */
+/* Verdict Compose v66 : onglets Gagnant/Perdant, terrain pleine largeur */
 .verdict-onglets{margin:14px 0}
 .verdict-onglets-barre{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .verdict-onglets-barre button{min-height:52px;padding:8px 6px;border-radius:16px;cursor:pointer;
-  border:2px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:var(--ivoire);
+  border:2px solid rgba(255,255,255,.2);background:rgba(255,255,255,.06);color:#FFF7ED;
   font-weight:900;font-size:.95rem;line-height:1.25;overflow-wrap:anywhere}
 .verdict-onglets-barre button.actif{border-color:#ffd94d;background:rgba(255,217,77,.16);
   box-shadow:0 0 0 2px rgba(255,217,77,.25)}
