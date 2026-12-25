@@ -148,8 +148,25 @@ const QIDUEL_SOCIAL = (() => {
   function installerCssProfil(){if(document.getElementById('emovie-profil-css'))return;
     const style=document.createElement('style');style.id='emovie-profil-css';
     style.textContent='#feuille-profil *{box-sizing:border-box}'
-      +'#feuille-profil .profil-banniere{flex-wrap:wrap}'
-      +'#feuille-profil .profil-banniere>div{min-width:0;flex:1 1 180px}'
+      +'#feuille-profil .profil-banniere{flex-wrap:nowrap;align-items:center}'
+      +'#feuille-profil .profil-infos{min-width:0;flex:1 1 auto}'
+      +'#feuille-profil .profil-avatar{width:76px;height:76px;aspect-ratio:1;flex:0 0 76px;border-radius:50%;display:grid;place-items:center;font-size:38px;line-height:1;overflow:hidden}'
+      +'#feuille-profil .profil-perso{border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:16px;margin:14px 0;background:rgba(255,255,255,.05)}'
+      +'#feuille-profil .profil-perso h3{margin:0 0 4px}'
+      +'#feuille-profil .perso-label{font-weight:900;margin:14px 0 8px}'
+      +'#feuille-profil .perso-avatars{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px}'
+      +'#feuille-profil .perso-avatars button{flex:0 0 58px;width:58px;height:58px;aspect-ratio:1;border-radius:50%;font-size:28px;line-height:1;display:grid;place-items:center;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);cursor:pointer}'
+      +'#feuille-profil .perso-avatars button.choisi{border-color:#A3E635;box-shadow:0 0 0 2px rgba(163,230,53,.35)}'
+      +'#feuille-profil .perso-avatars button:disabled{opacity:.35}'
+      +'#feuille-profil .perso-swatches{display:flex;gap:10px;flex-wrap:wrap;align-items:center}'
+      +'#feuille-profil .perso-swatches button{width:44px;height:44px;aspect-ratio:1;border-radius:50%;border:2px solid rgba(255,255,255,.25);cursor:pointer;padding:0}'
+      +'#feuille-profil .perso-swatches button.choisi{border-color:#FFF7ED;box-shadow:0 0 0 3px rgba(255,247,237,.35)}'
+      +'#feuille-profil .perso-bannieres{display:grid;grid-template-columns:repeat(auto-fit,minmax(56px,1fr));gap:8px}'
+      +'#feuille-profil .perso-bannieres button{height:44px;border-radius:14px;border:2px solid rgba(255,255,255,.2);cursor:pointer;padding:0}'
+      +'#feuille-profil .perso-bannieres button.choisi{border-color:#FFF7ED;box-shadow:0 0 0 3px rgba(255,247,237,.35)}'
+      +'#feuille-profil .btn-personnaliser{width:100%;min-height:52px;border-radius:16px;border:0;background:linear-gradient(135deg,#FF5A5F,#7C3AED);color:#FFF7ED;font-weight:900;font-size:16px;cursor:pointer;margin:0 0 6px}'
+      +'#feuille-profil .compte-mdp-zone{margin-top:10px}'
+      +'#feuille-profil .compte-mdp-zone[hidden]{display:none}'
       +'#feuille-profil .profil-banniere h2,#feuille-profil .profil-banniere p{overflow-wrap:anywhere}'
       +'#feuille-profil .profil-stats>div{min-width:0}'
       +'#feuille-profil .compte-carte p,#feuille-profil .compte-carte b{overflow-wrap:anywhere}'
@@ -159,7 +176,7 @@ const QIDUEL_SOCIAL = (() => {
       +'#feuille-profil .ami-ligne button{max-width:100%;white-space:normal}'
       +'#feuille-profil .ami-form input{min-width:0}'
       +'#feuille-profil input,#feuille-profil select{max-width:100%}'
-      +'@media(max-width:480px){#feuille-profil .profil-avatar{width:64px;height:64px;font-size:32px}'
+      +'@media(max-width:480px){#feuille-profil .profil-avatar{width:68px;height:68px;flex-basis:68px;font-size:34px}'
       +'#feuille-profil .ami-actions{flex-basis:100%}}';
     document.head.appendChild(style);}
   function avatarDe(p){return AVATARS.find(a=>a.id===p.avatar)||AVATARS[0];}
@@ -167,7 +184,18 @@ const QIDUEL_SOCIAL = (() => {
   function feuille(){let f=$('#feuille-profil');if(f)return f;f=document.createElement('section');f.className='feuille feuille-large';f.id='feuille-profil';f.setAttribute('aria-labelledby','t-profil');document.body.appendChild(f);return f;}
   function ouvrirProfil(){installerCssProfil();const f=feuille();const p=etat.profil,st=stats(etat.historique),bd=badges(st),av=avatarDe(p),ban=BANNIERES.find(b=>b.id===p.banniere)||BANNIERES[0];
     const mins=Math.round(st.tempsMs/60000);
-    f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${/^#[0-9a-fA-F]{6}$/.test(p.couleur||'')?p.couleur:'#FF5A5F'}">${av.icone}</div><div><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)}${etat.idPublicEnAttenteServeur?' · identifiant en cours d’attribution':''} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité eMovie : The Game, aucun compte obligatoire.')}</p></div></div>
+    f.innerHTML=`<div class="profil-banniere" style="background:${ban.css}"><div class="profil-avatar cadre-${esc(p.cadre)}" style="border-color:${/^#[0-9a-fA-F]{6}$/.test(p.couleur||'')?p.couleur:'#FF5A5F'}">${av.icone}</div><div class="profil-infos"><h2 id="t-profil">${esc(p.pseudo)}</h2><p>${esc(p.idPublic)}${etat.idPublicEnAttenteServeur?' · identifiant en cours d’attribution':''} · Niveau ${st.niveau} · ${st.xp} XP</p><p>${esc(p.presentation||'Invité eMovie : The Game, aucun compte obligatoire.')}</p></div></div>
+    <button class="btn-personnaliser" type="button" data-aller-perso>🎨 Personnaliser mon profil</button>
+    <section class="profil-perso" id="personnaliser" aria-labelledby="t-perso">
+      <h3 id="t-perso">🎨 Personnaliser</h3>
+      <p class="salon-note">Avatar, couleur et bannière s'appliquent tout de suite.</p>
+      <p class="perso-label">Avatar</p>
+      <div class="perso-avatars">${AVATARS.map(a=>{const ok=avatarDebloque(a,st);return `<button type="button" data-avatar="${a.id}" ${ok?'':'disabled'} class="${a.id===p.avatar?'choisi':''}" title="${esc(a.nom)}${ok?'':' · niveau '+a.niveau}" aria-label="Avatar ${esc(a.nom)}">${a.icone}</button>`;}).join('')}</div>
+      <p class="perso-label">Couleur</p>
+      <div class="perso-swatches">${['#FF5A5F','#22D3EE','#A3E635','#FBBF24','#F472B6','#7C3AED','#FFF7ED'].map(c=>`<button type="button" data-couleur="${c}" class="${(p.couleur||'').toLowerCase()===c.toLowerCase()?'choisi':''}" style="background:${c}" aria-label="Couleur ${c}"></button>`).join('')}<label>Autre <input id="pf-couleur-libre" type="color" value="${esc(/^#[0-9a-fA-F]{6}$/.test(p.couleur||'')?p.couleur:'#FF5A5F')}"></label></div>
+      <p class="perso-label">Bannière</p>
+      <div class="perso-bannieres">${BANNIERES.map(b=>`<button type="button" data-banniere="${b.id}" class="${b.id===p.banniere?'choisi':''}" style="background:${b.css}" title="${esc(b.nom)}" aria-label="Bannière ${esc(b.nom)}"></button>`).join('')}</div>
+    </section>
     <div class="profil-stats">${[['Parties',st.parties],['Victoires',st.victoires],['Défaites',st.defaites],['Égalités',st.egalites],['Taux victoire',st.tauxVictoire+' %'],['Temps',mins+' min'],['Meilleure série',st.meilleureSerie],['Meilleur score',st.meilleurScore]].map(x=>`<div><b>${x[1]}</b><span>${x[0]}</span></div>`).join('')}</div>
     <button class="btn-partie" type="button" data-ouvrir-progression>⭐ Progression, missions & collection</button>
     <div id="compte-zone" aria-live="polite"></div><h3>Badges</h3><div class="chips">${bd.length?bd.map(b=>`<span class="chip">${b.icone} ${esc(b.nom)}</span>`).join(''):'<span class="chip">Joue une partie pour débloquer ton premier badge</span>'}</div>
@@ -178,13 +206,10 @@ const QIDUEL_SOCIAL = (() => {
     <label>Statut<select id="pf-statut">${STATUTS.map(s=>`<option ${s===p.statut?'selected':''}>${s}</option>`).join('')}</select></label>
     <label>Visibilité du profil<select id="pf-visibilite">${['public','amis','prive'].map(s=>`<option ${s===p.visibilite?'selected':''}>${s}</option>`).join('')}</select></label>
     <label>Invitations reçues<select id="pf-invitations">${['tous','amis','personne'].map(s=>`<option ${s===p.invitations?'selected':''}>${s}</option>`).join('')}</select></label>
-    <label>Couleur du profil<input id="pf-couleur" type="color" value="${esc(p.couleur)}"></label>
-    <label>Bannière<select id="pf-banniere">${BANNIERES.map(b=>`<option value="${b.id}" ${b.id===p.banniere?'selected':''}>${b.nom}</option>`).join('')}</select></label>
     <label>Cadre<select id="pf-cadre">${CADRES.map(c=>`<option value="${c.id}" ${c.id===p.cadre?'selected':''} ${st.niveau<c.niveau?'disabled':''}>${c.nom}${st.niveau<c.niveau?' · niveau '+c.niveau:''}</option>`).join('')}</select></label>
     <label class="case"><input id="pf-masquer" type="checkbox" ${p.masquerStats?'checked':''}> Masquer mes statistiques</label>
     <label class="case"><input id="pf-presence" type="checkbox" ${p.presenceVisible?'checked':''}> Montrer ma présence</label>
     <button class="btn-partie" type="submit">Enregistrer mon profil</button></form>
-    <h3>Galerie d’avatars</h3><div class="avatar-galerie">${AVATARS.map(a=>{const ok=avatarDebloque(a,st);return `<button type="button" data-avatar="${a.id}" ${ok?'':'disabled'} class="${a.id===p.avatar?'choisi':''}"><span>${a.icone}</span><b>${a.nom}</b><small>${a.categorie} · ${a.rarete}${ok?'':' · niveau '+a.niveau}</small></button>`;}).join('')}</div>
     <h3>Amis & récents</h3><p class="salon-note" id="amis-note">Tes amis, leurs demandes et leur présence.</p>
     <form id="ami-form" class="ami-form"><input id="ami-pseudo" maxlength="20" autocomplete="off" placeholder="Pseudo de l’ami"><input id="ami-id" maxlength="12" autocomplete="off" placeholder="ou son identifiant QD-…"><button>Demander</button></form>
     <label class="sr" for="ami-recherche">Rechercher un ami</label><input class="rech-input" id="ami-recherche" type="search" placeholder="Rechercher pseudo ou identifiant">
@@ -193,8 +218,12 @@ const QIDUEL_SOCIAL = (() => {
     if(window.ouvrirFeuille)window.ouvrirFeuille('feuille-profil');else{f.classList.add('ouvert');$('#fond')?.classList.add('ouvert');}
     f.querySelector('[data-ouvrir-progression]').onclick=()=>window.QIDUEL_PROG?.ouvrirProgression();
     f.querySelector('[data-fermer-profil]').onclick=()=>{f.classList.remove('ouvert');$('#fond')?.classList.remove('ouvert');};
-    f.querySelector('#profil-form').onsubmit=e=>{e.preventDefault();p.pseudo=$('#pf-pseudo').value.trim().slice(0,20)||p.pseudo;p.presentation=$('#pf-presentation').value.trim();p.statut=$('#pf-statut').value;p.visibilite=$('#pf-visibilite').value;p.invitations=$('#pf-invitations').value;p.couleur=$('#pf-couleur').value;p.banniere=$('#pf-banniere').value;p.cadre=$('#pf-cadre').value;p.masquerStats=$('#pf-masquer').checked;p.presenceVisible=$('#pf-presence').checked;sauver();ouvrirProfil();window.toast?.('Profil enregistré');window.EMOVIE_COMPTE?.synchroniser({force:true});};
+    f.querySelector('#profil-form').onsubmit=e=>{e.preventDefault();p.pseudo=$('#pf-pseudo').value.trim().slice(0,20)||p.pseudo;p.presentation=$('#pf-presentation').value.trim();p.statut=$('#pf-statut').value;p.visibilite=$('#pf-visibilite').value;p.invitations=$('#pf-invitations').value;p.cadre=$('#pf-cadre').value;p.masquerStats=$('#pf-masquer').checked;p.presenceVisible=$('#pf-presence').checked;sauver();ouvrirProfil();window.toast?.('Profil enregistré');window.EMOVIE_COMPTE?.synchroniser({force:true});};
     f.querySelectorAll('[data-avatar]').forEach(b=>b.onclick=()=>{p.avatar=b.dataset.avatar;sauver();ouvrirProfil();window.EMOVIE_COMPTE?.synchroniser({force:true});});
+    f.querySelector('[data-aller-perso]').onclick=()=>f.querySelector('#personnaliser')?.scrollIntoView({behavior:'smooth',block:'start'});
+    f.querySelectorAll('[data-couleur]').forEach(b=>b.onclick=()=>{p.couleur=b.dataset.couleur;sauver();ouvrirProfil();window.EMOVIE_COMPTE?.synchroniser({force:true});});
+    f.querySelector('#pf-couleur-libre').onchange=e=>{p.couleur=e.target.value;sauver();ouvrirProfil();window.EMOVIE_COMPTE?.synchroniser({force:true});};
+    f.querySelectorAll('[data-banniere]').forEach(b=>b.onclick=()=>{p.banniere=b.dataset.banniere;sauver();ouvrirProfil();window.EMOVIE_COMPTE?.synchroniser({force:true});});
     f.querySelector('#ami-form').onsubmit=async e=>{e.preventDefault();const pseudo=$('#ami-pseudo').value.trim(),idPublic=$('#ami-id').value.trim().toUpperCase();
       if(!pseudo&&!idPublic){window.toast?.('Entre un pseudo ou un identifiant QD-…');return;}
       await envoyerDemandeAmi(pseudo,idPublic);};
@@ -239,10 +268,14 @@ const QIDUEL_SOCIAL = (() => {
           <button class="btn-partie" type="button" data-compte-sync>🔄 Synchroniser maintenant</button>
           <button class="compte-secondaire danger" type="button" data-compte-deconnexion>Se déconnecter</button>
         </div>
+        <button class="compte-secondaire" type="button" data-compte-mdp-ouvrir aria-expanded="false">🔐 Changer le mot de passe</button>
+        <div class="compte-mdp-zone" hidden>
         <form id="compte-mdp-form" class="compte-form">
           <label>Nouveau mot de passe<input id="compte-nouveau-mdp" type="password" autocomplete="new-password" placeholder="6 caractères minimum"></label>
+          <label>Confirme le nouveau mot de passe<input id="compte-nouveau-mdp-2" type="password" autocomplete="new-password" placeholder="Le même, encore une fois"></label>
           <button class="compte-secondaire" type="submit">Mettre à jour le mot de passe</button>
-        </form></section>`;
+          <button class="compte-secondaire" type="button" data-compte-mdp-fermer>Annuler</button>
+        </form></div></section>`;
     }
     const occupe=(b,fn)=>async()=>{if(b.disabled)return;b.disabled=true;try{await fn();}catch(e){window.toast?.(e.message);}finally{b.disabled=false;}};
     const valeurs=()=>({email:$('#compte-email')?.value.trim()||'',mdp:$('#compte-mdp')?.value||''});
@@ -265,8 +298,18 @@ const QIDUEL_SOCIAL = (() => {
       const b=e.currentTarget;
       if(!b.dataset.confirme){b.dataset.confirme='1';b.textContent='Confirmer la déconnexion';return;}
       occupe(b,async()=>{await C.deconnexion();window.toast?.('Déconnecté, tu continues en invité');ouvrirProfil();})();});
+    zone.querySelector('[data-compte-mdp-ouvrir]')?.addEventListener('click',e=>{
+      const z=zone.querySelector('.compte-mdp-zone');if(!z)return;
+      z.hidden=!z.hidden;e.currentTarget.setAttribute('aria-expanded',String(!z.hidden));
+      if(!z.hidden)$('#compte-nouveau-mdp')?.focus();});
+    zone.querySelector('[data-compte-mdp-fermer]')?.addEventListener('click',()=>{
+      const z=zone.querySelector('.compte-mdp-zone');if(z)z.hidden=true;
+      zone.querySelector('[data-compte-mdp-ouvrir]')?.setAttribute('aria-expanded','false');});
     zone.querySelector('#compte-mdp-form')?.addEventListener('submit',async e=>{e.preventDefault();
-      try{await C.changerMotDePasse($('#compte-nouveau-mdp').value);window.toast?.('Mot de passe mis à jour');rendreCompte();}
+      const a=$('#compte-nouveau-mdp').value,b=$('#compte-nouveau-mdp-2').value;
+      if(a.length<6){window.toast?.('6 caractères minimum');return;}
+      if(a!==b){window.toast?.('Les deux mots de passe ne correspondent pas');return;}
+      try{await C.changerMotDePasse(a);window.toast?.('Mot de passe mis à jour');rendreCompte();}
       catch(err){window.toast?.(err.message);}});
   }
   /* Demande d'ami : serveur d'abord ; si la synchronisation n'est pas

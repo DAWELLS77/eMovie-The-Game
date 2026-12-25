@@ -253,7 +253,7 @@
 /* Profils, avatars, amis PROMPT 007 */
 .profil-banniere{display:flex;gap:16px;align-items:center;border-radius:20px;padding:20px;margin-bottom:16px}
 .profil-banniere h2{margin:0}.profil-banniere p{margin:4px 0 0;color:var(--ivoire)}
-.profil-avatar{width:84px;height:84px;flex:0 0 auto;border-radius:50%;display:grid;place-items:center;font-size:42px;background:var(--velours);border:5px solid var(--corail)}
+.profil-avatar{width:76px;height:76px;aspect-ratio:1;flex:0 0 76px;line-height:1;overflow:hidden;border-radius:50%;display:grid;place-items:center;font-size:38px;background:var(--velours);border:5px solid var(--corail)}
 .cadre-aucun{border-color:transparent}.cadre-lime{border-color:var(--lime)!important}.cadre-or{border-color:#FBBF24!important}
 .profil-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0}
 .profil-stats div{background:var(--velours2);border:1px solid var(--bord);border-radius:14px;padding:12px;text-align:center}
