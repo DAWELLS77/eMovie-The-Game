@@ -867,3 +867,12 @@ body.anim-reduites button.duel-carte:active{transform:none}
   .m3-hero{padding:16px 14px}
 }
 @media (prefers-reduced-motion:reduce){.m3-offre{transition:none}}
+
+/* v58 : guide immersif + partage résultat image */
+.guide-cible{animation:guide-pulse 1.4s ease-in-out infinite}
+@keyframes guide-pulse{50%{box-shadow:0 0 0 10px rgba(163,230,53,.35),0 18px 40px rgba(0,0,0,.35)}}
+.guide-progression{height:6px;border-radius:99px;background:rgba(255,255,255,.15);overflow:hidden;margin:8px 0 12px}
+.guide-progression span{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#A3E635,#FFD94D);transition:width .35s ease}
+.guide-carte{backdrop-filter:blur(8px)}
+.btn-partage-resultat{width:100%;margin:12px 0;min-height:52px;font-size:1.02rem}
+@media(prefers-reduced-motion:reduce){.guide-cible{animation:none}.guide-progression span{transition:none}}

@@ -6,7 +6,7 @@
      conservés d'une version à l'autre pour rester jouable hors ligne.
    Réseau d'abord partout : en ligne, on sert toujours la version fraîche
    et on met le cache à jour ; hors ligne, on sert la copie gardée. */
-const CACHE = 'qiduel-v57';
+const CACHE = 'qiduel-v58';
 const PACKS = 'qiduel-packs-v1';
 const CACHES_GARDES = [CACHE, PACKS];
 
@@ -20,7 +20,7 @@ const SHELL = [
   'catalogue.js', 'notifications.js', 'lobbies.js', 'engine.js',
   'prototypes.js', 'app.js', 'play.js', 'salons.js', 'imposteur-online.js',
   'progression.js', 'social.js', 'compte-online.js', 'competitif.js',
-  'guide.js',
+  'guide.js', 'partage-resultat.js',
 ];
 const SHELL_FICHIERS = new Set(SHELL.map((p) => p.replace(/^\.\//, '') || 'index.html'));
 
