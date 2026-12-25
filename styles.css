@@ -767,3 +767,12 @@ body.anim-reduites button.duel-carte:active{transform:none}
 .xi-carte:disabled{cursor:not-allowed}
 @media(prefers-reduced-motion:reduce){.xi-point.actif i,.xi-joueur.nouveau{animation:none}
   .xi-carte{transition:none}}
+
+/* Terrain premium réutilisé : Compose Trio/Five + Loto (v54) */
+.compose-terrains,.loto-terrains{margin:12px 0}
+.terrain-3 .xi-terrain{aspect-ratio:4/3.4;max-height:44vh}
+.terrain-5 .xi-terrain{aspect-ratio:4/4.2;max-height:52vh}
+.terrain-3 .xi-joueur .compose-visuel,.terrain-5 .xi-joueur .compose-visuel{width:52px;height:52px}
+.terrain-3 .xi-joueur b,.terrain-5 .xi-joueur b{font-size:.74rem}
+.terrain-3 .xi-point i,.terrain-5 .xi-point i{width:18px;height:18px}
+@media(max-width:380px){.terrain-3 .xi-joueur .compose-visuel,.terrain-5 .xi-joueur .compose-visuel{width:44px;height:44px}}

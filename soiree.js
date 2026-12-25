@@ -859,6 +859,10 @@
       var f = montrer(
         '<p class="c300-meta">' + universNom + ' · 📱 Même téléphone</p>' +
         '<h2 class="compose-titre">' + fmt.icone + ' ' + esc(fmt.nom) + '</h2>' +
+        (ui.univers === 'football'
+          ? htmlTerrainCompose([], {}, fmt.compose,
+              '⚽ Ton ' + (fmt.compose === 3 ? 'Trio' : 'Five') +
+              ' se remplit sur le terrain', false, null) : '') +
         '<div class="compose-modes" role="radiogroup" aria-label="Mode">' +
         '<button type="button" class="compose-mode actif" data-compose-mode="encheres">' +
         '<strong>🔨 Enchères visibles</strong><span>Un nom apparaît. Mise de départ : 10 % du budget. Propose, surenchéris ou passe.</span></button>' +
@@ -1012,6 +1016,15 @@
   }
   function htmlCompositionsCompose(s) {
     var C = composeApi(), cfg = s.config;
+    if (cfg.univers === 'football') {
+      var dernier = null;
+      Object.keys(s.prixPayes || {}).forEach(function (id) { dernier = id; });
+      return '<div class="xi-terrains-duo compose-terrains">' +
+        cfg.joueurs.map(function (nom, j) {
+          return htmlTerrainCompose(C.composition(s, j), s.prixPayes, cfg.taille,
+            '⚽ ' + nom, cfg.joueurs.length > 1, dernier);
+        }).join('') + '</div>';
+    }
     return '<div class="compose-recap compact">' + cfg.joueurs.map(function (nom, j) {
       var comp = C.composition(s, j);
       var slots = comp.map(function (e) {
@@ -1387,29 +1400,67 @@
     return '<span class="compose-visuel fallback" aria-hidden="true"><b>' +
       esc(ini) + '</b></span>';
   }
-  /* slots: tableau 11 de {nom,valeur,annee,club} ou null. actif: index pulse. */
-  function htmlTerrainXI(slots, actif, titre, compact) {
-    var remplis = (slots || []).filter(Boolean).length;
-    return '<section class="xi-terrain-zone' + (compact ? ' compact' : '') + '">' +
+  /* Terrain premium réutilisable (XI, Loto, Compose Trio/Five foot,
+     Compose avec la lettre foot). points: [{code,label,x,y,actif,
+     nouveau,entite|nom,detail}] — point blanc si vide, portrait+nom+
+     détail (prix/valeur/poste) si rempli. */
+  function htmlTerrainFootball(points, titre, compact) {
+    var remplis = points.filter(function (pt) { return pt.nom || pt.entite; }).length;
+    return '<section class="xi-terrain-zone terrain-' + points.length +
+      (compact ? ' compact' : '') + '">' +
       (titre ? '<h3 class="xi-terrain-titre">' + esc(titre) +
-        ' <small>' + remplis + '/11</small></h3>' : '') +
-      '<div class="xi-terrain" role="img" aria-label="Terrain 4-3-3, ' +
-      remplis + ' postes remplis sur 11">' +
+        ' <small>' + remplis + '/' + points.length + '</small></h3>' : '') +
+      '<div class="xi-terrain" role="img" aria-label="Terrain de football, ' +
+      remplis + ' places remplies sur ' + points.length + '">' +
       '<span class="xi-ligne xi-ligne-milieu"></span><span class="xi-rond"></span>' +
       '<span class="xi-surface xi-surface-haut"></span>' +
       '<span class="xi-surface xi-surface-bas"></span>' +
-      XI_TERRAIN.map(function (pt, i) {
-        var e = slots && slots[i];
-        var style = 'left:' + pt[2] + '%;top:' + pt[3] + '%';
-        if (!e) return '<span class="xi-point' + (i === actif ? ' actif' : '') +
-          '" style="' + style + '" title="' + esc(pt[1]) + '"><i></i><small>' +
-          pt[0] + '</small></span>';
-        return '<span class="xi-joueur' + (i === actif ? ' nouveau' : '') +
-          '" style="' + style + '">' + portraitXI(e.nom) +
-          '<b>' + esc(String(e.nom).split(' ').slice(-1)[0]) + '</b>' +
-          '<small>' + esc(e.valeur) + ' M€' +
-          (e.annee ? ' · ' + esc(e.annee) : '') + '</small></span>';
+      points.map(function (pt) {
+        var style = 'left:' + pt.x + '%;top:' + pt.y + '%';
+        var nom = pt.nom || (pt.entite && pt.entite.label);
+        if (!nom) return '<span class="xi-point' + (pt.actif ? ' actif' : '') +
+          '" style="' + style + '" title="' + esc(pt.label || pt.code) + '"><i></i><small>' +
+          esc(pt.code) + '</small></span>';
+        return '<span class="xi-joueur' + (pt.nouveau ? ' nouveau' : '') +
+          '" style="' + style + '" title="' + esc(nom) + '">' +
+          (pt.entite ? htmlVisuelCompose(pt.entite, false) : portraitXI(nom)) +
+          '<b>' + esc(String(nom).split(' ').slice(-1)[0]) + '</b>' +
+          (pt.detail ? '<small>' + esc(pt.detail) + '</small>' : '') + '</span>';
       }).join('') + '</div></section>';
+  }
+  /* slots: tableau 11 de {nom,valeur,annee,club} ou null. actif: index pulse. */
+  function htmlTerrainXI(slots, actif, titre, compact) {
+    return htmlTerrainFootball(XI_TERRAIN.map(function (pt, i) {
+      var e = slots && slots[i];
+      return { code: pt[0], label: pt[1], x: pt[2], y: pt[3],
+        actif: i === actif && !e, nouveau: i === actif && !!e,
+        nom: e && e.nom,
+        detail: e ? e.valeur + ' M€' + (e.annee ? ' · ' + e.annee : '') : '' };
+    }), titre, compact);
+  }
+  var COMPOSE_TERRAIN = {
+    3: [['DEF','Défense',27,71],['MIL','Milieu',50,44],['ATT','Attaque',73,17]],
+    5: [['GB','Gardien',50,88],['DEF','Défense',27,66],['MIL','Milieu',73,50],
+        ['ATT','Attaque',27,27],['ATT','Attaque',73,13]] };
+  function rangLigneCompose(e) {
+    return { Gardiens: 0, Défense: 1, Milieu: 2, Attaque: 3 }[e && e.ligne] != null
+      ? { Gardiens: 0, Défense: 1, Milieu: 2, Attaque: 3 }[e.ligne] : 2;
+  }
+  /* Équipe Compose foot sur le terrain : entités triées par ligne
+     (gardien → attaque) sur 3 ou 5 points blancs, prix payé affiché,
+     dernier acquis en animation. */
+  function htmlTerrainCompose(entites, prixPayes, taille, titre, compact, nouveauId) {
+    var pts = COMPOSE_TERRAIN[taille] || COMPOSE_TERRAIN[5];
+    var triees = (entites || []).slice().sort(function (a, b) {
+      return rangLigneCompose(a) - rangLigneCompose(b); });
+    return htmlTerrainFootball(pts.map(function (pt, i) {
+      var e = triees[i];
+      var prix = e && prixPayes && prixPayes[e.id];
+      return { code: e && e.poste ? e.poste : pt[0], label: pt[1],
+        x: pt[2], y: pt[3], actif: i === triees.length,
+        nouveau: !!e && e.id === nouveauId, entite: e || null,
+        detail: e ? (prix ? 'payé ' + prix : (e.posteLabel || pt[1])) : '' };
+    }), titre, compact);
   }
   function htmlCarteXI(c, i, opts) {
     opts = opts || {};
@@ -1512,6 +1563,7 @@
       '<p class="compose-sous">Grille de <b>30 cases</b> : chaque case cache un club et une saison de Ligue des champions. ' +
       '<b>5 cases piégées</b> : l’adversaire choisit le joueur pour toi. <b>1 joker</b> par joueur, à activer avant d’ouvrir la case, ' +
       'pour choisir dans tout l’historique du club révélé — le piège reste actif. XI 4-3-3, aucun doublon.</p>' +
+      htmlTerrainXI(new Array(11).fill(null), 9, '⚽ Ton XI se remplit sur le terrain') +
       '<div class="compose-modes" role="radiogroup" aria-label="Mode">' +
       '<button type="button" class="compose-mode actif" data-loto-mode="ia"><strong>🤖 Solo contre l’IA</strong>' +
       '<span>L’IA 🤖 compose son XI et te piège quand tu tombes sur une case piégée.</span></button>' +
@@ -1557,13 +1609,18 @@
   }
   function htmlCompositionsLoto(s) {
     var L = global.EMOVIE_LOTO_FOOT_MOTEUR;
-    return '<div class="loto-compositions">' + s.joueurs.map(function (nom, j) {
+    var dernier = s.historique && s.historique[s.historique.length - 1];
+    return '<div class="xi-terrains-duo loto-terrains">' + s.joueurs.map(function (nom, j) {
       var sc = L.score(s, j);
-      return '<article><h3>' + esc(nom) + ' · ' + sc.score + '/100</h3><ol>' +
-        s.data.slots.map(function (slot) {
-          var id = s.compositions[j][slot.id], p = id && s.data.joueurs[id];
-          return '<li><span>' + esc(slot.label) + '</span><b>' + (p ? esc(p.nom) : '—') + '</b></li>';
-        }).join('') + '</ol></article>';
+      var slots = s.data.slots.map(function (slot) {
+        var id = s.compositions[j][slot.id], p = id && s.data.joueurs[id];
+        return p ? { nom: p.nom, valeur: isFinite(p.valeurRef) ? p.valeurRef : '—',
+          annee: p.anneeRef || null } : null;
+      });
+      var actif = dernier && dernier.joueur === j
+        ? s.data.slots.findIndex(function (x) { return x.id === dernier.slot; }) : -1;
+      return htmlTerrainXI(slots, actif,
+        '⚽ ' + nom + ' · ' + sc.score + '/100', true);
     }).join('') + '</div>';
   }
   function ecranLoto() {
@@ -1829,7 +1886,17 @@
       var terrainsFin = s.format.id === 'xi-aveugle'
         ? '<div class="xi-terrains-duo">' + s.joueurs.map(function (nom, j) {
             return htmlTerrainXI(slotsLocauxXI(s, j, 10), -1,
-              '⚽ ' + nom, s.joueurs.length > 1); }).join('') + '</div>' : '';
+              '⚽ ' + nom, s.joueurs.length > 1); }).join('') + '</div>'
+        : (s.format.id === 'equipe-lettre' && s.univers === 'football'
+          ? '<div class="xi-terrains-duo compose-terrains">' + s.joueurs.map(function (nom, j) {
+              var rep = s.reponses.filter(function (r) {
+                return r.joueur === j && r.action && r.action.texte; }).pop();
+              var noms = rep ? String(rep.action.texte).split(',')
+                .map(function (x) { return x.trim(); }).filter(Boolean).slice(0, 5) : [];
+              return htmlTerrainCompose(noms.map(function (n) {
+                  return { id: n, label: n, poste: '', posteLabel: 'Five lettre' }; }),
+                {}, 5, '⚽ Five de ' + nom, s.joueurs.length > 1, null);
+            }).join('') + '</div>' : '');
       var f0 = montrer('<p class="c300-meta">Manche ' + s.manche + '/' + s.manches + '</p>' +
         '<h2>✨ Révélation</h2>' + terrainsFin + '<p>' + esc(s.dernierDetail) + '</p>' + htmlClassement(s) +
         '<button class="btn btn-creer" type="button" id="soiree-suite">' +
@@ -2285,6 +2352,16 @@
     }).join('') + '</div>';
   }
   function htmlCompositionsComposeOnline(etat, cfg, joueurs, parId) {
+    if ((cfg.univers || ui.univers) === 'football') {
+      return '<div class="xi-terrains-duo compose-terrains">' + joueurs.map(function (j) {
+        var ids = (etat.compositions || [])[j.index] || [];
+        return htmlTerrainCompose(ids.map(function (id) {
+            return entiteComposeOnline(id, parId); }),
+          etat.prix_payes, cfg.taille,
+          '⚽ ' + j.pseudo + (j.moi ? ' (toi)' : ''), joueurs.length > 1,
+          ids[ids.length - 1]);
+      }).join('') + '</div>';
+    }
     return '<div class="compose-recap compact">' + joueurs.map(function (j) {
       var ids = (etat.compositions || [])[j.index] || [];
       var slots = ids.map(function (id) {
