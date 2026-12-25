@@ -568,6 +568,14 @@ body{background:radial-gradient(900px 520px at 85% -10%,rgba(124,58,237,.38),tra
 .compose-guide{border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:14px;margin:14px 0;background:rgba(255,255,255,.03)}
 .compose-guide summary{font-weight:900;min-height:44px;cursor:pointer}
 .compose-guide li{margin:8px 0;line-height:1.5;color:var(--lavande)}
+.compose-regle-flux{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:12px 0;color:var(--lime);font-weight:950;font-size:14px;text-align:center}
+.compose-regle-flux span{flex:1;border:1px solid rgba(163,230,53,.4);background:rgba(163,230,53,.09);border-radius:999px;padding:8px 4px}
+.compose-regles-cartes{display:grid;gap:10px}
+@media(min-width:640px){.compose-regles-cartes{grid-template-columns:1fr 1fr}}
+.compose-regle-carte{border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:13px 14px;background:linear-gradient(145deg,rgba(255,255,255,.07),rgba(255,255,255,.02))}
+.compose-regle-carte h4{margin:0 0 8px;font-size:18px}
+.compose-regle-carte p{margin:4px 0;color:var(--lavande);line-height:1.35;font-weight:700}
+.compose-regle-carte .compose-regle-exemple{margin-top:9px;color:var(--ivoire);background:rgba(124,58,237,.22);border-radius:12px;padding:8px 10px}
 .compose-exemple{border-top:1px solid rgba(255,255,255,.1);padding:10px 0}
 .choix-partie button:disabled{opacity:.55}
 

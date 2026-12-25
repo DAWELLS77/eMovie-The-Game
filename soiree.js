@@ -800,16 +800,21 @@
   function composeApi() { return global.EMOVIE_COMPOSE; }
   function htmlGuideCompose(taille, pool, univers) {
     var C = composeApi(), g = C.guide(taille, univers);
+    var cartes = g.modes.map(function (m) {
+      return '<article class="compose-regle-carte"><h4><span aria-hidden="true">' + m.icone +
+        '</span> ' + esc(m.nom) + '</h4>' +
+        m.lignes.map(function (l) { return '<p>' + esc(l) + '</p>'; }).join('') +
+        '<p class="compose-regle-exemple">' + esc(m.exemple) + '</p></article>';
+    }).join('');
     var ex = pool ? C.exemples(pool, univers).map(function (e) {
-      return '<article class="compose-exemple"><h4>' + esc(e.titre) + '</h4><p>' +
-        e.joueurs.map(function (j) { return esc(j.label) + ' (' + esc(j.posteLabel) + ', ' +
-          esc(j.club) + ')'; }).join(' · ') + '</p><p>' + esc(e.faille) + '</p></article>';
+      return '<article class="compose-regle-carte exemple"><h4>' + esc(e.titre) + '</h4><p>' +
+        e.joueurs.slice(0, 3).map(function (j) { return esc(j.label); }).join(' · ') +
+        '…</p><p class="compose-regle-exemple">' + esc(e.faille) + '</p></article>';
     }).join('') : '';
-    return '<details class="compose-guide"><summary>📖 Règles exactes et exemples</summary>' +
-      '<h3>' + esc(g.titre) + '</h3><ul>' +
-      g.lignes.map(function (l) { return '<li>' + esc(l) + '</li>'; }).join('') + '</ul>' +
-      '<h3>Deux exemples contrastés</h3>' + ex +
-      '<p class="c300-meta">Joueurs réels de la base eMovie. Forces et coûts affichés en partie sont des valeurs de jeu, pas des notes officielles.</p></details>';
+    return '<details class="compose-guide"><summary>📖 Règles en 30 secondes</summary>' +
+      '<div class="compose-regle-flux" aria-label="Déroulement"><span>1 · Choisis</span><b>→</b>' +
+      '<span>2 · Compose</span><b>→</b><span>3 · Verdict</span></div>' +
+      '<div class="compose-regles-cartes">' + cartes + ex + '</div></details>';
   }
   var atlasUrlCache = null;
   function htmlVisuelCompose(e, grand) {

@@ -654,10 +654,10 @@
                 return pool.filter(function (e) { return e.ligne === poste; })
                   .sort(function (a, b) { return b.forceJeu - a.forceJeu; })[0]; }).filter(Boolean),
           faille: univers === 'anime'
-            ? 'Faille : même œuvre partout, donc interdite si « sans doublon d’œuvre » est activé, et débat sur le manque de variété.'
-            : 'Faille : équilibre propre, mais aucun poste doublé pour couvrir une absence, et niveau brut inférieur aux stars.' },
+            ? '⚠️ Même œuvre partout : peu de variété.'
+            : '⚠️ Équilibré, mais moins de stars.' },
         { titre: 'Empilement de stars', joueurs: stars,
-          faille: 'Faille : niveau brut énorme en valeurs de jeu, mais budget qui explose en Budget-Cap et cohérence à prouver.' },
+          faille: '⚠️ Stars partout : budget qui explose.' },
       ];
     }
     function trouver(nom) { return pool.filter(function (e) { return e.label === nom; })[0] || null; }
@@ -667,37 +667,57 @@
       .map(trouver).filter(Boolean);
     return [
       { titre: 'Synergie collective', joueurs: synergieF,
-        faille: 'Faille : même club partout, donc interdite si « sans doublon de club » est activé, et aucun avant-centre pur dans ce Five.' },
+        faille: '⚠️ Même club partout, aucun avant-centre pur.' },
       { titre: 'Empilement de stars', joueurs: starsF,
-        faille: 'Faille : niveau brut énorme en valeurs de jeu, mais deux finisseurs axiaux à faire coexister et un budget qui explose en Budget-Cap.' },
+        faille: '⚠️ Deux finisseurs, budget qui explose.' },
     ];
   }
   function guide(taille, univers) {
     var nom = taille === 5 ? 'Five' : 'Trio';
-    return {
-      titre: 'Compose ton ' + nom + ' — règles exactes',
-      lignes: [
-        'Enchères visibles : un nom et son portrait apparaissent. Aucune mise préétablie : le désigné propose le prix qu’il veut en M€, dès 0, 1, 2… ou même négatif. Prix positif = je paie pour le prendre. Prix négatif = tu me paies pour que je le prenne (joueur pété). L’autre surenchérit toujours plus haut, ou accepte l’offre : le meneur prend le joueur au prix signé. On ne passe jamais un joueur ; chacun a 1 joker pour écarter un nom. Bluff et surenchère tactique autorisés, dans la limite des budgets restants.',
-        'Choix forcé : deux noms A et B, avec un ou deux indices courts vérifiés. Le joueur cité choisit, l’adversaire reçoit automatiquement l’autre. Le joueur cité alterne.',
-        'Pool naturel : les noms sortent mélangés sans équilibrage forcé. Une partie peut enchaîner plusieurs légendes ou plusieurs profils faibles.',
-        univers === 'anime' ? 'Pool : personnages anime de la base eMovie vérifiée, avec œuvre, rôle et genre quand la base les donne.'
-          : univers === 'cinema' ? 'Pool : acteurs et actrices de la base cinéma eMovie, avec poste de braquage de jeu, nationalité et naissance quand la base les donne.'
-          : 'Pool : joueurs de la base football eMovie. Actifs = effectifs actuels ; Légendes = les 150 légendes et héros nationaux ; Mixte = les deux. Un championnat choisi ne garde que les actifs de ce championnat.',
-        'Tours : 1 joueur compose seul ; à 2, on alterne un slot chacun. En Duel draft croisé, ordre serpent J1, J2, J2, J1… pour compenser le premier choix.',
-        'Doublons : un même joueur ne peut jamais apparaître deux fois dans la partie. « Sans doublon de club » interdit en plus deux joueurs du même club dans une même composition (club historique pour une légende).',
-        univers === 'anime' ? 'Socle : au moins un personnage secondaire, antagoniste ou de soutien si la contrainte est activée. Pas que des héros.'
-          : univers === 'cinema' ? 'Socle : au moins un spécialiste, pilote ou négociateur si la contrainte est activée. Pas que des cerveaux.'
-          : taille === 5 ? 'Socle : au moins un défenseur (DG, DC ou DD) par Five si la contrainte est activée. Le dernier slot se verrouille pour lui si besoin.'
-          : 'Socle : au moins un profil défensif ou milieu par Trio si la contrainte est activée. Le dernier slot se verrouille pour lui si besoin.',
-        'À l’aveugle : trois profils cachés par slot, indices poste, nationalité, âge ou époque, championnat — jamais le nom ni le club avant le choix.',
-        'Budget-Cap : plafond ' + (taille === 5 ? '460' : '280') + ' points de jeu. Coûts et forces sont des valeurs de jeu eMovie, pas des prix ni des notes officielles. Un choix qui empêcherait de finir est refusé.',
-        'Surenchère (2 joueurs, Duel draft croisé et Budget-Cap, si activée) : chaque joueur choisi est contesté. L’autre surenchérit par paliers de +10 ou +25 points de jeu, ou passe et laisse. Le gagnant paie le prix final et prend le joueur ; le perdant choisit un autre joueur. Budget draft : ' + (taille === 5 ? '560' : '340') + ' points de jeu. Jamais de budget négatif : une surenchère qui empêcherait de finir ta composition est refusée. En solo, pas de surenchère.',
-        'Thème-Prime : chaque joueur respectant le thème augmente la troisième note de la grille.',
-        'Joker imposé : un joueur différent est imposé à chaque composition et compte dans les ' + taille + ' places.',
-        'Fin : compositions complètes, grille 3 critères /10 (cohérence tactique, niveau brut, thème/budget/diversité selon le mode), puis verdict au critère choisi avant la partie. Égalité au critère : note totale, sinon égalité parfaite annoncée.',
-        'Vote public : à 2 joueurs, le groupe autour du téléphone touche la composition gagnante. La grille reste affichée, sans complaisance.',
-      ],
-    };
+    var modes = [
+      { icone: '🔨', nom: 'Enchères', lignes: [
+        'Un nom apparaît, prix libre dès 0 M€.',
+        'Positif = tu paies. Négatif = on te paie.',
+        'On ne passe pas : surenchéris, accepte ou joker.'],
+        exemple: 'Ex. −10 M€ : « Prends-le, je te donne 10. »' },
+      { icone: '⚔️', nom: 'Choix forcé', lignes: [
+        'Premier dévoilé ou indices, second mystère.',
+        'Tu choisis l’un, l’autre va à l’adversaire.',
+        'Le joueur qui choisit alterne.'],
+        exemple: 'Ex. sûr connu… ou mystère qui peut tout changer ?' },
+      { icone: '🕵️', nom: 'À l’aveugle', lignes: [
+        '3 profils cachés par place.',
+        'Indices : poste, pays, âge, championnat.',
+        'Le nom se révèle après ton choix.'],
+        exemple: 'Ex. attaquant, 24 ans, Espagne : tu tentes ?' },
+      { icone: '🐍', nom: 'Draft croisé', lignes: [
+        'Pool commun, ordre serpent J1-J2-J2-J1.',
+        'Un nom pris disparaît pour l’autre.',
+        'Surenchère possible si elle est activée.'],
+        exemple: 'Ex. tu prends la star, il prend les deux suivants.' },
+      { icone: '💰', nom: 'Budget-Cap', lignes: [
+        'Plafond : ' + (taille === 5 ? '460' : '280') + ' points de jeu.',
+        'Chaque choix affiche son coût.',
+        'Impossible de finir = choix refusé.'],
+        exemple: 'Ex. une star… puis des choix malins pas chers.' },
+      { icone: '⭐', nom: 'Thème-Prime', lignes: [
+        'Un thème est choisi avant la partie.',
+        'Chaque nom dans le thème donne un bonus.',
+        'Le bonus compte dans la note finale.'],
+        exemple: 'Ex. même pays partout = prime à chaque place.' },
+      { icone: '🃏', nom: 'Joker imposé', lignes: [
+        'Un nom imposé différent pour chacun.',
+        'Il compte dans tes ' + taille + ' places.',
+        'Tu construis le reste autour de lui.'],
+        exemple: 'Ex. un défenseur imposé, à toi de l’entourer.' },
+      { icone: '🏆', nom: 'Verdict', lignes: [
+        '3 notes /10 : cohérence, niveau, bonus.',
+        'Le critère choisi avant décide du gagnant.',
+        'Égalité : note totale, puis revanche.'],
+        exemple: 'Ex. moins de stars, mais équipe plus cohérente.' },
+    ];
+    return { titre: 'Compose ton ' + nom + ' — en 30 secondes', modes: modes,
+      lignes: modes.map(function (m) { return m.nom + ' : ' + m.lignes.join(' '); }) };
   }
   function actionAuto(s) {
     if (s.phase === 'enchere') return s.enchere.prix == null
