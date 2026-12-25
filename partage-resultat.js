@@ -7,7 +7,7 @@
    chevauchement), terrain orienté attaque en haut / gardien en bas avec les
    vraies positions du DOM et des noms lisibles. */
 (function (global) {
-  var URL_JEU = 'https://dawells77.github.io/eMovie-The-Game/';
+  var URL_JEU = 'https://emovie-the-game.github.io/eMovie-The-Game/';
   /* Positions 4-3-3 [x%, y%] dans l'ordre gardien → attaque, attaque en
      haut (y petit), gardien en bas (y grand) — mêmes coords que le terrain
      du jeu (XI_TERRAIN dans soiree.js). */
@@ -177,7 +177,7 @@
       arrondi(ctx, tx, y, tw, th, 28); ctx.stroke();
     }
     ctx.fillStyle = '#D8CFF5'; ctx.font = '700 32px system-ui, sans-serif';
-    ctx.fillText('Joue avec tes amis 👉 dawells77.github.io/eMovie-The-Game', W / 2, H - 66);
+    ctx.fillText('Joue avec tes amis 👉 emovie-the-game.github.io/eMovie-The-Game', W / 2, H - 66);
     return canvas;
   }
   /* Texte d'un élément sans ses enfants <small>/<b> (détail et points). */
