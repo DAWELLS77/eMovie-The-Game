@@ -6,7 +6,7 @@
      conservés d'une version à l'autre pour rester jouable hors ligne.
    Réseau d'abord partout : en ligne, on sert toujours la version fraîche
    et on met le cache à jour ; hors ligne, on sert la copie gardée. */
-const CACHE = 'qiduel-v60';
+const CACHE = 'qiduel-v61';
 const PACKS = 'qiduel-packs-v1';
 const CACHES_GARDES = [CACHE, PACKS];
 
@@ -15,7 +15,7 @@ const CACHES_GARDES = [CACHE, PACKS];
    paresseux (catalogue, soirée, football, packs de données et visuels) :
    ceux-là entrent dans PACKS à leur premier usage réel. */
 const SHELL = [
-  'index.html', 'styles.css', 'manifest.webmanifest', 'icon-192.png',
+  'index.html', 'styles.css', 'manifest.webmanifest', 'icon-192.svg', 'icon-512.svg', 'icon-maskable-512.svg',
   'texte-joueur.js', 'compteurs-catalogue.js', 'logo-assets.js', 'config.js',
   'catalogue.js', 'notifications.js', 'lobbies.js', 'engine.js',
   'prototypes.js', 'app.js', 'play.js', 'salons.js', 'imposteur-online.js',
@@ -120,7 +120,7 @@ self.addEventListener('push', (e) => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { titre: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.titre || 'eMovie : The Game', {
     body: d.texte || 'Un ami t’attend dans l’arène.',
-    icon: 'icon-192.png', badge: 'icon-192.png',
+    icon: 'icon-192.svg', badge: 'icon-192.svg',
     tag: d.cle || 'emovie', renotify: false,
     data: { url: d.url || './' },
   }));
