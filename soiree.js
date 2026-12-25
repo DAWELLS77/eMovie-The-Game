@@ -72,6 +72,9 @@
       univers: ['football'], min: 1, max: 2, duree: '5 min', scoring: 'objectif',
       duel: 'xi', catalogue: ['F091', 'F093'],
       regle: '11 postes. À chaque tour, 4 cartes anonymes valeur + année de référence. Choisis, puis découvre ton joueur et ceux manqués. Même téléphone ou duel en ligne.' },
+    { id: 'loto-foot', nom: 'Loto Foot All-Time', icone: '🎰', priorite: 1,
+      univers: ['football'], min: 1, max: 2, duree: '8 min', scoring: 'objectif', loto: true,
+      regle: 'Ligue des champions : grille de 30 cases club-saison, 5 pièges où l’adversaire choisit pour toi, 1 joker historique du club par joueur. Compose ton XI sans doublon.' },
     { id: 'meilleur-five-dates', nom: 'Meilleur five des dates', icone: '📅', priorite: 1,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F034', 'A023', 'C009'],
@@ -100,7 +103,7 @@
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F061', 'A061', 'C061'],
       regle: 'Une lettre imposée : cite cinq noms valides de l’univers qui commencent par elle, sans répéter ceux des autres.' },
-    { id: 'audio-off', nom: 'Sans entendre', icone: '🔇', priorite: 2,
+    { id: 'audio-off', nom: 'Sans entendre', icone: '🔇', priorite: 2, masque: true,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '2 min',
       scoring: 'objectif', catalogue: ['F006', 'A006', 'C006'],
       regle: 'Aucun indice sonore, un seul indice visuel ou texte, chrono court. Réponds au toucher.' },
@@ -108,7 +111,7 @@
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F056', 'A056', 'C056'],
       regle: 'Huit noms, quatre partagent un critère commun. Trouve le groupe avant la fin du chrono.' },
-    { id: 'tirs-buts', nom: '1v1 Tirs aux buts', icone: '🥅', priorite: 2,
+    { id: 'tirs-buts', nom: '1v1 Tirs aux buts', icone: '🥅', priorite: 2, masque: true,
       univers: ['football', 'anime', 'cinema'], min: 2, max: 2, duree: '3 min',
       scoring: 'objectif', catalogue: ['F006', 'A006', 'C006'],
       regle: 'Duel alterné : bonne réponse = but, erreur = tir arrêté. Cinq tirs chacun, mort subite si égalité.' },
@@ -138,7 +141,7 @@
        XI à l’aveugle + Rapproche du Zéro : duels online 2 joueurs via
        emovie_duel_* (XI football, Zéro 3 univers). Formats masqués :
        plus proposés, ni en local affiché ni en ligne. */
-    f.online = !f.masque && f.id !== 'audio-off';
+    f.online = !f.masque && f.id !== 'audio-off' && f.id !== 'loto-foot';
     f.onlineUnivers = ONLINE_UNIVERS[f.id] || f.univers;
     f.serverId = f.id === 'imposteur-dessin' ? 'imposteur-texte' : f.id;
   });
@@ -257,7 +260,8 @@
       scores: joueurs.map(function () { return 0; }), banque: joueurs.map(function () { return 1000; }),
       manche: 0, manches: opts.manches || 3, rng: rngSeed(opts.seed || Date.now()),
       phase: 'pass', prompt: null, file: [], reponses: [], historique: [], fini: false,
-      chronoSec: opts.chronoSec || 30, debut: Date.now() };
+      chronoSec: opts.chronoSec || 30, debut: Date.now(), xiBudget: opts.xiBudget||null,
+      xiBudgets: joueurs.map(function(){return opts.xiBudget||null;}), xiUtilises:{} };
     nouvelleManche(s); return s;
   }
   function prompt(s, joueur, kind, titre, corps, extra) {
@@ -288,16 +292,18 @@
     } else if (id === 'xi-aveugle') {
       var postesXI=[['GB','Gardien'],['DG','Latéral gauche'],['DC','Défenseur central'],['DC','Défenseur central'],['DD','Latéral droit'],['MDF','Milieu défensif'],['MC','Milieu central'],['MC','Milieu central'],['AG','Ailier gauche'],['BU','Avant-centre'],['AD','Ailier droit']];
       var poolXI=(global.EMOVIE_XI_DATA||[]).map(function(r){return {nom:r[0],pos:r[1],valeur:r[2],annee:r[3],club:r[4],pays:r[5],caps:r[6]};});
+      if(s.xiBudget){var nomsLDC={};Object.keys((global.EMOVIE_LOTO_FOOT||{}).joueurs||{}).forEach(function(id){nomsLDC[global.EMOVIE_LOTO_FOOT.joueurs[id].nom]=1;});
+        var poolLDC=poolXI.filter(function(x){return nomsLDC[x.nom];});if(poolLDC.length>=44)poolXI=poolLDC;}
       if(!poolXI.length) throw new Error('Données XI à l’aveugle non chargées, réessaie dans un instant');
       s.challenge.xi=postesXI.map(function(pp){
-        var cand=poolXI.filter(function(x){return x.pos===pp[0];});
+        var cand=poolXI.filter(function(x){return x.pos===pp[0]&&!s.xiUtilises[x.nom];});
         var bands=[[0,6],[6,16],[16,42],[42,999]], opts=[];
         bands.forEach(function(b){var c=tirer(cand.filter(function(x){return x.valeur>=b[0]&&x.valeur<b[1]&&opts.indexOf(x)<0;}),1,rng);if(c[0])opts.push(c[0]);});
         while(opts.length<4){var c2=tirer(cand.filter(function(x){return opts.indexOf(x)<0;}),1,rng)[0];if(!c2)break;opts.push(c2);}
-        return {pos:pp[0],label:pp[1],options:melanger(opts,rng)};});
+        opts.forEach(function(x){s.xiUtilises[x.nom]=1;});return {pos:pp[0],label:pp[1],options:melanger(opts,rng)};});
       s.challenge.xi.forEach(function(tour,i){pourChaque(function(j){
         s.file.push(prompt(s,j,'choice','Tour '+(i+1)+'/11 — '+tour.label,
-          'Choisis une carte à l’aveugle. Valeur et année de référence seulement.',
+          (s.xiBudget?'Budget 900 M€ configurable : la valeur choisie sera déduite. Pool Ligue des champions. ':'')+'Choisis une carte à l’aveugle. Valeur et année de référence seulement.',
           {slot:i,items:tour.options.map(function(x,k){return {id:String(k),label:x.valeur+' M€ · '+x.annee};})}));});});
     } else if (id === 'compose5-stats' || id === 'classement-aveugle') {
       var slots = id === 'classement-aveugle' ? ['1', '2', '3', '4', '5', '6', '7'] : ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4', 'Slot 5'];
@@ -401,6 +407,24 @@
     if (!s.prompt) throw new Error('Aucune question en cours');
     if (s.prompt.joueur !== joueur) throw new Error('Ce n’est pas ton tour');
     if (s.phase === 'pass') throw new Error('Écran de passage : confirme d’abord');
+    if(s.format.id==='xi-aveugle'&&s.prompt.kind==='choice'&&
+       s.reponses.some(function(r){return r.prompt.slot===s.prompt.slot&&
+         String(r.action.choix)===String(action.choix);}))
+      throw new Error('🔒 Cette carte est déjà prise par l’autre joueur : premier choix verrouille. Choisis-en une autre.');
+    if(s.format.id==='xi-aveugle'&&s.xiBudget&&s.prompt.kind==='choice'){
+      var opt=s.challenge.xi[s.prompt.slot].options[Number(action.choix)];
+      var restant=s.xiBudgets[s.prompt.joueur], toursRestants=11-s.prompt.slot;
+      var prises=s.reponses.filter(function(r){return r.prompt.slot===s.prompt.slot;}).map(function(r){return Number(r.action.choix);});
+      var libres=s.challenge.xi[s.prompt.slot].options.filter(function(_,k){return prises.indexOf(k)<0;});
+      var abordables=libres.filter(function(x){return x.valeur<=restant-(toursRestants-1)*1;});
+      if(!abordables.length){ /* offres impossibles: secours, moins chere libre */
+        opt=Object.assign({},libres.slice().sort(function(a,b){return a.valeur-b.valeur;})[0],{valeur:Math.max(1,restant-(toursRestants-1)),secours:true});
+        s.challenge.xi[s.prompt.slot].options[Number(action.choix)]=opt;
+      } else if(!opt||opt.valeur>restant-(toursRestants-1)){
+        throw new Error('Budget insuffisant : il te reste '+Math.round(restant)+' M€, garde au moins 1 M€ par poste restant. Choisis une carte moins chère.');
+      }
+      s.xiBudgets[s.prompt.joueur]=Math.round((restant-opt.valeur)*10)/10;
+    }
     validerAction(s, action);
     s.reponses.push({ prompt: s.prompt, joueur: joueur, action: action, at: Date.now() });
     s.file.shift();
@@ -450,11 +474,14 @@
     } else if (id === 'xi-aveugle') {
       var lignes=s.joueurs.map(function(nom,j){
         var xi=s.reponses.filter(function(r){return r.joueur===j;}).sort(function(a,b){return a.prompt.slot-b.prompt.slot;})
-          .map(function(r){var t=ch.xi[r.prompt.slot];return {poste:t.label,joueur:t.options[Number(r.action.choix)],manques:t.options.filter(function(_,k){return k!==Number(r.action.choix);})};});
+          .map(function(r){var t=ch.xi[r.prompt.slot];var pris=s.reponses.filter(function(x){return x.prompt.slot===r.prompt.slot;}).map(function(x){return Number(x.action.choix);});
+            return {poste:t.label,joueur:t.options[Number(r.action.choix)],manques:t.options.filter(function(_,k){return pris.indexOf(k)<0;})};});
         var total=xi.reduce(function(a,x){return a+x.joueur.valeur;},0);
-        var score=Math.min(100,Math.round(18+Math.log10(Math.max(10,total))*26));
+        var clubs={},pays={};xi.forEach(function(x){clubs[x.joueur.club]=(clubs[x.joueur.club]||0)+1;pays[x.joueur.pays]=(pays[x.joueur.pays]||0)+1;});
+        var alchimie=Math.min(10,Object.keys(clubs).filter(function(k){return clubs[k]>1;}).length*2+Object.keys(pays).filter(function(k){return pays[k]>1;}).length);
+        var score=Math.min(100,Math.round(18+Math.log10(Math.max(10,total))*26)+(s.xiBudget?alchimie:0));
         ajouter(s,j,score);
-        return nom+' — score Ligue des champions '+score+'/100 · valeur totale '+Math.round(total)+' M€\n'+xi.map(function(x){return x.poste+': '+x.joueur.nom+' ('+x.joueur.valeur+' M€ · '+x.joueur.annee+', '+x.joueur.club+') · manqués: '+x.manques.map(function(m){return m.nom;}).join(', ');}).join('\n');});
+        return nom+' — score Ligue des champions '+score+'/100 · valeur totale '+Math.round(total)+' M€'+(s.xiBudget?' · budget restant '+Math.round(s.xiBudgets[j])+' M€ · alchimie +'+alchimie:'')+'\n'+xi.map(function(x){return x.poste+': '+x.joueur.nom+' ('+x.joueur.valeur+' M€ · '+x.joueur.annee+', '+x.joueur.club+') · manqués: '+x.manques.map(function(m){return m.nom;}).join(', ');}).join('\n');});
       detail=lignes.join('\n\n')+'\n\nAnnée = repère du pack, pas promesse d’historique exact.';
     } else if (id === 'compose5-stats' || id === 'classement-aveugle') {
       s.joueurs.forEach(function (_, j) {
@@ -695,6 +722,7 @@
     if (fmt.compose) return ecranLobbyCompose(fmt);
     if (fmt.zero) return ecranLobbyZero(fmt);
     if (fmt.duel === 'xi') return ecranLobbyXI(fmt);
+    if (fmt.loto) return ecranLobbyLoto(fmt);
     var noms = joueursLocaux();
     while (noms.length < Math.max(2, fmt.min)) noms.push('Joueur ' + (noms.length + 1));
     var f = montrer('<p class="c300-meta">' + esc(ui.univers) + ' · ' + fmt.duree + '</p>' +
@@ -1331,6 +1359,87 @@
     document.body.appendChild(sc);
   }
 
+
+  /* ---------- XI premium : terrain 4-3-3, points blancs, cartes ---------- */
+  var XI_TERRAIN = [ /* [code, label, x%, y%] attaque en haut */
+    ['GB','Gardien',50,91],['DG','Latéral gauche',13,74],['DC','Défenseur central',36,79],
+    ['DC','Défenseur central',64,79],['DD','Latéral droit',87,74],
+    ['MDF','Milieu défensif',50,58],['MC','Milieu central',30,42],['MC','Milieu central',70,42],
+    ['AG','Ailier gauche',14,19],['BU','Avant-centre',50,11],['AD','Ailier droit',86,19]];
+  var xiPortraitsCache = null;
+  function portraitXI(nom) {
+    if (!nom) return '';
+    if (!xiPortraitsCache) {
+      xiPortraitsCache = {};
+      try {
+        var C = composeApi();
+        var pool = ui.composePool || (C && global.QIDUEL_FOOT
+          ? C.construirePoolUnivers('football') : []);
+        (pool || []).forEach(function (e) {
+          if (e && e.label && (e.imageV48 || e.imageSrc || e.imageAtlas != null))
+            xiPortraitsCache[String(e.label).toLowerCase()] = e; });
+      } catch (e) { xiPortraitsCache = {}; }
+    }
+    var ent = xiPortraitsCache[String(nom).toLowerCase()];
+    if (ent) return htmlVisuelCompose(Object.assign({}, ent, { label: nom }));
+    var ini = String(nom).split(/\s+/).map(function (x) { return x[0]; })
+      .join('').slice(0, 2).toUpperCase();
+    return '<span class="compose-visuel fallback" aria-hidden="true"><b>' +
+      esc(ini) + '</b></span>';
+  }
+  /* slots: tableau 11 de {nom,valeur,annee,club} ou null. actif: index pulse. */
+  function htmlTerrainXI(slots, actif, titre, compact) {
+    var remplis = (slots || []).filter(Boolean).length;
+    return '<section class="xi-terrain-zone' + (compact ? ' compact' : '') + '">' +
+      (titre ? '<h3 class="xi-terrain-titre">' + esc(titre) +
+        ' <small>' + remplis + '/11</small></h3>' : '') +
+      '<div class="xi-terrain" role="img" aria-label="Terrain 4-3-3, ' +
+      remplis + ' postes remplis sur 11">' +
+      '<span class="xi-ligne xi-ligne-milieu"></span><span class="xi-rond"></span>' +
+      '<span class="xi-surface xi-surface-haut"></span>' +
+      '<span class="xi-surface xi-surface-bas"></span>' +
+      XI_TERRAIN.map(function (pt, i) {
+        var e = slots && slots[i];
+        var style = 'left:' + pt[2] + '%;top:' + pt[3] + '%';
+        if (!e) return '<span class="xi-point' + (i === actif ? ' actif' : '') +
+          '" style="' + style + '" title="' + esc(pt[1]) + '"><i></i><small>' +
+          pt[0] + '</small></span>';
+        return '<span class="xi-joueur' + (i === actif ? ' nouveau' : '') +
+          '" style="' + style + '">' + portraitXI(e.nom) +
+          '<b>' + esc(String(e.nom).split(' ').slice(-1)[0]) + '</b>' +
+          '<small>' + esc(e.valeur) + ' M€' +
+          (e.annee ? ' · ' + esc(e.annee) : '') + '</small></span>';
+      }).join('') + '</div></section>';
+  }
+  function htmlCarteXI(c, i, opts) {
+    opts = opts || {};
+    var prise = opts.prise === i, mienne = opts.mienne === i;
+    var cher = opts.budgetRestant != null &&
+      Number(c.valeur) > opts.budgetRestant - (opts.reserve || 0);
+    var dis = opts.disabled || prise || cher;
+    return '<button type="button" class="duel-carte xi-carte' +
+      (prise ? ' prise' : '') + (mienne ? ' mienne' : '') + (cher ? ' cher' : '') +
+      '" ' + (opts.attr || 'data-duel-choix') + '="' + i + '"' +
+      (dis ? ' disabled' : '') + '>' +
+      '<span class="xi-carte-poste">' + esc(opts.poste || '?') + '</span>' +
+      '<span class="xi-carte-mystere" aria-hidden="true">?</span>' +
+      '<strong>' + esc(c.valeur) + '<small> M€</small></strong>' +
+      '<span class="xi-carte-annee">' + esc(c.annee) + '</span>' +
+      (prise ? '<span class="xi-carte-badge">🔒 Prise</span>'
+        : mienne ? '<span class="xi-carte-badge ok">✅ Ton choix</span>'
+        : cher ? '<span class="xi-carte-badge">💰 Trop cher</span>' : '') +
+      '</button>';
+  }
+  function slotsLocauxXI(s, joueur, jusqua) {
+    var slots = new Array(11).fill(null);
+    s.reponses.filter(function (r) { return r.joueur === joueur; })
+      .forEach(function (r) {
+        if (jusqua == null || r.prompt.slot <= jusqua) {
+          var t = s.challenge.xi[r.prompt.slot];
+          slots[r.prompt.slot] = t.options[Number(r.action.choix)]; } });
+    return slots;
+  }
+
   /* ---------- XI à l’aveugle : lobby local + duel en ligne ---------- */
   function ecranLobbyXI(fmt) {
     var noms = joueursLocaux();
@@ -1340,18 +1449,24 @@
       '<p class="compose-sous">11 postes, un par tour. À chaque tour, 4 cartes anonymes : ' +
       'valeur + année de référence seulement. Tu choisis à l’aveugle, puis tu découvres ' +
       'ton joueur et ceux que tu as manqués. La meilleure composition gagne.</p>' +
+      htmlTerrainXI(new Array(11).fill(null), 9, 'Ton XI 4-3-3 se remplit sur le terrain') +
       '<div class="duel-cartes exemple" aria-hidden="true">' +
-      [['4 M€', '2019'], ['18 M€', '2022'], ['65 M€', '2024'], ['2 M€', '2016']]
-        .map(function (c) {
-          return '<span class="duel-carte"><strong>' + c[0] + '</strong><small>' +
-            c[1] + '</small></span>'; }).join('') + '</div>' +
-      '<p class="c300-meta">Exemple de cartes : la grosse valeur n’est pas toujours le bon choix, l’année compte.</p>' +
+      [{ valeur: 4, annee: 2019 }, { valeur: 18, annee: 2022 },
+       { valeur: 65, annee: 2024 }, { valeur: 2, annee: 2016 }]
+        .map(function (c, i) { return htmlCarteXI(c, i, { poste: 'BU', disabled: true }); })
+        .join('') + '</div>' +
+      '<p class="c300-meta">Exemple de cartes : la grosse valeur n’est pas toujours le bon choix, l’année compte. ' +
+      '🔒 Premier choix verrouille : une carte prise par un joueur ne peut plus être choisie par l’autre.</p>' +
       '<h3>📱 Même téléphone</h3>' +
       '<div class="compose-noms">' +
       '<label>Joueur 1<input class="rech-input" id="xi-nom1" maxlength="20" value="' +
       esc(noms[0] || 'Joueur 1') + '"></label>' +
       '<label id="xi-nom2-zone">Joueur 2<input class="rech-input" id="xi-nom2" maxlength="20" value="' +
       esc(noms[1] || 'Joueur 2') + '"></label></div>' +
+      '<label>Mode<select class="rech-input" id="xi-mode">' +
+      '<option value="classique" selected>Classique, sans budget</option>' +
+      '<option value="budget">💰 Budget Ligue des champions</option></select></label>' +
+      '<label id="xi-budget-zone" style="display:none">Budget par joueur (M€)<input class="rech-input" id="xi-budget" type="number" min="100" max="2000" step="50" value="900"></label>' +
       '<label>Joueurs<select class="rech-input" id="xi-nb">' +
       '<option value="2" selected>2 joueurs</option><option value="1">1 joueur</option></select></label>' +
       '<p class="c300-erreur" id="xi-erreur" role="alert"></p>' +
@@ -1359,6 +1474,7 @@
       htmlSectionOnlineDuel('xi', noms[0],
         'Réglages du salon : XI à l’aveugle · ⚽ Le stade · 11 postes, choix simultanés en secret.') +
       '<button class="suggestion" type="button" id="xi-retour">Retour</button>');
+    f.querySelector('#xi-mode').onchange=function(){f.querySelector('#xi-budget-zone').style.display=this.value==='budget'?'':'none';};
     f.querySelector('#xi-nb').onchange = function () {
       f.querySelector('#xi-nom2-zone').style.display = this.value === '2' ? '' : 'none'; };
     f.querySelector('#xi-retour').onclick = ouvrir;
@@ -1369,7 +1485,8 @@
       var lancer = function () {
         try {
           ui.session = creerSession({ format: 'xi-aveugle', univers: 'football',
-            joueurs: joueurs, deck: construireDeck('football'), manches: 1 });
+            joueurs: joueurs, deck: construireDeck('football'), manches: 1,
+            xiBudget: f.querySelector('#xi-mode').value==='budget'?Math.max(100,Math.min(2000,Number(f.querySelector('#xi-budget').value)||900)):null });
           ui.format = 'xi-aveugle'; ui.univers = 'football';
           try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
           ecranPartie();
@@ -1377,11 +1494,156 @@
       };
       chargerPack('football', function () {
         if (global.EMOVIE_XI_DATA) return lancer();
-        chargerScriptSimple('xi-aveugle-data.js', function () { lancer(); });
+        chargerScriptSimple('xi-aveugle-data.js', function () { chargerScriptSimple('loto-foot-data.js', function () { lancer(); }); });
       });
     };
     brancherOnlineDuel(f, 'xi', fmt, function () {
-      return { jeu: 'xi', univers: 'football', tours: 11 }; });
+      return configDuelOnline('xi', 'football', 11,
+        f.querySelector('#xi-mode').value,
+        f.querySelector('#xi-budget').value); });
+  }
+
+  /* ---------- Loto Foot All-Time (Ligue des champions, local) ---------- */
+  function ecranLobbyLoto(fmt) {
+    var noms = joueursLocaux();
+    var f = montrer(
+      '<p class="c300-meta">⚽ Le stade · 🏆 Ligue des champions · 📱 Local seulement</p>' +
+      '<h2 class="compose-titre">🎰 Loto Foot All-Time</h2>' +
+      '<p class="compose-sous">Grille de <b>30 cases</b> : chaque case cache un club et une saison de Ligue des champions. ' +
+      '<b>5 cases piégées</b> : l’adversaire choisit le joueur pour toi. <b>1 joker</b> par joueur, à activer avant d’ouvrir la case, ' +
+      'pour choisir dans tout l’historique du club révélé — le piège reste actif. XI 4-3-3, aucun doublon.</p>' +
+      '<div class="compose-modes" role="radiogroup" aria-label="Mode">' +
+      '<button type="button" class="compose-mode actif" data-loto-mode="ia"><strong>🤖 Solo contre l’IA</strong>' +
+      '<span>L’IA 🤖 compose son XI et te piège quand tu tombes sur une case piégée.</span></button>' +
+      '<button type="button" class="compose-mode" data-loto-mode="duel"><strong>⚔️ Duel même téléphone</strong>' +
+      '<span>Deux joueurs, grille commune, on se passe le téléphone.</span></button></div>' +
+      '<div class="compose-noms"><label>Joueur 1<input class="rech-input" id="loto-nom1" maxlength="20" value="' +
+      esc(noms[0] || 'Joueur 1') + '"></label>' +
+      '<label id="loto-nom2-zone" style="display:none">Joueur 2<input class="rech-input" id="loto-nom2" maxlength="20" value="' +
+      esc(noms[1] || 'Joueur 2') + '"></label></div>' +
+      '<details class="compose-guide"><summary>📖 Règles du jeu</summary><ul>' +
+      '<li>À ton tour, choisis un numéro de 1 à 30. La case révèle un club + une saison.</li>' +
+      '<li>Choisis un poste libre de ton XI, puis un joueur éligible de ce club-saison.</li>' +
+      '<li>🪤 Case piégée : c’est l’adversaire qui choisit le joueur placé dans ton XI.</li>' +
+      '<li>🃏 Joker : active-le avant d’ouvrir la case pour élargir au historique all-time du club. Il n’annule pas le piège.</li>' +
+      '<li>Aucun joueur en double dans les deux XI. Score Ligue des champions à la fin.</li></ul></details>' +
+      '<p class="c300-erreur" id="loto-erreur" role="alert"></p>' +
+      '<button class="btn btn-creer" type="button" id="loto-lancer">▶ Jouer</button>' +
+      '<button class="suggestion" type="button" id="loto-retour">Retour</button>');
+    var mode = 'ia';
+    f.querySelectorAll('[data-loto-mode]').forEach(function (b) {
+      b.onclick = function () { mode = b.dataset.lotoMode;
+        f.querySelectorAll('[data-loto-mode]').forEach(function (x) { x.classList.toggle('actif', x === b); });
+        f.querySelector('#loto-nom2-zone').style.display = mode === 'duel' ? '' : 'none'; }; });
+    f.querySelector('#loto-retour').onclick = ouvrir;
+    f.querySelector('#loto-lancer').onclick = function () {
+      var joueurs = [f.querySelector('#loto-nom1').value.trim() || 'Joueur 1'];
+      if (mode === 'duel') joueurs.push(f.querySelector('#loto-nom2').value.trim() || 'Joueur 2');
+      var lancer = function () {
+        try {
+          ui.loto = global.EMOVIE_LOTO_FOOT_MOTEUR.creerPartie({ mode: mode, joueurs: joueurs });
+          ui.lotoSlot = null;
+          try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
+          ecranLoto();
+        } catch (e) { f.querySelector('#loto-erreur').textContent = '⚠️ ' + e.message; }
+      };
+      var charger = function (src, suite) {
+        if ((src === 'loto-foot-data.js' && global.EMOVIE_LOTO_FOOT) ||
+            (src === 'loto-foot.js' && global.EMOVIE_LOTO_FOOT_MOTEUR)) return suite();
+        chargerScriptSimple(src, function () { suite(); });
+      };
+      charger('loto-foot-data.js', function () { charger('loto-foot.js', lancer); });
+    };
+  }
+  function htmlCompositionsLoto(s) {
+    var L = global.EMOVIE_LOTO_FOOT_MOTEUR;
+    return '<div class="loto-compositions">' + s.joueurs.map(function (nom, j) {
+      var sc = L.score(s, j);
+      return '<article><h3>' + esc(nom) + ' · ' + sc.score + '/100</h3><ol>' +
+        s.data.slots.map(function (slot) {
+          var id = s.compositions[j][slot.id], p = id && s.data.joueurs[id];
+          return '<li><span>' + esc(slot.label) + '</span><b>' + (p ? esc(p.nom) : '—') + '</b></li>';
+        }).join('') + '</ol></article>';
+    }).join('') + '</div>';
+  }
+  function ecranLoto() {
+    var L = global.EMOVIE_LOTO_FOOT_MOTEUR, s = ui.loto;
+    if (s.phase === 'fini') {
+      var ff = montrer('<p class="c300-meta">🎰 Loto Foot All-Time · fini</p>' +
+        '<h2>🏆 ' + esc(s.verdict.texte) + '</h2>' + htmlCompositionsLoto(s) +
+        '<button class="btn btn-creer" type="button" id="loto-revanche">Revanche</button>' +
+        '<button class="suggestion" type="button" id="loto-autre">Autre format</button>');
+      ff.querySelector('#loto-revanche').onclick = function () { ecranLobbyLoto(PAR_FORMAT['loto-foot']); };
+      ff.querySelector('#loto-autre').onclick = ouvrir;
+      return;
+    }
+    if (s.mode === 'ia' && ((s.phase === 'grille' && s.actif === 1) ||
+        (s.phase === 'revelation' && L.choisisseur(s) === 1))) {
+      var fia = montrer('<p class="c300-meta">🎰 Loto Foot</p><h2>🤖 L’IA joue…</h2>' +
+        htmlCompositionsLoto(s));
+      setTimeout(function () { try { L.tourIA(s); } catch (e) {} ui.lotoSlot = null; ecranLoto(); }, 650);
+      return;
+    }
+    if (s.phase === 'grille') {
+      var j = s.actif;
+      var f = montrer('<p class="c300-meta">🎰 Loto Foot · Ligue des champions</p>' +
+        '<h2>Au tour de ' + esc(s.joueurs[j]) + '</h2>' +
+        '<p>Choisis une case. Il reste ' + L.slotsRestants(s, j).length + ' poste(s) dans ton XI. ' +
+        'Cases piégées restantes : ' + s.grille.filter(function (g) { return g.piege && !g.ouverte; }).length + '/5.</p>' +
+        (s.jokers[j]
+          ? '<button type="button" class="loto-joker' + (s.jokerArme ? ' actif' : '') + '" id="loto-joker">🃏 Joker all-time ' +
+            (s.jokerArme ? 'activé — ouvre une case' : '(activer avant la case)') + '</button>'
+          : '<p class="c300-meta">🃏 Joker déjà utilisé.</p>') +
+        '<div class="loto-grille">' + s.grille.map(function (g) {
+          return '<button type="button" data-loto-case="' + g.numero + '"' + (g.ouverte ? ' disabled' : '') + '>' +
+            (g.ouverte ? '✓' : g.numero) + '</button>'; }).join('') + '</div>' +
+        htmlCompositionsLoto(s) +
+        '<button class="suggestion" type="button" id="loto-quitter">Quitter la partie</button>');
+      var bj = f.querySelector('#loto-joker');
+      if (bj) bj.onclick = function () { s.jokerArme = !s.jokerArme; ecranLoto(); };
+      f.querySelector('#loto-quitter').onclick = ouvrir;
+      f.querySelectorAll('[data-loto-case]').forEach(function (b) {
+        b.onclick = function () {
+          L.ouvrirCase(s, Number(b.dataset.lotoCase), s.jokerArme);
+          ui.lotoSlot = null; ecranLoto(); }; });
+      return;
+    }
+    /* révélation */
+    var cc = s.caseCourante, c = L.caseParId(s, cc.caseId), actif = cc.joueur, choisisseur = L.choisisseur(s);
+    var slots = L.slotsRestants(s, actif);
+    if (!ui.lotoSlot || !slots.some(function (x) { return x.id === ui.lotoSlot; })) {
+      var premier = slots.filter(function (x) { return L.pool(s, x).length; })[0];
+      ui.lotoSlot = premier ? premier.id : (slots[0] && slots[0].id);
+    }
+    var slot = slots.filter(function (x) { return x.id === ui.lotoSlot; })[0];
+    var pool = slot ? L.pool(s, slot) : [];
+    var fr = montrer('<p class="c300-meta">Case ' + cc.numero + (cc.joker ? ' · 🃏 Joker all-time' : '') +
+      (cc.secours ? ' · historique débloqué' : '') + '</p>' +
+      '<h2>' + (cc.piege ? '🪤 Piège ! ' : '') + esc(c.club) + ' · ' + esc(c.saison) + '</h2>' +
+      '<p>' + (cc.piege
+        ? '<b>' + esc(s.joueurs[choisisseur]) + '</b> choisit le joueur placé dans le XI de <b>' + esc(s.joueurs[actif]) + '</b>.'
+        : '<b>' + esc(s.joueurs[actif]) + '</b>, choisis ton joueur.') +
+      (cc.joker ? ' Sélection élargie à tout l’historique du club.' : '') + '</p>' +
+      '<h3>Poste à remplir</h3><div class="loto-slots">' + slots.map(function (x) {
+        return '<button type="button" data-loto-slot="' + x.id + '" class="' +
+          (x.id === ui.lotoSlot ? 'actif' : '') + '"' + (L.pool(s, x).length ? '' : ' disabled') + '>' +
+          esc(x.label) + '</button>'; }).join('') + '</div>' +
+      (pool.length
+        ? '<h3>Joueurs éligibles</h3><div class="choix-partie">' + pool.map(function (id) {
+            var p = s.data.joueurs[id];
+            return '<button type="button" data-loto-joueur="' + esc(id) + '"><b>' + esc(p.nom) + '</b>' +
+              '<br><small>' + esc(p.nationalite || '') +
+              (isFinite(p.valeurRef) ? ' · valeur de référence ' + p.valeurRef + ' M€' : '') +
+              '</small></button>'; }).join('') + '</div>'
+        : '<p role="alert">Aucun joueur éligible pour les postes restants dans cette case.</p>' +
+          '<button class="btn btn-creer" type="button" id="loto-secours">Débloquer l’historique du club</button>') +
+      htmlCompositionsLoto(s));
+    fr.querySelectorAll('[data-loto-slot]').forEach(function (b) {
+      b.onclick = function () { ui.lotoSlot = b.dataset.lotoSlot; ecranLoto(); }; });
+    fr.querySelectorAll('[data-loto-joueur]').forEach(function (b) {
+      b.onclick = function () { L.placer(s, ui.lotoSlot, b.dataset.lotoJoueur); ui.lotoSlot = null; ecranLoto(); }; });
+    var bs = fr.querySelector('#loto-secours');
+    if (bs) bs.onclick = function () { L.relancer(s); ui.lotoSlot = null; ecranLoto(); };
   }
 
   function htmlGuideZero() {
@@ -1533,12 +1795,43 @@
       if (e.key === 'Enter') f.querySelector('#zero-valider').click(); });
   }
 
+
+  function ecranRevealXI() {
+    var s = ui.session, slot = ui.xiReveal, t = s.challenge.xi[slot];
+    var pris = s.reponses.filter(function (r) { return r.prompt.slot === slot; })
+      .map(function (r) { return Number(r.action.choix); });
+    var manques = t.options.filter(function (_, k) { return pris.indexOf(k) < 0; });
+    var f = montrer('<p class="c300-meta">🧩 XI à l’aveugle · poste ' +
+      (slot + 1) + '/11</p><h2>✨ Révélation — ' + esc(t.label) + '</h2>' +
+      '<div class="xi-terrains-duo">' + s.joueurs.map(function (nom, j) {
+        return htmlTerrainXI(slotsLocauxXI(s, j, slot), slot,
+          '⚽ ' + nom, s.joueurs.length > 1); }).join('') + '</div>' +
+      '<div class="zero-ecarts">' + s.joueurs.map(function (nom, j) {
+        var e = slotsLocauxXI(s, j, slot)[slot] || {};
+        return '<article><b>' + esc(nom) + '</b><span>' + esc(e.nom || '—') +
+          '</span><strong>' + esc(e.valeur) + ' M€</strong><small>' +
+          esc(e.club || '') + ' · ' + esc(e.annee || '') + '</small></article>';
+      }).join('') + '</div>' +
+      (manques.length ? '<h3>Ce que vous avez manqué</h3><ul class="liste-joueurs">' +
+        manques.map(function (e) { return '<li>' + esc(e.nom) + ' · ' +
+          esc(e.club) + ' · ' + e.valeur + ' M€ · ' + e.annee + '</li>'; })
+          .join('') + '</ul>' : '') +
+      '<button class="btn btn-creer" type="button" id="xi-reveal-suite">' +
+      (slot >= 10 ? 'Voir le verdict ▶' : 'Poste suivant ▶') + '</button>');
+    f.querySelector('#xi-reveal-suite').onclick = function () {
+      ui.xiReveal = null; ecranPartie(); };
+  }
+
   function ecranPartie() {
     var s = ui.session;
     if (s.phase === 'final' || (s.fini && s.phase === 'reveal' && s._scoreVu)) return ecranScore();
     if (s.phase === 'reveal') {
+      var terrainsFin = s.format.id === 'xi-aveugle'
+        ? '<div class="xi-terrains-duo">' + s.joueurs.map(function (nom, j) {
+            return htmlTerrainXI(slotsLocauxXI(s, j, 10), -1,
+              '⚽ ' + nom, s.joueurs.length > 1); }).join('') + '</div>' : '';
       var f0 = montrer('<p class="c300-meta">Manche ' + s.manche + '/' + s.manches + '</p>' +
-        '<h2>✨ Révélation</h2><p>' + esc(s.dernierDetail) + '</p>' + htmlClassement(s) +
+        '<h2>✨ Révélation</h2>' + terrainsFin + '<p>' + esc(s.dernierDetail) + '</p>' + htmlClassement(s) +
         '<button class="btn btn-creer" type="button" id="soiree-suite">' +
         (s.fini ? 'Voir le score final' : 'Manche suivante') + '</button>');
       f0.querySelector('#soiree-suite').onclick = function () {
@@ -1554,14 +1847,35 @@
       return;
     }
     ui.selection = []; ui.ordre = [];
+    var estXI = s.format.id === 'xi-aveugle';
     var corps = '<p class="c300-meta">Manche ' + s.manche + '/' + s.manches + ' · au tour de <b>' + esc(nom) + '</b>' +
       ' · ⏱ ' + s.chronoSec + ' s conseillées</p><h2>' + esc(p.titre) + '</h2><p>' + esc(p.corps) + '</p>';
+    if (estXI) corps += htmlTerrainXI(slotsLocauxXI(s, p.joueur, p.slot - 1),
+      p.slot, '⚽ XI de ' + nom);
     if (p.kind === 'bid') corps += '<label>Enchère (budget ' + p.budget + ')<input class="rech-input" id="soiree-valeur" type="number" min="0" max="' + p.budget + '" value="0"></label>';
     else if (p.kind === 'assign') corps += '<div class="choix-partie">' + p.slots.map(function (slot, i) {
       return '<button type="button" data-soiree-slot="' + i + '">' + esc(slot) + '</button>'; }).join('') + '</div>';
-    else if (p.kind === 'choice' || p.kind === 'vote' || p.kind === 'gift')
-      corps += '<div class="choix-partie">' + p.items.map(function (e) {
-        return '<button type="button" data-soiree-choix="' + esc(e.id) + '">' + esc(e.label) + '</button>'; }).join('') + '</div>';
+    else if (p.kind === 'choice' || p.kind === 'vote' || p.kind === 'gift') {
+      if (estXI) {
+        var priseLocale = s.reponses.filter(function (r) {
+          return r.prompt.slot === p.slot; })[0];
+        corps += '<div class="duel-cartes">' +
+          s.challenge.xi[p.slot].options.map(function (c, i) {
+            return htmlCarteXI(c, i, { attr: 'data-soiree-choix',
+              poste: s.challenge.xi[p.slot].pos,
+              prise: priseLocale ? Number(priseLocale.action.choix) : null,
+              budgetRestant: s.xiBudget ? s.xiBudgets[p.joueur] : null,
+              reserve: 11 - p.slot - 1 }); }).join('') + '</div>' +
+          (priseLocale ? '<p class="c300-indice">🔒 ' +
+            esc(s.joueurs[priseLocale.joueur]) +
+            ' a déjà verrouillé une carte : elle est bloquée pour toi.</p>' : '') +
+          (s.xiBudget ? '<p class="c300-meta">💰 Budget restant : <b>' +
+            Math.round(s.xiBudgets[p.joueur]) + ' M€</b> · postes restants : ' +
+            (11 - p.slot) + '</p>' : '');
+      } else corps += '<div class="choix-partie">' + p.items.map(function (e) {
+        return '<button type="button" data-soiree-choix="' + esc(e.id) + '">' +
+          esc(e.label) + '</button>'; }).join('') + '</div>';
+    }
     else if (p.kind === 'numeric') corps += '<label>Estimation ' + esc(p.unite || '') +
       '<input class="rech-input" id="soiree-valeur" type="number" min="' + p.min + '" max="' + p.max + '"></label>';
     else if (p.kind === 'risk') corps += '<label>Estimation<input class="rech-input" id="soiree-valeur" type="number"></label>' +
@@ -1582,7 +1896,13 @@
       ' <button class="suggestion" type="button" id="soiree-quitter">Quitter</button>';
     var f = montrer(corps);
     f.querySelector('#soiree-quitter').onclick = ouvrir;
-    function envoyer(action) { try { soumettre(s, p.joueur, action); ecranPartie(); }
+    function envoyer(action) { try {
+        var slotAvant = p.slot;
+        soumettre(s, p.joueur, action);
+        if (estXI && (s.phase === 'reveal' ||
+            (s.prompt && s.prompt.slot > slotAvant))) {
+          ui.xiReveal = slotAvant; ecranRevealXI(); return; }
+        ecranPartie(); }
       catch (e) { f.querySelector('#soiree-erreur').textContent = '⚠️ ' + e.message; } }
     f.querySelectorAll('[data-soiree-slot]').forEach(function (b) {
       b.onclick = function () { envoyer({ slot: Number(b.dataset.soireeSlot) }); }; });
@@ -2523,13 +2843,18 @@
       ? 'Duel en ligne bientôt ; le local même téléphone marche déjà.'
       : m;
   }
-  function configDuelOnline(jeu, univers, tours) {
+  function configDuelOnline(jeu, univers, tours, mode, budget) {
     jeu = jeu === 'zero' ? 'zero' : 'xi';
-    return { jeu: jeu,
+    var cfg = { jeu: jeu,
       univers: jeu === 'xi' ? 'football'
         : (['football', 'anime', 'cinema'].indexOf(univers) >= 0 ? univers : 'football'),
       tours: jeu === 'xi' ? 11
         : ([1, 2, 3, 4, 5, 7, 10].indexOf(Number(tours)) >= 0 ? Number(tours) : 3) };
+    if (jeu === 'xi' && mode === 'budget') {
+      cfg.mode = 'budget';
+      cfg.budget = Math.max(100, Math.min(2000, Math.round(Number(budget) || 900)));
+    }
+    return cfg;
   }
   function valeurParJoueurDuel(cont, joueur, index) {
     if (cont == null) return null;
@@ -2555,28 +2880,27 @@
   }
   function htmlCompositionsDuel(xi, joueurs) {
     var comps = (xi && xi.compositions) || {};
-    return '<div class="compose-recap compact duel-compositions">' + joueurs.map(function (j) {
+    return '<div class="xi-terrains-duo">' + joueurs.map(function (j) {
       var liste = valeurParJoueurDuel(comps, j, j.index) || [];
-      var slots = liste.map(function (e) {
-        return '<li><span><b>' + esc(e.nom || e.label || '—') + '</b><small>' +
-          esc(e.label || e.poste || '') +
-          (e.club ? ' · ' + esc(e.club) : '') +
-          (e.valeur != null ? ' · ' + e.valeur + ' M€' : '') +
-          (e.annee ? ' · ' + e.annee : '') + '</small></span></li>';
-      }).join('');
-      for (var i = liste.length; i < 11; i++)
-        slots += '<li class="compose-vide"><span>Poste libre</span></li>';
-      return '<article class="compose-carte"><h3>' + esc(j.pseudo) +
-        (j.moi ? ' (toi)' : '') + ' <small>' + liste.length + '/11</small></h3><ol>' +
-        slots + '</ol></article>';
+      var slots = new Array(11).fill(null);
+      liste.slice(0, 11).forEach(function (e, i) { slots[i] = e; });
+      return htmlTerrainXI(slots, liste.length < 11 ? liste.length : -1,
+        '⚽ ' + j.pseudo + (j.moi ? ' (toi)' : ''), joueurs.length > 1);
     }).join('') + '</div>';
   }
   function htmlScoresDuelXi(xi, joueurs) {
     if (!xi || !xi.scores) return '';
     return '<div class="compose-budgets">' + joueurs.map(function (j) {
-      var v = nombreDuel(valeurParJoueurDuel(xi.scores, j, j.index));
+      var brut = valeurParJoueurDuel(xi.scores, j, j.index);
+      var v = nombreDuel(brut);
+      var extra = brut && typeof brut === 'object'
+        ? [brut.alchimie != null ? 'alchimie +' + brut.alchimie : '',
+           brut.budget_restant != null
+             ? 'reste ' + Math.round(Number(brut.budget_restant)) + ' M€' : '']
+            .filter(Boolean).join(' · ') : '';
       return '<span><b>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') +
-        '</b><strong>' + (v == null ? '—' : v) + '</strong><small>score XI</small></span>';
+        '</b><strong>' + (v == null ? '—' : v) + '</strong><small>score XI' +
+        (extra ? ' · ' + esc(extra) : '') + '</small></span>';
     }).join('') + '</div>';
   }
   function htmlScoresDuelZero(zero, joueurs) {
@@ -2707,7 +3031,8 @@
             (j.pret ? ' · ✅ prêt' : ' · pas prêt') +
             (j.absent ? ' · absent' : '') + '</li>'; }).join('') + '</ul>' +
         '<p class="c300-meta">Réglages : ' + esc(fmt.nom) + ' · ' + universNom + ' · ' +
-        (cfg.jeu === 'xi' ? '11 postes, choix simultanés en secret'
+        (cfg.jeu === 'xi' ? '11 postes, premier choix verrouille' +
+          (cfg.mode === 'budget' ? ' · 💰 Budget ' + (cfg.budget || 900) + ' M€' : '')
           : cfg.tours + ' manches, réponses secrètes simultanées') + '</p>';
       if (o.erreurInitiale) corps += '<p class="salon-alerte">⚠️ ' +
         esc(o.erreurInitiale) + '</p>';
@@ -2735,7 +3060,15 @@
                   '>' + n + (n === 1 ? ' manche éclair' : ' manches') + '</option>'; }).join('') +
               '</select></label>';
           } else {
-            corps += '<p class="c300-meta">⚽ Football uniquement · 11 postes.</p>';
+            corps += '<p class="c300-meta">⚽ Football uniquement · 11 postes.</p>' +
+              '<label>Mode<select class="rech-input" id="duel-on-mode">' +
+              '<option value="classique"' + (cfg.mode !== 'budget' ? ' selected' : '') +
+              '>Classique, sans budget</option>' +
+              '<option value="budget"' + (cfg.mode === 'budget' ? ' selected' : '') +
+              '>💰 Budget Ligue des champions</option></select></label>' +
+              '<label>Budget par joueur (M€)<input class="rech-input" id="duel-on-budget" ' +
+              'type="number" min="100" max="2000" step="50" value="' +
+              esc(cfg.budget || 900) + '"></label>';
           }
           corps += '<button class="btn btn-local" type="button" id="duel-on-appliquer">' +
             'Appliquer les réglages</button>' +
@@ -2749,11 +3082,30 @@
         corps += htmlScoresDuelXi(xi, joueurs) +
           '<h2 class="compose-tour">' + esc(xi.label || xi.poste || 'Poste') + '</h2>' +
           '<p class="compose-sous">Choisis une carte à l’aveugle : valeur + année de référence seulement. ' +
-          'Ton choix reste secret jusqu’à la révélation.</p>' +
+          '🔒 Premier choix verrouille : la carte prise par ton adversaire se bloque. ' +
+          'Les identités restent secrètes jusqu’à la révélation.</p>' +
           '<div class="duel-cartes">' + (xi.cartes || []).map(function (c, i) {
-            return '<button type="button" class="duel-carte" data-duel-choix="' + i + '"' +
-              (xi.j_ai_choisi ? ' disabled' : '') + '><strong>' + esc(c.valeur) +
-              ' M€</strong><small>' + esc(c.annee) + '</small></button>'; }).join('') + '</div>';
+            return htmlCarteXI(c, i, { poste: xi.poste || '?',
+              disabled: !!xi.j_ai_choisi,
+              prise: xi.carte_prise != null ? Number(xi.carte_prise) : null,
+              mienne: xi.mon_choix != null ? Number(xi.mon_choix) : null,
+              budgetRestant: c.abordable === false ? -1
+                : xi.budget_restant != null ? Number(xi.budget_restant)
+                : (xi.budgets && xi.budgets[ui.onlineMe] != null
+                  ? Number(xi.budgets[ui.onlineMe]) : null),
+              reserve: xi.reserve != null ? Number(xi.reserve)
+                : 11 - tourAffiche }); }).join('') + '</div>' +
+          (xi.carte_prise != null && !xi.j_ai_choisi
+            ? '<p class="c300-indice">🔒 Ton adversaire a verrouillé une carte : ' +
+              'elle est bloquée, choisis parmi les autres.</p>' : '') +
+          (xi.budgets || xi.budget_restant != null
+            ? '<p class="c300-meta">💰 Budgets restants : ' + joueurs.map(function (j) {
+                var bv = xi.budgets ? valeurParJoueurDuel(xi.budgets, j, j.index) : null;
+                return esc(j.pseudo) + ' <b>' +
+                  (bv == null ? '—' : Math.round(Number(bv))) + ' M€</b>'; })
+                .join(' · ') + '</p>' : '') +
+          (xi.mon_secours ? '<p class="c300-indice">🆘 Secours budget : aucune carte ' +
+            'abordable, la moins chère te sera attribuée au prix de ton budget restant.</p>' : '');
         if (xi.j_ai_choisi && !xi.adversaire_a_choisi)
           corps += '<p class="c300-indice">✅ Choix envoyé. En attente de ' +
             esc(autre ? autre.pseudo : 'ton adversaire') + '…</p>';
@@ -2892,8 +3244,11 @@
       function configFormulaire() {
         var u = f.querySelector('#duel-on-univers');
         var t = f.querySelector('#duel-on-tours');
+        var m = f.querySelector('#duel-on-mode');
+        var b = f.querySelector('#duel-on-budget');
         return configDuelOnline(cfg.jeu, u ? u.value : cfg.univers,
-          t ? t.value : cfg.tours);
+          t ? t.value : cfg.tours, m ? m.value : cfg.mode,
+          b ? b.value : cfg.budget);
       }
       var pret = f.querySelector('#duel-on-pret');
       if (pret) pret.onclick = function () {

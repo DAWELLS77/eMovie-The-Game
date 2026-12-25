@@ -692,3 +692,78 @@ button.duel-carte:active{transform:scale(.98);border-color:var(--lime)}
 @media(max-width:380px){.duel-carte{min-height:92px}.duel-carte strong{font-size:27px}}
 @media (prefers-reduced-motion:reduce){button.duel-carte:active{transform:none}}
 body.anim-reduites button.duel-carte:active{transform:none}
+
+/* Loto Foot All-Time */
+.loto-grille{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}
+.loto-grille button{min-height:52px;border-radius:14px;border:2px solid rgba(255,255,255,.18);background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.025));color:var(--ivoire);font-weight:950;font-size:18px}
+.loto-grille button:disabled{opacity:.35}
+.loto-joker{width:100%;min-height:48px;border-radius:16px;border:2px dashed rgba(250,204,21,.65);background:rgba(250,204,21,.08);color:var(--ivoire);font-weight:900}
+.loto-joker.actif{background:rgba(250,204,21,.28);border-style:solid}
+.loto-slots{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.loto-slots button{min-height:44px;border-radius:999px;border:2px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:var(--ivoire);font-weight:850;padding:8px 14px}
+.loto-slots button.actif{border-color:var(--lime);box-shadow:0 0 0 2px rgba(163,230,53,.18)}
+.loto-compositions{display:grid;gap:12px;margin:14px 0}
+.loto-compositions article{border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:12px 14px;background:rgba(255,255,255,.04)}
+.loto-compositions ol{list-style:none;padding:0;margin:0;display:grid;gap:4px}
+.loto-compositions li{display:flex;justify-content:space-between;gap:12px}
+.loto-compositions li span{color:var(--lavande)}
+@media(max-width:380px){.loto-grille{gap:6px}.loto-grille button{min-height:46px}}
+
+/* XI à l'aveugle premium : terrain 4-3-3 + cartes valeur/année */
+.xi-terrain-zone{margin:12px auto;max-width:430px}
+.xi-terrain-titre{margin:0 0 8px;text-align:center;font-size:1rem}
+.xi-terrain-titre small{opacity:.75}
+.xi-terrain{position:relative;aspect-ratio:4/5;max-height:56vh;margin:0 auto;width:100%;
+  border-radius:18px;border:2px solid rgba(255,255,255,.85);overflow:hidden;
+  background:repeating-linear-gradient(180deg,#1d7a3a 0 12.5%,#176b32 12.5% 25%);
+  box-shadow:0 14px 34px rgba(0,0,0,.45),inset 0 0 60px rgba(0,0,0,.35)}
+.xi-ligne-milieu{position:absolute;left:0;right:0;top:50%;height:2px;background:rgba(255,255,255,.75)}
+.xi-rond{position:absolute;left:50%;top:50%;width:27%;aspect-ratio:1;border:2px solid rgba(255,255,255,.75);
+  border-radius:50%;transform:translate(-50%,-50%)}
+.xi-surface{position:absolute;left:50%;width:56%;height:13%;border:2px solid rgba(255,255,255,.75);
+  transform:translateX(-50%)}
+.xi-surface-haut{top:0;border-top:0}.xi-surface-bas{bottom:0;border-bottom:0}
+.xi-point{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;
+  align-items:center;gap:2px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+.xi-point i{width:15px;height:15px;border-radius:50%;background:#fff;
+  box-shadow:0 0 0 3px rgba(255,255,255,.35),0 2px 6px rgba(0,0,0,.5)}
+.xi-point small{font-size:.58rem;font-weight:800;letter-spacing:.06em}
+.xi-point.actif i{background:#ffd94d;animation:xi-pulse 1s ease-in-out infinite}
+@keyframes xi-pulse{50%{transform:scale(1.45);box-shadow:0 0 0 9px rgba(255,217,77,.35)}}
+.xi-joueur{position:absolute;transform:translate(-50%,-50%);width:23%;display:flex;
+  flex-direction:column;align-items:center;text-align:center;color:#fff;z-index:2}
+.xi-joueur .compose-visuel{width:44px;height:44px;border-radius:50%;overflow:hidden;
+  border:2px solid #ffd94d;box-shadow:0 4px 12px rgba(0,0,0,.55);background:#123}
+.xi-joueur b{margin-top:2px;max-width:100%;padding:0 5px;border-radius:6px;background:rgba(4,20,10,.78);
+  font-size:.66rem;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.xi-joueur small{padding:0 5px;border-radius:6px;background:rgba(255,217,77,.92);color:#231a00;
+  font-size:.6rem;font-weight:800;line-height:1.3;white-space:nowrap}
+.xi-joueur.nouveau{animation:xi-pop .55s cubic-bezier(.2,1.6,.4,1)}
+@keyframes xi-pop{0%{transform:translate(-50%,-50%) scale(.3);opacity:0}}
+.xi-terrains-duo{display:grid;grid-template-columns:1fr;gap:10px}
+@media(min-width:640px){.xi-terrains-duo{grid-template-columns:1fr 1fr}}
+.xi-terrain-zone.compact .xi-joueur .compose-visuel{width:38px;height:38px}
+.duel-cartes{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;margin:14px 0}
+@media(min-width:640px){.duel-cartes{grid-template-columns:repeat(4,1fr)}}
+.xi-carte{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;
+  padding:16px 8px 14px;border-radius:16px;border:2px solid rgba(255,217,77,.65);cursor:pointer;
+  color:#fff;background:linear-gradient(160deg,#2b1a5e,#12082e 55%,#0a3d22);
+  box-shadow:0 10px 24px rgba(0,0,0,.45);transition:transform .15s,box-shadow .15s;overflow:hidden}
+.xi-carte::after{content:"";position:absolute;inset:6px;border:1px solid rgba(255,255,255,.22);
+  border-radius:11px;pointer-events:none}
+.xi-carte:not(:disabled):hover,.xi-carte:not(:disabled):focus-visible{transform:translateY(-4px) scale(1.02);
+  box-shadow:0 16px 32px rgba(0,0,0,.55),0 0 0 3px rgba(255,217,77,.45)}
+.xi-carte-poste{font-size:.65rem;font-weight:900;letter-spacing:.14em;color:#ffd94d}
+.xi-carte-mystere{font-size:2rem;font-weight:900;line-height:1;color:rgba(255,255,255,.28)}
+.xi-carte strong{font-size:1.7rem;line-height:1;color:#fff}
+.xi-carte strong small{font-size:.85rem;color:#ffd94d}
+.xi-carte-annee{padding:2px 12px;border-radius:999px;background:rgba(255,255,255,.14);
+  font-weight:800;letter-spacing:.08em}
+.xi-carte-badge{padding:2px 10px;border-radius:999px;background:rgba(0,0,0,.55);font-size:.72rem;font-weight:800}
+.xi-carte-badge.ok{background:#1d7a3a}
+.xi-carte.prise{filter:grayscale(.9);opacity:.55;border-color:rgba(255,255,255,.3)}
+.xi-carte.cher{opacity:.6}
+.xi-carte.mienne{border-color:#2ee66b;box-shadow:0 0 0 3px rgba(46,230,107,.5),0 12px 26px rgba(0,0,0,.5)}
+.xi-carte:disabled{cursor:not-allowed}
+@media(prefers-reduced-motion:reduce){.xi-point.actif i,.xi-joueur.nouveau{animation:none}
+  .xi-carte{transition:none}}
