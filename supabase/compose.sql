@@ -18,10 +18,12 @@
 -- Config : {taille:3|5, univers:'football'|'anime'|'cinema',
 --           mode:'encheres'|'choix-force', devoilement:'devoile'|'indices',
 --           budget:100..5000}
--- Actions (emovie_compose_agir) : {action_id, type:'prix', prix}
---   | {action_id, type:'passer'} | {action_id, type:'choix', choix}
+-- Actions (emovie_compose_agir) : {action_id, type:'prix', prix signé}
+--   | {action_id, type:'accepter'} | {action_id, type:'joker'}
+--   | {action_id, type:'choix', choix}  (passer est refusé : on ne passe
+--   jamais un joueur ; prix négatif = l'accepteur paie le meneur)
 --   | {action_id, type:'continuer'} | {action_id, type:'abandonner'}
---   | {action_id, type:'forcer', action:{type:'prix'|'passer'|'choix'|
+--   | {action_id, type:'forcer', action:{type:'prix'|'accepter'|'choix'|
 --                                        'continuer', ...}}
 -- action_id est idempotent par salon et par manche (réinitialisé au
 -- démarrage) : renvoyer la même action renvoie l'état sans la rejouer.
@@ -115,10 +117,11 @@ begin
     'mode', v_mode, 'devoilement', v_devoilement, 'budget', v_budget);
 end $$;
 
--- Mise de départ des enchères : 10 % du budget (comme le jeu local).
+-- Aucune mise préétablie (enchère libre dès 0, négative autorisée).
+-- Fonction conservée pour compatibilité des anciens états.
 create or replace function public.emovie_compose_depart(p_budget int)
 returns int language sql immutable as $$
-  select greatest(1, round(p_budget * 0.10)::int)
+  select 0
 $$;
 
 -- Entité entièrement dévoilée (enchères, compositions, révélation).
@@ -305,8 +308,7 @@ begin
     'paire', null::jsonb, 'vente', null::jsonb, 'revelation', null::jsonb,
     'enchere', jsonb_build_object('id', v_file->>v_idx, 'prix', null::int,
                  'meneur', null::text, 'repondant', v_designe,
-                 'proposeur', v_designe, 'passes', 0,
-                 'depart', emovie_compose_depart((p_config->>'budget')::int)));
+                 'proposeur', v_designe, 'depart', 0));
 end $$;
 
 -- Attribue une entité à un joueur (prix payé serveur, aucun doublon).
@@ -351,6 +353,7 @@ declare
   v_paire jsonb := p_etat->'paire';
   v_etat jsonb := p_etat;
   v_prix int; v_minimum int; v_max int; v_places int; v_choix text;
+  v_jokers int;
 begin
   if p_acteur not in (u1, u2) then
     raise exception 'Tu ne participes pas à cette partie Compose';
@@ -363,57 +366,74 @@ begin
     if v_enchere->>'repondant' <> p_acteur then
       raise exception 'Ce n’est pas à toi de répondre';
     end if;
-    if coalesce(p_action->>'prix', '') !~ '^[0-9]+$' then
-      raise exception 'Prix invalide';
+    if coalesce(p_action->>'prix', '') !~ '^-?[0-9]+$' then
+      raise exception 'Prix invalide : nombre entier de M€, négatif autorisé';
     end if;
     v_prix := (p_action->>'prix')::int;
-    v_minimum := case when v_enchere->>'prix' is null
-                      then (v_enchere->>'depart')::int
-                      else (v_enchere->>'prix')::int + 1 end;
-    if v_prix < v_minimum then
-      raise exception 'Mise minimum : %', v_minimum;
-    end if;
     v_places := v_taille - jsonb_array_length(
       coalesce(v_etat->'compositions'->p_acteur, '[]'::jsonb));
-    if v_places <= 0 then raise exception 'Composition déjà complète'; end if;
-    -- Réserve : garder la mise de départ pour chaque place restante.
-    v_max := v_budget - coalesce((v_etat->'depenses'->>p_acteur)::int, 0)
-             - (v_places - 1) * v_depart;
+    if v_places <= 0 then
+      raise exception 'Composition déjà complète : accepte ou joue ton joker';
+    end if;
+    if v_enchere->>'prix' is not null and v_prix <= (v_enchere->>'prix')::int then
+      raise exception 'Surenchère minimum : % M€', (v_enchere->>'prix')::int + 1;
+    end if;
+    -- Négatif borné par le budget restant adverse (il paiera le meneur),
+    -- positif borné par ton budget restant. Aucune réserve imposée.
+    v_minimum := -(v_budget - coalesce((v_etat->'depenses'->>v_autre)::int, 0));
+    if v_prix < v_minimum then
+      raise exception 'Compensation maximum : % M€ (budget restant adverse)', -v_minimum;
+    end if;
+    v_max := v_budget - coalesce((v_etat->'depenses'->>p_acteur)::int, 0);
     if v_prix > v_max then
-      raise exception 'Garde de quoi finir : maximum % sur ce nom', v_max;
+      raise exception 'Budget restant : maximum % M€ sur ce nom', v_max;
     end if;
     v_enchere := v_enchere || jsonb_build_object('prix', v_prix,
-      'meneur', p_acteur, 'passes', 0, 'repondant', v_autre);
+      'meneur', p_acteur, 'repondant', v_autre);
     return v_etat || jsonb_build_object('enchere', v_enchere);
 
-  elsif v_type = 'passer' then
+  elsif v_type = 'accepter' then
     if v_phase <> 'enchere' or v_enchere is null or v_enchere = 'null'::jsonb then
       raise exception 'Aucune enchère en cours';
     end if;
     if v_enchere->>'repondant' <> p_acteur then
       raise exception 'Ce n’est pas à toi de répondre';
     end if;
-    if v_enchere->>'prix' is not null then
-      -- Passe face à un prix : vente au meneur, au prix serveur.
-      v_etat := emovie_compose_attribuer(p_joueurs, v_etat,
-        v_enchere->>'meneur', v_enchere->>'id', (v_enchere->>'prix')::int);
-      return v_etat || jsonb_build_object('phase', 'vente',
-        'enchere', null::jsonb,
-        'vente', jsonb_build_object('id', v_enchere->>'id',
-          'gagnant', v_enchere->>'meneur',
-          'prix', (v_enchere->>'prix')::int, 'passeur', p_acteur));
+    if v_enchere->>'prix' is null then
+      raise exception 'On ne passe pas un joueur : propose un prix (0, positif ou négatif) ou joue ton joker';
     end if;
-    if coalesce((v_enchere->>'passes')::int, 0) + 1 >= 2 then
-      -- Deux passes sans prix : personne ne prend ce nom.
-      return v_etat || jsonb_build_object('phase', 'vente',
-        'enchere', null::jsonb,
-        'vente', jsonb_build_object('id', v_enchere->>'id',
-          'gagnant', null::text, 'prix', null::int, 'passeur', p_acteur));
+    v_prix := (v_enchere->>'prix')::int;
+    v_etat := emovie_compose_attribuer(p_joueurs, v_etat,
+      v_enchere->>'meneur', v_enchere->>'id', v_prix);
+    if v_prix < 0 then
+      -- Tu paies le meneur pour qu'il prenne le joueur pété.
+      v_etat := jsonb_set(v_etat, array['depenses', p_acteur],
+        to_jsonb(coalesce((v_etat->'depenses'->>p_acteur)::int, 0) - v_prix));
     end if;
-    v_enchere := v_enchere || jsonb_build_object(
-      'passes', coalesce((v_enchere->>'passes')::int, 0) + 1,
-      'repondant', v_autre, 'proposeur', v_autre);
-    return v_etat || jsonb_build_object('enchere', v_enchere);
+    return v_etat || jsonb_build_object('phase', 'vente',
+      'enchere', null::jsonb,
+      'vente', jsonb_build_object('id', v_enchere->>'id',
+        'gagnant', v_enchere->>'meneur', 'prix', v_prix,
+        'accepteur', p_acteur));
+
+  elsif v_type = 'joker' then
+    if v_phase <> 'enchere' or v_enchere is null or v_enchere = 'null'::jsonb then
+      raise exception 'Aucune enchère en cours';
+    end if;
+    if v_enchere->>'repondant' <> p_acteur then
+      raise exception 'Ce n’est pas à toi de répondre';
+    end if;
+    v_jokers := coalesce((v_etat->'jokers'->>p_acteur)::int, 1);
+    if v_jokers <= 0 then raise exception 'Joker déjà utilisé'; end if;
+    v_etat := jsonb_set(v_etat, array['jokers', p_acteur],
+      to_jsonb(v_jokers - 1));
+    return v_etat || jsonb_build_object('phase', 'vente',
+      'enchere', null::jsonb,
+      'vente', jsonb_build_object('id', v_enchere->>'id',
+        'gagnant', null::text, 'prix', null::int, 'joker_par', p_acteur));
+
+  elsif v_type = 'passer' then
+    raise exception 'On ne passe pas un joueur : surenchéris, accepte l’offre ou joue ton joker';
 
   elsif v_type = 'choix' then
     if v_phase <> 'choix-force' or v_paire is null or v_paire = 'null'::jsonb then
@@ -490,7 +510,8 @@ begin
              'pret', p.ready, 'connexion', p.connection,
              'composition', '[]'::jsonb, 'depense', 0,
              'budget_restant', null::int, 'places_restantes', null::int,
-             'prix_max', null::int)
+             'prix_min', null::int, 'prix_max', null::int,
+             'jokers_restants', 1)
              order by (p.user_id = r.host_user) desc, p.joined_at), '[]'::jsonb)
       into v_liste
       from qiduel_room_players p
@@ -531,11 +552,16 @@ begin
       'composition', v_comp, 'depense', v_depense,
       'budget_restant', (v_config->>'budget')::int - v_depense,
       'places_restantes', v_places,
+      'prix_min', case when v_config->>'mode' = 'encheres'
+        then -((v_config->>'budget')::int - coalesce(
+          (select (g.etat->'depenses'->>x->>'user_id')::int
+             from jsonb_array_elements(g.joueurs) x
+            where x->>'user_id' <> v_uid limit 1), 0))
+        else null::int end,
       'prix_max', case when v_config->>'mode' = 'encheres' and v_places > 0
         then (v_config->>'budget')::int - v_depense
-             - (v_places - 1)
-               * emovie_compose_depart((v_config->>'budget')::int)
-        else null::int end));
+        else null::int end,
+      'jokers_restants', coalesce((g.etat->'jokers'->>v_uid)::int, 1)));
   end loop;
 
   if g.etat->'enchere' is not null and g.etat->'enchere' <> 'null'::jsonb then
@@ -546,10 +572,8 @@ begin
       'meneur', g.etat->'enchere'->>'meneur',
       'repondant', g.etat->'enchere'->>'repondant',
       'proposeur', g.etat->'enchere'->>'proposeur',
-      'passes', coalesce((g.etat->'enchere'->>'passes')::int, 0),
-      'depart', (g.etat->'enchere'->>'depart')::int,
-      'minimum', case when g.etat->'enchere'->>'prix' is null
-                      then (g.etat->'enchere'->>'depart')::int
+      'depart', 0,
+      'minimum', case when g.etat->'enchere'->>'prix' is null then null::int
                       else (g.etat->'enchere'->>'prix')::int + 1 end);
   end if;
   if g.etat->'vente' is not null and g.etat->'vente' <> 'null'::jsonb then
@@ -558,7 +582,8 @@ begin
                   v_config->>'univers', g.etat->'vente'->>'id'),
       'gagnant', g.etat->'vente'->>'gagnant',
       'prix', (g.etat->'vente'->>'prix')::int,
-      'passeur', g.etat->'vente'->>'passeur');
+      'accepteur', g.etat->'vente'->>'accepteur',
+      'joker_par', g.etat->'vente'->>'joker_par');
   end if;
   if g.etat->'paire' is not null and g.etat->'paire' <> 'null'::jsonb then
     v_paire := jsonb_build_object(
@@ -764,6 +789,7 @@ begin
     'cible_index', 0, 'designation', 0,
     'compositions', jsonb_build_object(u1, '[]'::jsonb, u2, '[]'::jsonb),
     'depenses', jsonb_build_object(u1, 0, u2, 0),
+    'jokers', jsonb_build_object(u1, 1, u2, 1),
     'prix', '{}'::jsonb,
     'enchere', null::jsonb, 'vente', null::jsonb,
     'paire', null::jsonb, 'revelation', null::jsonb,
@@ -796,7 +822,7 @@ begin
   return emovie_compose_etat_json(p_room);
 end $$;
 
--- Action de jeu idempotente (action_id). Types : prix, passer, choix,
+-- Action de jeu idempotente (action_id). Types : prix, accepter, joker, choix,
 -- continuer, abandonner, forcer (hôte seulement, à la place de l'autre
 -- joueur si celui-ci est absent/parti ou silencieux depuis plus de 60 s ;
 -- un joueur parti déclenche d'abord l'auto-abandon, voir verifier_depart).
@@ -820,7 +846,7 @@ begin
     raise exception 'action_id requis (1 à 128 caractères)';
   end if;
   v_type := p_action->>'type';
-  if v_type not in ('prix','passer','choix','continuer','abandonner','forcer') then
+  if v_type not in ('prix','accepter','joker','passer','choix','continuer','abandonner','forcer') then
     raise exception 'Action Compose inconnue : %', coalesce(v_type, '(vide)');
   end if;
   perform emovie_compose_presence(p_room);
@@ -871,8 +897,8 @@ begin
     end if;
     v_sous := p_action->'action';
     if v_sous is null or jsonb_typeof(v_sous) <> 'object'
-       or v_sous->>'type' not in ('prix','passer','choix','continuer') then
-      raise exception 'Forcer : sous-action prix, passer, choix ou continuer requise';
+       or v_sous->>'type' not in ('prix','accepter','joker','passer','choix','continuer') then
+      raise exception 'Forcer : sous-action prix, accepter, choix ou continuer requise';
     end if;
     v_acteur := v_autre;
     v_etat := emovie_compose_appliquer(g.config, g.joueurs, g.etat,
