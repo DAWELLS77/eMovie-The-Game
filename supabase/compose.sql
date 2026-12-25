@@ -21,7 +21,7 @@
 -- Actions (emovie_compose_agir) : {action_id, type:'prix', prix signé}
 --   | {action_id, type:'accepter'} | {action_id, type:'joker'}
 --   | {action_id, type:'choix', choix}  (passer est refusé : on ne passe
---   jamais un joueur ; prix négatif = l'accepteur paie le meneur)
+--   jamais un joueur ; prix négatif = le meneur paie l'accepteur, qui prend joueur + argent ; contre-offre plus négative, ex. -10 -> -20)
 --   | {action_id, type:'continuer'} | {action_id, type:'abandonner'}
 --   | {action_id, type:'forcer', action:{type:'prix'|'accepter'|'choix'|
 --                                        'continuer', ...}}
@@ -352,7 +352,7 @@ declare
   v_enchere jsonb := p_etat->'enchere';
   v_paire jsonb := p_etat->'paire';
   v_etat jsonb := p_etat;
-  v_prix int; v_minimum int; v_max int; v_places int; v_choix text;
+  v_prix int; v_minimum int; v_max int; v_places int; v_choix text; v_preneur text;
   v_jokers int;
 begin
   if p_acteur not in (u1, u2) then
@@ -372,17 +372,23 @@ begin
     v_prix := (p_action->>'prix')::int;
     v_places := v_taille - jsonb_array_length(
       coalesce(v_etat->'compositions'->p_acteur, '[]'::jsonb));
-    if v_places <= 0 then
-      raise exception 'Composition déjà complète : accepte ou joue ton joker';
+    if v_prix >= 0 and v_places <= 0 then
+      raise exception 'Composition déjà complète : offre un prix négatif, accepte ou joue ton joker';
     end if;
-    if v_enchere->>'prix' is not null and v_prix <= (v_enchere->>'prix')::int then
+    if v_enchere->>'prix' is not null and (v_enchere->>'prix')::int < 0
+       and v_prix >= (v_enchere->>'prix')::int then
+      raise exception 'Contre-offre négative : % M€ ou moins (ex. -10 -> -20)',
+        (v_enchere->>'prix')::int - 1;
+    end if;
+    if v_enchere->>'prix' is not null and (v_enchere->>'prix')::int >= 0
+       and v_prix <= (v_enchere->>'prix')::int then
       raise exception 'Surenchère minimum : % M€', (v_enchere->>'prix')::int + 1;
     end if;
-    -- Négatif borné par le budget restant adverse (il paiera le meneur),
-    -- positif borné par ton budget restant. Aucune réserve imposée.
-    v_minimum := -(v_budget - coalesce((v_etat->'depenses'->>v_autre)::int, 0));
+    -- Négatif = JE paie l'adversaire pour qu'il prenne : borné par MON
+    -- budget restant, comme le positif. Aucune réserve imposée.
+    v_minimum := -(v_budget - coalesce((v_etat->'depenses'->>p_acteur)::int, 0));
     if v_prix < v_minimum then
-      raise exception 'Compensation maximum : % M€ (budget restant adverse)', -v_minimum;
+      raise exception 'Compensation maximum : % M€ (ton budget restant)', -v_minimum;
     end if;
     v_max := v_budget - coalesce((v_etat->'depenses'->>p_acteur)::int, 0);
     if v_prix > v_max then
@@ -403,17 +409,24 @@ begin
       raise exception 'On ne passe pas un joueur : propose un prix (0, positif ou négatif) ou joue ton joker';
     end if;
     v_prix := (v_enchere->>'prix')::int;
+    -- Positif : meneur prend et paie. Négatif : l'ACCEPTEUR prend
+    -- le joueur + l'argent, le meneur paie la compensation.
+    v_preneur := case when v_prix < 0 then p_acteur
+                      else v_enchere->>'meneur' end;
+    if jsonb_array_length(coalesce(v_etat->'compositions'->v_preneur,
+                                   '[]'::jsonb)) >= v_taille then
+      raise exception 'Composition déjà complète : contre-offre négative ou joue ton joker';
+    end if;
     v_etat := emovie_compose_attribuer(p_joueurs, v_etat,
-      v_enchere->>'meneur', v_enchere->>'id', v_prix);
+      v_preneur, v_enchere->>'id', v_prix);
     if v_prix < 0 then
-      -- Tu paies le meneur pour qu'il prenne le joueur pété.
-      v_etat := jsonb_set(v_etat, array['depenses', p_acteur],
-        to_jsonb(coalesce((v_etat->'depenses'->>p_acteur)::int, 0) - v_prix));
+      v_etat := jsonb_set(v_etat, array['depenses', v_enchere->>'meneur'],
+        to_jsonb(coalesce((v_etat->'depenses'->>(v_enchere->>'meneur'))::int, 0) - v_prix));
     end if;
     return v_etat || jsonb_build_object('phase', 'vente',
       'enchere', null::jsonb,
       'vente', jsonb_build_object('id', v_enchere->>'id',
-        'gagnant', v_enchere->>'meneur', 'prix', v_prix,
+        'gagnant', v_preneur, 'prix', v_prix,
         'accepteur', p_acteur));
 
   elsif v_type = 'joker' then
@@ -553,12 +566,9 @@ begin
       'budget_restant', (v_config->>'budget')::int - v_depense,
       'places_restantes', v_places,
       'prix_min', case when v_config->>'mode' = 'encheres'
-        then -((v_config->>'budget')::int - coalesce(
-          (select (g.etat->'depenses'->>(x->>'user_id'))::int
-             from jsonb_array_elements(g.joueurs) x
-            where x->>'user_id' <> v_uid limit 1), 0))
+        then -((v_config->>'budget')::int - v_depense)
         else null::int end,
-      'prix_max', case when v_config->>'mode' = 'encheres' and v_places > 0
+      'prix_max', case when v_config->>'mode' = 'encheres'
         then (v_config->>'budget')::int - v_depense
         else null::int end,
       'jokers_restants', coalesce((g.etat->'jokers'->>v_uid)::int, 1)));
@@ -574,6 +584,8 @@ begin
       'proposeur', g.etat->'enchere'->>'proposeur',
       'depart', 0,
       'minimum', case when g.etat->'enchere'->>'prix' is null then null::int
+                      when (g.etat->'enchere'->>'prix')::int < 0
+                        then (g.etat->'enchere'->>'prix')::int - 1
                       else (g.etat->'enchere'->>'prix')::int + 1 end);
   end if;
   if g.etat->'vente' is not null and g.etat->'vente' <> 'null'::jsonb then

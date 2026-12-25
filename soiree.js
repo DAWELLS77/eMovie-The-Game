@@ -1087,10 +1087,13 @@
     var C = composeApi(), s = ui.compose, fmt = ui.composeFmt, cfg = s.config;
     if (s.phase === 'enchere') {
       var c = s.enchere, e = C.parId(s, c.id);
-      var minimum = c.prix == null ? C.prixMinEnchere(s, c.repondant) : c.prix + 1;
-      var maximum = C.prixMaxEnchere(s, c.repondant);
-      var plein = maximum == null;
+      var negatif = c.prix != null && c.prix < 0;
+      var minimum = c.prix == null ? C.prixMinEnchere(s, c.repondant)
+        : negatif ? C.prixMinEnchere(s, c.repondant) : c.prix + 1;
+      var maximum = negatif ? c.prix - 1 : C.prixMaxEnchere(s, c.repondant);
+      var plein = s.compositions[c.repondant].length >= cfg.taille && !negatif && c.prix != null;
       var presets = c.prix == null ? [-25, -10, 0, 1, 2, 10, 25]
+        : negatif ? [c.prix - 1, c.prix - 5, c.prix - 10, c.prix - 25]
         : [c.prix + 1, c.prix + 5, c.prix + 10, c.prix + 25];
       var prev = ui.animPrev || {};
       var nouvelleCarte = prev.id !== c.id;
@@ -1106,25 +1109,25 @@
         (prixMonte ? 'prix-monte' : '') + '">' +
         (c.prix == null ? '—' : c.prix + ' M€') + '</strong></span><span>' +
         (c.prix == null ? 'Aucune offre : à toi de fixer le prix' : 'Meneur : ' + esc(cfg.joueurs[c.meneur]) +
-          (c.prix < 0 ? ' · tu le paies pour le prendre' : '')) +
+          (c.prix < 0 ? ' · offre ' + (-c.prix) + ' M€ à ' + esc(cfg.joueurs[c.repondant]) + ' pour le prendre' : '')) +
         '<strong>À ' + esc(cfg.joueurs[c.repondant]) + '</strong></span></div>' +
         (plein ? '' : '<div class="compose-paliers">' + presets.map(function (prix) {
           return '<button type="button" class="' + (prixMonte ? 'pulse-surenchere' : '') + '" data-compose-prix="' + prix + '"' +
             (prix < minimum || prix > maximum ? ' disabled' : '') + '>' +
             (prix < 0 ? '🤑 ' + prix + ' M€' : prix + ' M€') + '</button>'; }).join('') + '</div>' +
         '<div class="compose-libre"><input id="compose-prix-libre" type="number" step="1" min="' +
-        minimum + '" max="' + maximum + '" value="' + (c.prix == null ? 0 : minimum) + '" aria-label="Prix libre en millions">' +
+        minimum + '" max="' + maximum + '" value="' + (c.prix == null ? 0 : negatif ? c.prix - 10 : minimum) + '" aria-label="Prix libre en millions">' +
         '<button class="btn btn-creer" type="button" id="compose-proposer">' +
-        (c.prix == null ? 'Proposer ce prix' : 'Surenchérir') + '</button></div>') +
+        (c.prix == null ? 'Proposer ce prix' : negatif ? 'Contre-offrir' : 'Surenchérir') + '</button></div>') +
         (c.prix != null
           ? '<button class="btn btn-local" type="button" id="compose-accepter-enchere">✅ ' +
-            (c.prix < 0 ? 'Je te donne ' + (-c.prix) + ' M€, prends-le'
+            (c.prix < 0 ? 'J’accepte : je prends ' + esc(e.label) + ' + ' + (-c.prix) + ' M€'
               : 'Accepter : ' + esc(cfg.joueurs[c.meneur]) + ' le prend pour ' + c.prix + ' M€') +
             '</button>' : '') +
         '<button class="btn btn-local" type="button" id="compose-joker-enchere"' +
         ((s.jokersEnchere || [])[c.repondant] ? '' : ' disabled') + '>🃏 Joker : écarter ' +
         esc(e.label) + ' (' + ((s.jokersEnchere || [])[c.repondant] || 0) + ' restant)</button>' +
-        '<p class="c300-meta">On ne passe pas un joueur. Prix négatif = l’adversaire te paie pour que tu le prennes. ' +
+        '<p class="c300-meta">On ne passe pas un joueur. Négatif : accepte le joueur + l’argent, contre-offre plus bas (-10 → -20), ou joker. ' +
         (plein ? 'Ta composition est pleine : accepte ou joker.'
           : 'Fourchette possible : ' + minimum + ' à ' + maximum + ' M€.') + '</p>' +
         htmlCompositionsCompose(s) +
@@ -3198,14 +3201,13 @@
           var meneur = indexJoueurCompose(c.meneur, joueurs);
           var compMoi = (etat.compositions || [])[monIndex] || [];
           var monJoueur = joueurs[monIndex] || {};
-          var maximum = c.prix_max != null && repondant === monIndex ? c.prix_max
-            : compMoi.length >= cfg.taille ? null
-            : cfg.budget - ((etat.depenses || [])[monIndex] || 0);
-          var minimum = c.prix == null
-            ? (c.prix_min != null && repondant === monIndex ? c.prix_min
-              : -(cfg.budget - ((etat.depenses || [])[1 - monIndex] || 0)))
-            : c.prix + 1;
+          var negatifOn = c.prix != null && c.prix < 0;
+          var restantMoi = cfg.budget - ((etat.depenses || [])[monIndex] || 0);
+          var maximum = negatifOn ? c.prix - 1
+            : compMoi.length >= cfg.taille && c.prix != null ? null : restantMoi;
+          var minimum = c.prix == null || negatifOn ? -restantMoi : c.prix + 1;
           var presetsOn = c.prix == null ? [-25, -10, 0, 1, 2, 10, 25]
+            : negatifOn ? [c.prix - 1, c.prix - 5, c.prix - 10, c.prix - 25]
             : [c.prix + 1, c.prix + 5, c.prix + 10, c.prix + 25];
           var prev = ui.animPrevCompose || {};
           var nouvelleCarte = prev.id !== (e && e.id);
@@ -3222,7 +3224,7 @@
             (prixMonte ? 'prix-monte' : '') + '">' +
             (c.prix == null ? '—' : c.prix + ' M€') + '</strong></span><span>' +
             (c.prix == null ? 'Aucune offre : prix libre' : 'Meneur : ' + esc(pseudoIndex(c.meneur)) +
-              (c.prix < 0 ? ' · tu le paies pour le prendre' : '')) +
+              (c.prix < 0 ? ' · offre ' + (-c.prix) + ' M€ à ' + esc(pseudoIndex(c.repondant)) + ' pour le prendre' : '')) +
             '<strong>À ' + esc(pseudoIndex(c.repondant)) + '</strong></span></div>';
           if (repondant === monIndex) {
             if (maximum != null) corps += '<div class="compose-paliers">' + presetsOn.map(function (prix) {
@@ -3231,19 +3233,19 @@
                 (prix < minimum || prix > maximum ? ' disabled' : '') + '>' +
                 (prix < 0 ? '🤑 ' + prix + ' M€' : prix + ' M€') + '</button>'; }).join('') + '</div>' +
               '<div class="compose-libre"><input id="compose-on-prix-libre" type="number" step="1" min="' +
-              minimum + '" max="' + maximum + '" value="' + (c.prix == null ? 0 : minimum) +
+              minimum + '" max="' + maximum + '" value="' + (c.prix == null ? 0 : negatifOn ? c.prix - 10 : minimum) +
               '" aria-label="Prix libre en millions">' +
               '<button class="btn btn-creer" type="button" id="compose-on-proposer">' +
-              (c.prix == null ? 'Proposer ce prix' : 'Surenchérir') + '</button></div>';
+              (c.prix == null ? 'Proposer ce prix' : negatifOn ? 'Contre-offrir' : 'Surenchérir') + '</button></div>';
             if (c.prix != null) corps += '<button class="btn btn-local" type="button" id="compose-on-accepter">✅ ' +
-              (c.prix < 0 ? 'Je te donne ' + (-c.prix) + ' M€, prends-le'
+              (c.prix < 0 ? 'J’accepte : je prends ' + esc(e.label) + ' + ' + (-c.prix) + ' M€'
                 : 'Accepter : ' + esc(pseudoIndex(c.meneur)) + ' le prend pour ' + c.prix + ' M€') +
               '</button>';
             corps += '<button class="btn btn-local" type="button" id="compose-on-joker"' +
               (((etat.jokers || [])[monIndex] || 0) ? '' : ' disabled') +
               '>🃏 Joker : écarter ' + esc(e.label) + ' (' +
               ((etat.jokers || [])[monIndex] || 0) + ' restant)</button>' +
-              '<p class="c300-meta">On ne passe pas un joueur. Prix négatif = l’adversaire te paie pour que tu le prennes. ' +
+              '<p class="c300-meta">On ne passe pas un joueur. Négatif : accepte le joueur + l’argent, contre-offre plus bas (-10 → -20), ou joker. ' +
               (maximum == null ? 'Ta composition est pleine : accepte ou joker.'
                 : 'Fourchette possible : ' + minimum + ' à ' + maximum + ' M€.') + '</p>';
           } else {

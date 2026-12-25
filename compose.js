@@ -458,25 +458,27 @@
     return preparerCible(s);
   }
   function prixMaxEnchere(s, j) {
-    if (s.compositions[j].length >= s.config.taille) return null;
     return s.config.budget - s.depenses[j];
   }
   function prixMinEnchere(s, j) {
     if (s.config.joueurs.length === 1) return 0;
-    /* Prix négatif = l'adversaire paie le meneur pour qu'il prenne le
-       joueur. Borné par le budget restant de l'adversaire. */
-    return -(s.config.budget - s.depenses[1 - j]);
+    /* Prix négatif = JE paie l'adversaire pour qu'il prenne le joueur.
+       Borné par MON budget restant. Ex. -10, contre-offre -20. */
+    return -(s.config.budget - s.depenses[j]);
   }
   function raisonPrix(s, j, prix) {
     if (!s.enchere) return 'Aucune enchère en cours';
     if (s.enchere.repondant !== j) return 'Ce n’est pas à toi de répondre';
     if (!isFinite(prix) || Math.round(prix) !== prix) return 'Prix invalide : nombre entier de M€';
-    if (s.compositions[j].length >= s.config.taille) return 'Composition déjà complète : accepte ou joue ton joker';
-    if (s.enchere.prix != null && prix <= s.enchere.prix)
+    if (prix >= 0 && s.compositions[j].length >= s.config.taille)
+      return 'Composition déjà complète : offre un prix négatif, accepte ou joue ton joker';
+    if (s.enchere.prix != null && s.enchere.prix < 0 && prix >= s.enchere.prix)
+      return 'Contre-offre négative : ' + (s.enchere.prix - 1) + ' M€ ou moins (ex. -10 → -20)';
+    if (s.enchere.prix != null && s.enchere.prix >= 0 && prix <= s.enchere.prix)
       return 'Surenchère minimum : ' + (s.enchere.prix + 1) + ' M€';
     if (prix < prixMinEnchere(s, j))
       return s.config.joueurs.length === 1 ? 'En solo, le prix minimum est 0 M€'
-        : 'Compensation maximum : ' + (-prixMinEnchere(s, j)) + ' M€ (budget restant adverse)';
+        : 'Compensation maximum : ' + (-prixMinEnchere(s, j)) + ' M€ (ton budget restant)';
     if (prix > prixMaxEnchere(s, j))
       return 'Budget restant : maximum ' + prixMaxEnchere(s, j) + ' M€ sur ce nom';
     return null;
@@ -501,9 +503,14 @@
     if (c.repondant !== j) throw new Error('Ce n’est pas à toi de répondre');
     if (c.prix == null)
       throw new Error('On ne passe pas un joueur : propose un prix (0, positif ou négatif) ou joue ton joker');
-    attribuer(s, c.meneur, c.id, c.prix);
-    if (c.prix < 0) s.depenses[j] += -c.prix; /* tu paies le meneur pour prendre le joueur pété */
-    s.vente = { id: c.id, gagnant: c.meneur, prix: c.prix, accepteur: j };
+    /* Positif : le meneur prend et paie. Négatif : CELUI QUI ACCEPTE
+       prend le joueur + l'argent, le meneur paie la compensation. */
+    var preneur = c.prix < 0 ? j : c.meneur;
+    if (s.compositions[preneur].length >= s.config.taille)
+      throw new Error('Composition déjà complète : contre-offre négative ou joue ton joker');
+    attribuer(s, preneur, c.id, c.prix);
+    if (c.prix < 0) s.depenses[c.meneur] += -c.prix;
+    s.vente = { id: c.id, gagnant: preneur, prix: c.prix, accepteur: j };
     s.phase = 'vente'; return s;
   }
   function utiliserJokerEnchere(s, j) {
@@ -677,7 +684,7 @@
     var modes = [
       { icone: '🔨', nom: 'Enchères', lignes: [
         'Un nom apparaît, prix libre dès 0 M€.',
-        'Positif = tu paies. Négatif = on te paie.',
+        'Positif = tu paies pour le prendre. Négatif = tu paies l’autre pour le prendre (-10 → -20).',
         'On ne passe pas : surenchéris, accepte ou joker.'],
         exemple: 'Ex. −10 M€ : « Prends-le, je te donne 10. »' },
       { icone: '⚔️', nom: 'Choix forcé', lignes: [
