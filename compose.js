@@ -19,7 +19,7 @@
     var j = Math.floor(rng() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 
   var MODES = [
-    { id: 'encheres', nom: 'Enchères visibles', aide: 'Un nom apparaît. Mise de départ : 10 % du budget. Propose, surenchéris ou passe.' },
+    { id: 'encheres', nom: 'Enchères visibles', aide: 'Un nom apparaît. Enchère libre dès 0 M€, même négative si le joueur est pété. On ne passe pas : surenchéris, accepte, ou joue ton joker.' },
     { id: 'choix-force', nom: 'Choix forcé', aide: 'Un premier joueur, un mystère. Tu choisis le premier ou le mystère, l’autre reçoit automatiquement celui qui reste.' },
     { id: 'aveugle', nom: 'À l’aveugle', aide: 'Trois profils cachés par slot : indices poste, nationalité, âge et championnat. Tu choisis, puis le nom se révèle.' },
     { id: 'draft', nom: 'Duel draft croisé', aide: 'Pool commun visible. Ordre serpent : J1, J2, J2, J1… Un joueur pris disparaît pour l’autre.' },
@@ -201,7 +201,7 @@
   function estDefenseur(e) { return e.ligne === 'Défense'; }
   function aSocle(e) { return e.ligne === 'Défense' || e.ligne === 'Milieu' || e.ligne === 'Gardiens'; }
 
-  function miseDepart(cfg) { return Math.max(1, Math.round(cfg.budget * 0.10)); }
+  function miseDepart(cfg) { return 0; } /* aucune mise préétablie : enchère libre */
   function normaliserConfig(opts) {
     opts = opts || {};
     var taille = opts.taille === 3 ? 3 : 5;
@@ -254,8 +254,7 @@
       if (Object.keys(clubs).length < cfg.taille)
         throw new Error('Pas assez de clubs différents pour la contrainte sans doublon de club');
     }
-    if (cfg.mode === 'encheres') { if (cfg.budget < miseDepart(cfg) * cfg.taille) throw new Error('Budget trop petit pour finir'); }
-    else if (cfg.mode === 'budget' || cfg.surenchere) {
+    if (cfg.mode === 'budget' || cfg.surenchere) {
       var moinsChers = pool.slice().sort(function (a, b) { return a.cout - b.cout; })
         .slice(0, cfg.taille).reduce(function (s, e) { return s + e.cout; }, 0);
       if (moinsChers > cfg.budget)
@@ -273,7 +272,8 @@
       compositions: cfg.joueurs.map(function () { return []; }),
       pris: {}, tour: 0, phase: 'jeu', candidats: [], verdict: null, notes: null,
       depenses: cfg.joueurs.map(function () { return 0; }), prixPayes: {}, contestation: null,
-      jokers: cfg.joueurs.map(function () { return null; }) };
+      jokers: cfg.joueurs.map(function () { return null; }),
+      jokersEnchere: cfg.joueurs.map(function () { return 1; }) };
     if (cfg.mode === 'encheres' || cfg.mode === 'choix-force') {
       s.file = melanger(pool, rng); /* pool naturel : aucun équilibrage forcé */
       s.cibleIndex = 0; s.designation = 0; s.enchere = null; s.paire = null;
@@ -340,7 +340,7 @@
         var x = s.parCout[i];
         if (s.pris[x.id] != null || x.id === e.id) continue;
         if (cfg.pasDoublonClub && comp.concat([e]).some(function (y) { return y.club === x.club; })) continue;
-        reserve += s.config.mode === 'encheres' ? miseDepart(s.config) : x.cout; trouves++;
+        reserve += s.config.mode === 'encheres' ? 0 : x.cout; trouves++;
       }
       if (trouves < restantesApres || cout + reserve > cfg.budget)
         return 'Ce choix te laisserait sans budget pour finir : garde de quoi compléter';
@@ -447,7 +447,7 @@
     } else {
       var e = s.file[s.cibleIndex];
       s.enchere = { id: e.id, prix: null, meneur: null, repondant: designe,
-        proposeur: designe, passes: 0, depart: miseDepart(s.config) };
+        proposeur: designe, depart: 0 };
       s.phase = 'enchere';
     }
     return s;
@@ -458,19 +458,27 @@
     return preparerCible(s);
   }
   function prixMaxEnchere(s, j) {
-    var restantesApres = s.config.taille - s.compositions[j].length - 1;
-    if (restantesApres < 0) return -1;
-    return s.config.budget - s.depenses[j] - restantesApres * miseDepart(s.config);
+    if (s.compositions[j].length >= s.config.taille) return null;
+    return s.config.budget - s.depenses[j];
+  }
+  function prixMinEnchere(s, j) {
+    if (s.config.joueurs.length === 1) return 0;
+    /* Prix négatif = l'adversaire paie le meneur pour qu'il prenne le
+       joueur. Borné par le budget restant de l'adversaire. */
+    return -(s.config.budget - s.depenses[1 - j]);
   }
   function raisonPrix(s, j, prix) {
     if (!s.enchere) return 'Aucune enchère en cours';
     if (s.enchere.repondant !== j) return 'Ce n’est pas à toi de répondre';
-    if (!isFinite(prix) || Math.round(prix) !== prix || prix <= 0) return 'Prix invalide';
-    var minimum = s.enchere.prix == null ? s.enchere.depart : s.enchere.prix + 1;
-    if (prix < minimum) return 'Mise minimum : ' + minimum;
-    if (s.compositions[j].length >= s.config.taille) return 'Composition déjà complète';
+    if (!isFinite(prix) || Math.round(prix) !== prix) return 'Prix invalide : nombre entier de M€';
+    if (s.compositions[j].length >= s.config.taille) return 'Composition déjà complète : accepte ou joue ton joker';
+    if (s.enchere.prix != null && prix <= s.enchere.prix)
+      return 'Surenchère minimum : ' + (s.enchere.prix + 1) + ' M€';
+    if (prix < prixMinEnchere(s, j))
+      return s.config.joueurs.length === 1 ? 'En solo, le prix minimum est 0 M€'
+        : 'Compensation maximum : ' + (-prixMinEnchere(s, j)) + ' M€ (budget restant adverse)';
     if (prix > prixMaxEnchere(s, j))
-      return 'Garde de quoi finir : maximum ' + prixMaxEnchere(s, j) + ' sur ce nom';
+      return 'Budget restant : maximum ' + prixMaxEnchere(s, j) + ' M€ sur ce nom';
     return null;
   }
   function proposerPrix(s, j, prix) {
@@ -478,7 +486,7 @@
     prix = Number(prix);
     var refus = raisonPrix(s, j, prix);
     if (refus) throw new Error(refus);
-    s.enchere.prix = prix; s.enchere.meneur = j; s.enchere.passes = 0;
+    s.enchere.prix = prix; s.enchere.meneur = j;
     s.enchere.repondant = s.config.joueurs.length === 1 ? j : 1 - j;
     if (s.config.joueurs.length === 1) {
       attribuer(s, j, s.enchere.id, prix);
@@ -487,22 +495,29 @@
     }
     return s;
   }
-  function passerEnchere(s, j) {
+  function accepterEnchere(s, j) {
     if (s.phase !== 'enchere') throw new Error('Aucune enchère en cours');
     var c = s.enchere;
     if (c.repondant !== j) throw new Error('Ce n’est pas à toi de répondre');
-    if (c.prix != null) {
-      attribuer(s, c.meneur, c.id, c.prix);
-      s.vente = { id: c.id, gagnant: c.meneur, prix: c.prix, passeur: j };
-      s.phase = 'vente'; return s;
-    }
-    c.passes++;
-    if (s.config.joueurs.length === 1 || c.passes >= 2) {
-      s.vente = { id: c.id, gagnant: null, prix: null, passeur: j };
-      s.phase = 'vente'; return s;
-    }
-    c.repondant = 1 - j; c.proposeur = c.repondant;
-    return s;
+    if (c.prix == null)
+      throw new Error('On ne passe pas un joueur : propose un prix (0, positif ou négatif) ou joue ton joker');
+    attribuer(s, c.meneur, c.id, c.prix);
+    if (c.prix < 0) s.depenses[j] += -c.prix; /* tu paies le meneur pour prendre le joueur pété */
+    s.vente = { id: c.id, gagnant: c.meneur, prix: c.prix, accepteur: j };
+    s.phase = 'vente'; return s;
+  }
+  function utiliserJokerEnchere(s, j) {
+    if (s.phase !== 'enchere') throw new Error('Aucune enchère en cours');
+    var c = s.enchere;
+    if (c.repondant !== j) throw new Error('Ce n’est pas à toi de répondre');
+    if (!s.jokersEnchere[j]) throw new Error('Joker déjà utilisé');
+    s.jokersEnchere[j]--;
+    s.pris[c.id] = -1;
+    s.vente = { id: c.id, gagnant: null, prix: null, jokerPar: j };
+    s.phase = 'vente'; return s;
+  }
+  function passerEnchere(s, j) {
+    throw new Error('On ne passe pas un joueur : surenchéris, accepte l’offre ou joue ton joker');
   }
   function continuerVente(s) {
     if (s.phase !== 'vente') throw new Error('Aucune vente en cours');
@@ -662,7 +677,7 @@
     return {
       titre: 'Compose ton ' + nom + ' — règles exactes',
       lignes: [
-        'Enchères visibles : un nom et son portrait apparaissent. Mise de départ = 10 % du budget total. Le joueur désigné propose un prix, l’autre surenchérit ou passe, jusqu’à abandon. Le gagnant paie et prend le nom. Une réserve égale à la mise de départ est gardée pour chaque place restante.',
+        'Enchères visibles : un nom et son portrait apparaissent. Aucune mise préétablie : le désigné propose le prix qu’il veut en M€, dès 0, 1, 2… ou même négatif. Prix positif = je paie pour le prendre. Prix négatif = tu me paies pour que je le prenne (joueur pété). L’autre surenchérit toujours plus haut, ou accepte l’offre : le meneur prend le joueur au prix signé. On ne passe jamais un joueur ; chacun a 1 joker pour écarter un nom. Bluff et surenchère tactique autorisés, dans la limite des budgets restants.',
         'Choix forcé : deux noms A et B, avec un ou deux indices courts vérifiés. Le joueur cité choisit, l’adversaire reçoit automatiquement l’autre. Le joueur cité alterne.',
         'Pool naturel : les noms sortent mélangés sans équilibrage forcé. Une partie peut enchaîner plusieurs légendes ou plusieurs profils faibles.',
         univers === 'anime' ? 'Pool : personnages anime de la base eMovie vérifiée, avec œuvre, rôle et genre quand la base les donne.'
@@ -686,8 +701,8 @@
   }
   function actionAuto(s) {
     if (s.phase === 'enchere') return s.enchere.prix == null
-      ? { prix: s.enchere.depart, joueur: s.enchere.repondant }
-      : { passerEnchere: true, joueur: s.enchere.repondant };
+      ? { prix: 0, joueur: s.enchere.repondant }
+      : { accepterEnchere: true, joueur: s.enchere.repondant };
     if (s.phase === 'choix-force') return { choixForce: 'premier', joueur: s.paire.designe };
     if (s.phase === 'revelation-force') return { continuerForce: true };
     if (s.phase === 'vente') return { continuerVente: true };
@@ -836,7 +851,9 @@
     construirePoolUnivers: construirePoolUnivers, THEMES_PAR_UNIVERS: THEMES_PAR_UNIVERS, liguesDisponibles: liguesDisponibles,
     creerPartie: creerPartie, choixPossibles: choixPossibles, choisir: choisir,
     voter: voter, surencherir: surencherir, proposerPrix: proposerPrix,
-    passerEnchere: passerEnchere, raisonPrix: raisonPrix, prixMaxEnchere: prixMaxEnchere,
+    passerEnchere: passerEnchere, accepterEnchere: accepterEnchere,
+    utiliserJokerEnchere: utiliserJokerEnchere, raisonPrix: raisonPrix,
+    prixMaxEnchere: prixMaxEnchere, prixMinEnchere: prixMinEnchere,
     choisirForce: choisirForce, continuerForce: continuerForce, continuerVente: continuerVente, miseDepart: miseDepart,
     passerSurenchere: passerSurenchere, raisonSurenchere: raisonSurenchere, noter: noter, composition: composition, joueurActuel: joueurActuel,
     coutComposition: coutComposition, indicesAveugle: indicesAveugle,

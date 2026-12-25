@@ -57,7 +57,7 @@
       texte: 'Le cœur du jeu entre amis : formats rapides en pass-and-play sur un téléphone, ou en duel/salon en ligne chacun sur son appareil.',
       avant: function () { fermerFeuilles(); } },
     { chapitre: 'Mode Soirée', icone: '🔨', cible: '[data-soiree-format="trio-encheres"]', titre: 'Compose ton Trio et ton Five',
-      texte: 'Enchères visibles dès 10 % du budget : propose, surenchéris ou passe, ton équipe se remplit sur le terrain. En choix forcé, le premier est dévoilé ou en indices, le second reste mystère.',
+      texte: 'Enchères libres dès 0 M€, même négatives pour un joueur pété : on ne passe pas, tu surenchéris, tu acceptes, ou tu joues ton joker. Ton équipe se remplit sur le terrain. En choix forcé, le premier est dévoilé ou en indices, le second reste mystère.',
       avant: ouvrirSoiree },
     { chapitre: 'Mode Soirée', icone: '🙈', cible: '[data-soiree-format="xi-aveugle"]', titre: 'XI à l’aveugle, Budget et Loto Foot',
       texte: 'Quatre cartes valeur + année par poste, premier choix verrouillé pour l’autre, équipe révélée sur le terrain. Mode Budget 900M, et Loto Foot : grille 30, 5 pièges, 1 joker all-time.',

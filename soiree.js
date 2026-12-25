@@ -854,8 +854,9 @@
     return '<div class="compose-budgets">' + cfg.joueurs.map(function (nom, j) {
       var baisse = prev && s.depenses[j] > prev[j];
       return '<span class="joueur-' + j + (baisse ? ' budget-baisse' : '') + '"><b>' + esc(nom) + '</b><strong>' +
-        (cfg.budget - C.coutComposition(s, j)) + '</strong><small>restant / ' +
-        cfg.budget + (baisse ? ' · −' + (s.depenses[j] - prev[j]) : '') + '</small></span>'; }).join('') + '</div>';
+        (cfg.budget - C.coutComposition(s, j)) + ' M€</strong><small>restant / ' +
+        cfg.budget + ' M€ · 🃏 ' + ((s.jokersEnchere || [])[j] || 0) +
+        (baisse ? ' · −' + (s.depenses[j] - prev[j]) : '') + '</small></span>'; }).join('') + '</div>';
   }
   function compterPrix(el, de, a) {
     if (!el) return;
@@ -893,7 +894,7 @@
               ' se remplit sur le terrain', false, null) : '') +
         '<div class="compose-modes" role="radiogroup" aria-label="Mode">' +
         '<button type="button" class="compose-mode actif" data-compose-mode="encheres">' +
-        '<strong>🔨 Enchères visibles</strong><span>Un nom apparaît. Mise de départ : 10 % du budget. Propose, surenchéris ou passe.</span></button>' +
+        '<strong>🔨 Enchères visibles</strong><span>Un nom apparaît. Prix libre dès 0 M€, même négatif. On ne passe pas : surenchéris, accepte ou joker.</span></button>' +
         '<button type="button" class="compose-mode" data-compose-mode="choix-force">' +
         '<strong>⚔️ Choix forcé</strong><span>Un premier joueur, un mystère. Tu choisis, l’autre reçoit automatiquement celui qui reste.</span></button></div>' +
         '<div class="compose-noms">' +
@@ -907,8 +908,8 @@
         '<option value="devoile" selected>Entièrement dévoilé : portrait, nom, infos</option>' +
         '<option value="indices">Indices courts seulement, sans nom ni portrait</option></select></label>' +
         '<label id="compose-budget-zone">Budget de chacun<select class="rech-input" id="compose-budget">' +
-        '<option value="300">300 · départ 30</option><option value="500" selected>500 · départ 50</option>' +
-        '<option value="800">800 · départ 80</option></select></label>' +
+        '<option value="300">300 M€</option><option value="500" selected>500 M€</option>' +
+        '<option value="800">800 M€</option></select></label>' +
         '<details class="compose-guide"><summary>Anciens modes et options</summary>' +
         '<label>Mode ancien<select class="rech-input" id="compose-ancien">' +
         '<option value="">Non, garder le mode choisi au-dessus</option>' +
@@ -1057,7 +1058,7 @@
       var comp = C.composition(s, j);
       var slots = comp.map(function (e) {
         return '<li>' + htmlVisuelCompose(e, false) + '<span><b>' + esc(e.label) + '</b>' +
-          (s.prixPayes[e.id] ? '<small>payé ' + s.prixPayes[e.id] + '</small>' : '') + '</span></li>';
+          (s.prixPayes[e.id] != null ? '<small>' + (s.prixPayes[e.id] < 0 ? 'reçu ' + (-s.prixPayes[e.id]) : 'payé ' + s.prixPayes[e.id]) + ' M€</small>' : '') + '</span></li>';
       }).join('');
       for (var i = comp.length; i < cfg.taille; i++)
         slots += '<li class="compose-vide"><span class="compose-visuel fallback"><b>·</b></span><span>Place libre</span></li>';
@@ -1081,8 +1082,11 @@
     var C = composeApi(), s = ui.compose, fmt = ui.composeFmt, cfg = s.config;
     if (s.phase === 'enchere') {
       var c = s.enchere, e = C.parId(s, c.id);
-      var minimum = c.prix == null ? c.depart : c.prix + 1;
+      var minimum = c.prix == null ? C.prixMinEnchere(s, c.repondant) : c.prix + 1;
       var maximum = C.prixMaxEnchere(s, c.repondant);
+      var plein = maximum == null;
+      var presets = c.prix == null ? [-25, -10, 0, 1, 2, 10, 25]
+        : [c.prix + 1, c.prix + 5, c.prix + 10, c.prix + 25];
       var prev = ui.animPrev || {};
       var nouvelleCarte = prev.id !== c.id;
       var prixMonte = prev.id === c.id && c.prix != null && prev.prix !== c.prix;
@@ -1095,22 +1099,29 @@
         '<div class="compose-enchere-etat' + (meneurChange ? ' meneur-change joueur-' + c.meneur : '') +
         '"><span>Prix actuel<strong id="compose-prix-actuel" class="' +
         (prixMonte ? 'prix-monte' : '') + '">' +
-        (c.prix == null ? c.depart : c.prix) + '</strong></span><span>' +
-        (c.prix == null ? 'Mise de départ' : 'Meneur : ' + esc(cfg.joueurs[c.meneur])) +
+        (c.prix == null ? '—' : c.prix + ' M€') + '</strong></span><span>' +
+        (c.prix == null ? 'Aucune offre : à toi de fixer le prix' : 'Meneur : ' + esc(cfg.joueurs[c.meneur]) +
+          (c.prix < 0 ? ' · tu le paies pour le prendre' : '')) +
         '<strong>À ' + esc(cfg.joueurs[c.repondant]) + '</strong></span></div>' +
-        '<div class="compose-paliers">' + [0, 10, 25, 50].map(function (plus) {
-          var prix = minimum + plus;
+        (plein ? '' : '<div class="compose-paliers">' + presets.map(function (prix) {
           return '<button type="button" class="' + (prixMonte ? 'pulse-surenchere' : '') + '" data-compose-prix="' + prix + '"' +
-            (prix > maximum ? ' disabled' : '') + '>' +
-            (plus === 0 ? (c.prix == null ? 'Proposer ' : 'Surenchérir ') + prix : '+' + plus + ' → ' + prix) +
-            '</button>'; }).join('') + '</div>' +
-        '<div class="compose-libre"><input id="compose-prix-libre" type="number" min="' +
-        minimum + '" max="' + maximum + '" value="' + minimum + '" aria-label="Prix libre">' +
-        '<button class="btn btn-creer" type="button" id="compose-proposer">Proposer ce prix</button></div>' +
-         '<button class="btn btn-local" type="button" id="compose-passer-enchere">✋ Passer' +
-        (c.prix != null ? ' — ' + esc(cfg.joueurs[c.meneur]) + ' remporte ' + esc(e.label) : '') + '</button>' +
-        '<p class="c300-meta">Maximum sur ce nom : ' + maximum +
-        ' pour garder de quoi finir ta composition.</p>' +
+            (prix < minimum || prix > maximum ? ' disabled' : '') + '>' +
+            (prix < 0 ? '🤑 ' + prix + ' M€' : prix + ' M€') + '</button>'; }).join('') + '</div>' +
+        '<div class="compose-libre"><input id="compose-prix-libre" type="number" step="1" min="' +
+        minimum + '" max="' + maximum + '" value="' + (c.prix == null ? 0 : minimum) + '" aria-label="Prix libre en millions">' +
+        '<button class="btn btn-creer" type="button" id="compose-proposer">' +
+        (c.prix == null ? 'Proposer ce prix' : 'Surenchérir') + '</button></div>') +
+        (c.prix != null
+          ? '<button class="btn btn-local" type="button" id="compose-accepter-enchere">✅ ' +
+            (c.prix < 0 ? 'Je te donne ' + (-c.prix) + ' M€, prends-le'
+              : 'Accepter : ' + esc(cfg.joueurs[c.meneur]) + ' le prend pour ' + c.prix + ' M€') +
+            '</button>' : '') +
+        '<button class="btn btn-local" type="button" id="compose-joker-enchere"' +
+        ((s.jokersEnchere || [])[c.repondant] ? '' : ' disabled') + '>🃏 Joker : écarter ' +
+        esc(e.label) + ' (' + ((s.jokersEnchere || [])[c.repondant] || 0) + ' restant)</button>' +
+        '<p class="c300-meta">On ne passe pas un joueur. Prix négatif = l’adversaire te paie pour que tu le prennes. ' +
+        (plein ? 'Ta composition est pleine : accepte ou joker.'
+          : 'Fourchette possible : ' + minimum + ' à ' + maximum + ' M€.') + '</p>' +
         htmlCompositionsCompose(s) +
         '<p class="c300-erreur" id="compose-erreur" role="alert"></p>' +
         '<button class="suggestion" type="button" id="compose-quitter">Quitter</button>');
@@ -1118,11 +1129,15 @@
       fe.querySelectorAll('[data-compose-prix]').forEach(function (b) {
         b.onclick = function () { try { C.proposerPrix(s, c.repondant, Number(b.dataset.composePrix)); ecranCompose(); }
           catch (err) { erreurEnchere(err); } }; });
-      fe.querySelector('#compose-proposer').onclick = function () {
+      var proposerBtn = fe.querySelector('#compose-proposer');
+      if (proposerBtn) proposerBtn.onclick = function () {
         try { C.proposerPrix(s, c.repondant, Number(fe.querySelector('#compose-prix-libre').value)); ecranCompose(); }
         catch (err) { erreurEnchere(err); } };
-      fe.querySelector('#compose-passer-enchere').onclick = function () {
-        try { C.passerEnchere(s, c.repondant); ecranCompose(); } catch (err) { erreurEnchere(err); } };
+      var accepterBtn = fe.querySelector('#compose-accepter-enchere');
+      if (accepterBtn) accepterBtn.onclick = function () {
+        try { C.accepterEnchere(s, c.repondant); ecranCompose(); } catch (err) { erreurEnchere(err); } };
+      fe.querySelector('#compose-joker-enchere').onclick = function () {
+        try { C.utiliserJokerEnchere(s, c.repondant); ecranCompose(); } catch (err) { erreurEnchere(err); } };
       fe.querySelector('#compose-quitter').onclick = ouvrir;
       if (prixMonte) compterPrix(fe.querySelector('#compose-prix-actuel'), prev.prix, c.prix);
       ui.animPrev = { id: c.id, prix: c.prix, meneur: c.meneur, depenses: s.depenses.slice() };
@@ -1137,10 +1152,11 @@
         '<div><h2>' + esc(ev.label) + '</h2><p>' + esc(ev.posteLabel) + ' · ' + esc(ev.club) + '</p></div>' +
         (v.gagnant != null
           ? '<span class="tampon-vendu joueur-' + v.gagnant + '">VENDU</span>'
-          : '<span class="tampon-vendu passe">PERSONNE</span>') + '</article>' +
+          : '<span class="tampon-vendu passe">JOKER</span>') + '</article>' +
         '<h2 class="compose-tour">' + (v.gagnant != null
-          ? '🎉 ' + esc(cfg.joueurs[v.gagnant]) + ' remporte ' + esc(ev.label) + ' pour ' + v.prix + ' !'
-          : '✋ Personne n’a enchéri sur ' + esc(ev.label) + '.') + '</h2>' +
+          ? '🎉 ' + esc(cfg.joueurs[v.gagnant]) + ' remporte ' + esc(ev.label) +
+            (v.prix < 0 ? ' et reçoit ' + (-v.prix) + ' M€ !' : ' pour ' + v.prix + ' M€ !')
+          : '🃏 Joker de ' + esc(cfg.joueurs[v.jokerPar]) + ' : ' + esc(ev.label) + ' est écarté.') + '</h2>' +
         (v.gagnant != null
           ? '<p class="compose-sous">' + esc(ev.label) + ' rejoint la composition de ' +
             esc(cfg.joueurs[v.gagnant]) + '.</p>' : '') +
@@ -2947,7 +2963,8 @@
       var baisse = prev && depense > (prev[j.index] || 0);
       return '<span class="joueur-' + j.index + (baisse ? ' budget-baisse' : '') +
         '"><b>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') + '</b><strong>' +
-        (cfg.budget - depense) + '</strong><small>restant / ' + cfg.budget +
+        (cfg.budget - depense) + ' M€</strong><small>restant / ' + cfg.budget +
+        ' M€ · 🃏 ' + ((etat.jokers || [])[j.index] != null ? etat.jokers[j.index] : 1) +
         (baisse ? ' · −' + (depense - (prev[j.index] || 0)) : '') + '</small></span>';
     }).join('') + '</div>';
   }
@@ -2968,7 +2985,7 @@
         var e = entiteComposeOnline(id, parId);
         var prix = etat.prix_payes && etat.prix_payes[id];
         return '<li>' + htmlVisuelCompose(e, false) + '<span><b>' + esc(e.label || id) +
-          '</b>' + (prix ? '<small>payé ' + prix + '</small>' : '') + '</span></li>';
+          '</b>' + (prix != null ? '<small>' + (prix < 0 ? 'reçu ' + (-prix) : 'payé ' + prix) + ' M€</small>' : '') + '</span></li>';
       }).join('');
       for (var i = ids.length; i < cfg.taille; i++)
         slots += '<li class="compose-vide"><span class="compose-visuel fallback"><b>·</b></span><span>Place libre</span></li>';
@@ -3004,9 +3021,10 @@
       return (j.composition || []).map(function (e) {
         return typeof e === 'string' ? e : e.id; }); });
     etat.depenses = joueurs.map(function (j) { return j.depense || 0; });
+    etat.jokers = joueurs.map(function (j) { return j.jokers_restants != null ? j.jokers_restants : 1; });
     etat.prix_payes = {};
     joueurs.forEach(function (j) { (j.composition || []).forEach(function (e) {
-      if (e && typeof e === 'object' && e.prix) etat.prix_payes[e.id] = e.prix; }); });
+      if (e && typeof e === 'object' && e.prix != null) etat.prix_payes[e.id] = e.prix; }); });
     if (etat.notes && !Array.isArray(etat.notes))
       etat.notes = joueurs.map(function (j) {
         return etat.notes[j.user_id || j.id] || null; });
@@ -3118,8 +3136,7 @@
           (cfg.mode === 'choix-force'
             ? 'Choix forcé, premier ' +
               (cfg.devoilement === 'indices' ? 'en indices seulement' : 'entièrement dévoilé')
-            : 'Enchères visibles, budget ' + cfg.budget + ' chacun, départ ' +
-              Math.max(1, Math.round(cfg.budget * 0.10))) + '</p>';
+            : 'Enchères libres, budget ' + cfg.budget + ' M€ chacun, prix négatif autorisé, 1 joker chacun') + '</p>';
         if (o.erreurInitiale) corps += '<p class="salon-alerte">⚠️ ' +
           esc(o.erreurInitiale) + '</p>';
         if (phase === 'erreur') {
@@ -3160,7 +3177,7 @@
               [300, 500, 800].concat([300, 500, 800].indexOf(cfg.budget) >= 0 ? [] : [cfg.budget])
                 .map(function (b) {
                   return '<option value="' + b + '"' + (cfg.budget === b ? ' selected' : '') +
-                    '>' + b + ' · départ ' + Math.max(1, Math.round(b * 0.10)) + '</option>'; }).join('') +
+                    '>' + b + ' M€</option>'; }).join('') +
               '</select></label>' +
               '<button class="btn btn-local" type="button" id="compose-on-appliquer">' +
               'Appliquer les réglages</button>' +
@@ -3174,11 +3191,17 @@
           var c = etat.enchere, e = entiteComposeOnline(c.entite, parId);
           var repondant = indexJoueurCompose(c.repondant, joueurs);
           var meneur = indexJoueurCompose(c.meneur, joueurs);
-          var depart = c.depart != null ? c.depart : Math.max(1, Math.round(cfg.budget * 0.10));
-          var minimum = c.prix == null ? depart : c.prix + 1;
           var compMoi = (etat.compositions || [])[monIndex] || [];
-          var maximum = cfg.budget - ((etat.depenses || [])[monIndex] || 0) -
-            Math.max(0, cfg.taille - compMoi.length - 1) * depart;
+          var monJoueur = joueurs[monIndex] || {};
+          var maximum = c.prix_max != null && repondant === monIndex ? c.prix_max
+            : compMoi.length >= cfg.taille ? null
+            : cfg.budget - ((etat.depenses || [])[monIndex] || 0);
+          var minimum = c.prix == null
+            ? (c.prix_min != null && repondant === monIndex ? c.prix_min
+              : -(cfg.budget - ((etat.depenses || [])[1 - monIndex] || 0)))
+            : c.prix + 1;
+          var presetsOn = c.prix == null ? [-25, -10, 0, 1, 2, 10, 25]
+            : [c.prix + 1, c.prix + 5, c.prix + 10, c.prix + 25];
           var prev = ui.animPrevCompose || {};
           var nouvelleCarte = prev.id !== (e && e.id);
           var prixMonte = prev.id === (e && e.id) && c.prix != null && prev.prix !== c.prix;
@@ -3192,30 +3215,35 @@
             (meneurChange ? ' meneur-change joueur-' + meneur : '') +
             '"><span>Prix actuel<strong id="compose-on-prix-actuel" class="' +
             (prixMonte ? 'prix-monte' : '') + '">' +
-            (c.prix == null ? depart : c.prix) + '</strong></span><span>' +
-            (c.prix == null ? 'Mise de départ' : 'Meneur : ' + esc(pseudoIndex(c.meneur))) +
+            (c.prix == null ? '—' : c.prix + ' M€') + '</strong></span><span>' +
+            (c.prix == null ? 'Aucune offre : prix libre' : 'Meneur : ' + esc(pseudoIndex(c.meneur)) +
+              (c.prix < 0 ? ' · tu le paies pour le prendre' : '')) +
             '<strong>À ' + esc(pseudoIndex(c.repondant)) + '</strong></span></div>';
           if (repondant === monIndex) {
-            corps += '<div class="compose-paliers">' + [0, 10, 25, 50].map(function (plus) {
-              var prix = minimum + plus;
+            if (maximum != null) corps += '<div class="compose-paliers">' + presetsOn.map(function (prix) {
               return '<button type="button" class="' + (prixMonte ? 'pulse-surenchere' : '') +
                 '" data-compose-on-prix="' + prix + '"' +
-                (prix > maximum ? ' disabled' : '') + '>' +
-                (plus === 0 ? (c.prix == null ? 'Proposer ' : 'Surenchérir ') + prix
-                  : '+' + plus + ' → ' + prix) + '</button>'; }).join('') + '</div>' +
-              '<div class="compose-libre"><input id="compose-on-prix-libre" type="number" min="' +
-              minimum + '" max="' + maximum + '" value="' + minimum +
-              '" aria-label="Prix libre">' +
+                (prix < minimum || prix > maximum ? ' disabled' : '') + '>' +
+                (prix < 0 ? '🤑 ' + prix + ' M€' : prix + ' M€') + '</button>'; }).join('') + '</div>' +
+              '<div class="compose-libre"><input id="compose-on-prix-libre" type="number" step="1" min="' +
+              minimum + '" max="' + maximum + '" value="' + (c.prix == null ? 0 : minimum) +
+              '" aria-label="Prix libre en millions">' +
               '<button class="btn btn-creer" type="button" id="compose-on-proposer">' +
-              'Proposer ce prix</button></div>' +
-              '<button class="btn btn-local" type="button" id="compose-on-passer">✋ Passer' +
-              (c.prix != null ? ' — ' + esc(pseudoIndex(c.meneur)) + ' remporte ' +
-                esc(e.label) : '') + '</button>' +
-              '<p class="c300-meta">Maximum sur ce nom : ' + maximum +
-              ' pour garder de quoi finir ta composition.</p>';
+              (c.prix == null ? 'Proposer ce prix' : 'Surenchérir') + '</button></div>';
+            if (c.prix != null) corps += '<button class="btn btn-local" type="button" id="compose-on-accepter">✅ ' +
+              (c.prix < 0 ? 'Je te donne ' + (-c.prix) + ' M€, prends-le'
+                : 'Accepter : ' + esc(pseudoIndex(c.meneur)) + ' le prend pour ' + c.prix + ' M€') +
+              '</button>';
+            corps += '<button class="btn btn-local" type="button" id="compose-on-joker"' +
+              (((etat.jokers || [])[monIndex] || 0) ? '' : ' disabled') +
+              '>🃏 Joker : écarter ' + esc(e.label) + ' (' +
+              ((etat.jokers || [])[monIndex] || 0) + ' restant)</button>' +
+              '<p class="c300-meta">On ne passe pas un joueur. Prix négatif = l’adversaire te paie pour que tu le prennes. ' +
+              (maximum == null ? 'Ta composition est pleine : accepte ou joker.'
+                : 'Fourchette possible : ' + minimum + ' à ' + maximum + ' M€.') + '</p>';
           } else {
             corps += '<p class="c300-meta">⏳ Au tour de ' + esc(pseudoIndex(c.repondant)) +
-              ' d’enchérir ou de passer…</p>';
+              ' d’enchérir, d’accepter ou de jouer son joker…</p>';
           }
           corps += htmlCompositionsComposeOnline(etat, cfg, joueurs, parId);
           ui.animPrevCompose = { id: e && e.id, prix: c.prix, meneur: meneur,
@@ -3232,11 +3260,11 @@
             esc(ev.club) + '</p></div>' +
             (gagnant != null
               ? '<span class="tampon-vendu joueur-' + gagnant + '">VENDU</span>'
-              : '<span class="tampon-vendu passe">PERSONNE</span>') + '</article>' +
+              : '<span class="tampon-vendu passe">JOKER</span>') + '</article>' +
             '<h2 class="compose-tour">' + (gagnant != null
               ? '🎉 ' + esc(pseudoIndex(v.gagnant)) + ' remporte ' + esc(ev.label) +
-                ' pour ' + v.prix + ' !'
-              : '✋ Personne n’a enchéri sur ' + esc(ev.label) + '.') + '</h2>' +
+                (v.prix < 0 ? ' et reçoit ' + (-v.prix) + ' M€ !' : ' pour ' + v.prix + ' M€ !')
+              : '🃏 Joker de ' + esc(pseudoIndex(v.joker_par)) + ' : ' + esc(ev.label) + ' est écarté.') + '</h2>' +
             '<button class="btn btn-creer" type="button" id="compose-on-continuer">' +
             'Continuer</button>' +
             htmlCompositionsComposeOnline(etat, cfg, joueurs, parId);
@@ -3435,8 +3463,10 @@
         if (proposer) proposer.onclick = function () {
           agir({ type: 'prix',
             prix: Number(f.querySelector('#compose-on-prix-libre').value) }); };
-        var passer = f.querySelector('#compose-on-passer');
-        if (passer) passer.onclick = function () { agir({ type: 'passer' }); };
+        var accepter = f.querySelector('#compose-on-accepter');
+        if (accepter) accepter.onclick = function () { agir({ type: 'accepter' }); };
+        var jokerBtn = f.querySelector('#compose-on-joker');
+        if (jokerBtn) jokerBtn.onclick = function () { agir({ type: 'joker' }); };
         f.querySelectorAll('[data-compose-on-choix]').forEach(function (b) {
           b.onclick = function () {
             agir({ type: 'choix', choix: b.dataset.composeOnChoix }); }; });
@@ -3444,7 +3474,9 @@
         if (continuer) continuer.onclick = function () { agir({ type: 'continuer' }); };
         var forcer = f.querySelector('#compose-on-forcer');
         if (forcer) forcer.onclick = function () {
-          var sous = phase === 'enchere' ? { type: 'passer' }
+          var sous = phase === 'enchere'
+            ? (etat.enchere && etat.enchere.prix == null
+              ? { type: 'prix', prix: 0 } : { type: 'accepter' })
             : phase === 'choix-force' ? { type: 'choix', choix: 'premier' }
             : { type: 'continuer' };
           agir({ type: 'forcer', action: sous }); };
