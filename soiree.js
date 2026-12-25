@@ -68,25 +68,13 @@
       scoring: 'objectif', catalogue: ['F021', 'A021', 'C024'],
       regle: 'Devine le vrai nombre. Ton écart s’ajoute à ton score : le plus petit total gagne.' },
     { id: 'xi-aveugle', nom: 'XI à l’aveugle', icone: '🧩', priorite: 1,
-      univers: ['football'], min: 1, max: 6, duree: '5 min', scoring: 'objectif',
+      univers: ['football'], min: 1, max: 2, duree: '5 min', scoring: 'objectif',
       catalogue: ['F091', 'F093'],
-      regle: 'Onze tirages un par un, valeurs cachées jusqu’à la fin. Place chaque joueur dans un poste libre sans connaître la suite.' },
-    { id: 'five-500-silhouettes', nom: 'Five silhouettes 500 M€', icone: '👤', priorite: 1,
-      univers: ['football', 'anime', 'cinema'], min: 2, max: 8, duree: '5 min',
-      scoring: 'objectif', catalogue: ['F092', 'A092', 'C092'],
-      regle: 'Budget 500 M€ de jeu, cinq silhouettes décrites par indices. Enchères secrètes, valeurs révélées à la fin.' },
+      regle: '11 postes. À chaque tour, 4 cartes anonymes valeur + année de référence. Choisis, puis découvre ton joueur et ceux manqués.' },
     { id: 'meilleur-five-dates', nom: 'Meilleur five des dates', icone: '📅', priorite: 1,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F034', 'A023', 'C009'],
       regle: 'Cinq noms, dates cachées. Classe-les du plus ancien au plus récent : naissance, début ou sortie selon l’univers.' },
-    { id: 'five-mystere-autre', nom: 'Five mystère de l’autre', icone: '🎁', priorite: 1,
-      univers: ['football', 'anime', 'cinema'], min: 2, max: 8, duree: '4 min',
-      scoring: 'objectif', catalogue: ['F091', 'A091', 'C091'],
-      regle: 'À chaque slot, ton voisin choisit en secret parmi trois profils celui que tu devras placer. Piège ou cadeau ?' },
-    { id: 'draft20', nom: 'Draft aveugle 20 €', icone: '🪙', priorite: 1,
-      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
-      scoring: 'objectif', catalogue: ['F091', 'A091', 'C091'],
-      regle: 'Budget 20 € de jeu, slots 1 à 5. Chaque tirage coûte selon sa force de jeu : dépense tôt ou garde pour la fin ?' },
     { id: 'bracket-debat', nom: 'Bracket débat', icone: '🏆', priorite: 1,
       univers: ['football', 'anime', 'cinema'], min: 2, max: 12, duree: '5 min',
       scoring: 'debat', catalogue: ['F039', 'A039', 'C039'],
@@ -103,10 +91,6 @@
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F021', 'A021', 'C021'],
       regle: 'Estime le chiffre, mise des points de jeu : le plus proche double sa mise, les autres la perdent. Jamais d’argent réel. Au foot, titres et capacités vérifiés remplacent les buts en sélection, absents de la base.' },
-    { id: 'valeur-clubs', nom: 'Équipe valeur des clubs', icone: '🏟️', priorite: 1,
-      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
-      scoring: 'objectif', catalogue: ['F093', 'A093', 'C093'],
-      regle: 'Compose cinq profils de groupes différents en approchant la valeur cible sans la dépasser.' },
     { id: 'equipe-lettre', nom: 'Compose avec la lettre', icone: '🔤', priorite: 1,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F061', 'A061', 'C061'],
@@ -131,10 +115,6 @@
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F088', 'A088', 'C088'],
       regle: 'Sept noms un par un, place-les de 1 à 7 selon la valeur vérifiable annoncée, sans voir la suite.' },
-    { id: 'mercato', nom: 'Mercato reconstruction', icone: '🔁', priorite: 2,
-      univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '4 min',
-      scoring: 'objectif', catalogue: ['F091', 'A091', 'C091'],
-      regle: 'Budget, contrainte de diversité, cinq recrues. La simulation note force de jeu et synergie de groupe.' },
     { id: 'pas-meme', nom: 'Ne dis pas la même chose', icone: '🙊', priorite: 2,
       univers: ['anime', 'football', 'cinema'], min: 2, max: 10, duree: '2 min',
       scoring: 'objectif', catalogue: ['A046', 'F051', 'C051'],
@@ -151,7 +131,7 @@
   FORMATS.forEach(function (f) {
     /* Compose Trio/Five : online réel 2 joueurs via emovie_compose_*
        (3 univers), en plus du local même téléphone inchangé. */
-    f.online = f.id !== 'audio-off' && !f.zero;
+    f.online = f.id !== 'audio-off' && !f.zero && f.id !== 'xi-aveugle';
     f.onlineUnivers = ONLINE_UNIVERS[f.id] || f.univers;
     f.serverId = f.id === 'imposteur-dessin' ? 'imposteur-texte' : f.id;
   });
@@ -298,16 +278,28 @@
           (id === 'five-500-silhouettes' ? '👤 Silhouette : ' : 'Profil caché : ') +
           (e.indices || []).slice(0, 3).join(' · '),
           { slot: slot, budget: budget, max: budget })); }); });
-    } else if (id === 'xi-aveugle' || id === 'compose5-stats' || id === 'draft20' || id === 'classement-aveugle') {
-      var slots = id === 'xi-aveugle' ? ['Gardien', 'Défenseur', 'Défenseur', 'Défenseur', 'Défenseur', 'Milieu', 'Milieu', 'Milieu', 'Attaquant', 'Attaquant', 'Attaquant']
-        : id === 'classement-aveugle' ? ['1', '2', '3', '4', '5', '6', '7'] : ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4', 'Slot 5'];
+    } else if (id === 'xi-aveugle') {
+      var postesXI=[['GB','Gardien'],['DG','Latéral gauche'],['DC','Défenseur central'],['DC','Défenseur central'],['DD','Latéral droit'],['MDF','Milieu défensif'],['MC','Milieu central'],['MC','Milieu central'],['AG','Ailier gauche'],['BU','Avant-centre'],['AD','Ailier droit']];
+      var poolXI=(global.EMOVIE_XI_DATA||[]).map(function(r){return {nom:r[0],pos:r[1],valeur:r[2],annee:r[3],club:r[4],pays:r[5],caps:r[6]};});
+      s.challenge.xi=postesXI.map(function(pp){
+        var cand=poolXI.filter(function(x){return x.pos===pp[0];});
+        var bands=[[0,6],[6,16],[16,42],[42,999]], opts=[];
+        bands.forEach(function(b){var c=tirer(cand.filter(function(x){return x.valeur>=b[0]&&x.valeur<b[1]&&opts.indexOf(x)<0;}),1,rng);if(c[0])opts.push(c[0]);});
+        while(opts.length<4){var c2=tirer(cand.filter(function(x){return opts.indexOf(x)<0;}),1,rng)[0];if(!c2)break;opts.push(c2);}
+        return {pos:pp[0],label:pp[1],options:melanger(opts,rng)};});
+      s.challenge.xi.forEach(function(tour,i){pourChaque(function(j){
+        s.file.push(prompt(s,j,'choice','Tour '+(i+1)+'/11 — '+tour.label,
+          'Choisis une carte à l’aveugle. Valeur et année de référence seulement.',
+          {slot:i,items:tour.options.map(function(x,k){return {id:String(k),label:x.valeur+' M€ · '+x.annee};})}));});});
+    } else if (id === 'compose5-stats' || id === 'classement-aveugle') {
+      var slots = id === 'classement-aveugle' ? ['1', '2', '3', '4', '5', '6', '7'] : ['Slot 1', 'Slot 2', 'Slot 3', 'Slot 4', 'Slot 5'];
       s.challenge.slots = slots; s.challenge.items = ents.slice(0, slots.length);
       pourChaque(function (j) { s.challenge.items.forEach(function (e, i) {
-        var cout = id === 'draft20' ? clamp(Math.round(e.forceJeu / 18), 1, 8) : null;
+        var cout = null;
         s.file.push(prompt(s, j, 'assign', 'Tirage ' + (i + 1) + '/' + slots.length,
           e.label + (id === 'compose5-stats' ? ' — ' + (e.indices || []).slice(0, 2).join(' · ') : ' · ' + e.meta) +
           (cout ? ' · coût ' + cout + ' € de jeu' : '') + ' · valeur cachée',
-          { item: e.id, itemIndex: i, slots: slots, cout: cout, budget: id === 'draft20' ? 20 : null })); }); });
+          { item: e.id, itemIndex: i, slots: slots, cout: cout, budget: null })); }); });
     } else if (id === 'meilleur-five-dates') {
       s.challenge.items = ents.filter(function (e) { return e.date; }).slice(0, 5);
       pourChaque(function (j) { s.file.push(prompt(s, j, 'order', 'Du plus ancien au plus récent',
@@ -444,7 +436,16 @@
       var res = scoreEncheres(ch.items, parSlot);
       Object.keys(res.scores).forEach(function (j) { ajouter(s, j, res.scores[j]); });
       detail = ch.items.map(function (e) { return e.label + ' (force de jeu ' + e.forceJeu + ')'; }).join(' · ');
-    } else if (id === 'xi-aveugle' || id === 'compose5-stats' || id === 'draft20' || id === 'classement-aveugle') {
+    } else if (id === 'xi-aveugle') {
+      var lignes=s.joueurs.map(function(nom,j){
+        var xi=s.reponses.filter(function(r){return r.joueur===j;}).sort(function(a,b){return a.prompt.slot-b.prompt.slot;})
+          .map(function(r){var t=ch.xi[r.prompt.slot];return {poste:t.label,joueur:t.options[Number(r.action.choix)],manques:t.options.filter(function(_,k){return k!==Number(r.action.choix);})};});
+        var total=xi.reduce(function(a,x){return a+x.joueur.valeur;},0);
+        var score=Math.min(100,Math.round(18+Math.log10(Math.max(10,total))*26));
+        ajouter(s,j,score);
+        return nom+' — score Ligue des champions '+score+'/100 · valeur totale '+Math.round(total)+' M€\n'+xi.map(function(x){return x.poste+': '+x.joueur.nom+' ('+x.joueur.valeur+' M€ · '+x.joueur.annee+', '+x.joueur.club+') · manqués: '+x.manques.map(function(m){return m.nom;}).join(', ');}).join('\n');});
+      detail=lignes.join('\n\n')+'\n\nAnnée = repère du pack, pas promesse d’historique exact.';
+    } else if (id === 'compose5-stats' || id === 'classement-aveugle') {
       s.joueurs.forEach(function (_, j) {
         var reps = s.reponses.filter(function (r) { return r.joueur === j; });
         var slots = new Array(ch.slots.length).fill(null), cout = 0;
@@ -453,7 +454,7 @@
         var pts = id === 'classement-aveugle'
           ? scoreClassement(ch.items, slots.map(function (idx) { return ch.items[idx] && ch.items[idx].id; }))
           : scoreAssignation(ch.items, slots);
-        if (id === 'draft20' && cout > 20) pts = Math.round(pts / 2);
+        
         ajouter(s, j, pts); });
       detail = ch.items.map(function (e) { return e.label + ' ' + e.forceJeu; }).join(' · ');
     } else if (id === 'meilleur-five-dates') {
