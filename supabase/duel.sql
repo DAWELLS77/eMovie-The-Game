@@ -35,7 +35,7 @@
 -- local ([0,6) [6,16) [16,42) [42,infini), une carte par bande, complétée
 -- au hasard si une bande est vide), cartes déjà révélées exclues des tours
 -- suivants : aucun doublon dans un XI. Les 2 joueurs peuvent choisir la
--- même carte (doublon entre équipes autorisé).
+-- même carte : premier choix verrouille, le second est rejeté serveur.
 -- Score Ligue des champions, même formule que le jeu local :
 --   min(100, round(18 + log10(max(10, total)) * 26)), total = somme des
 --   valeurs du XI. Verdict : score, puis total, sinon égalité.
@@ -373,6 +373,11 @@ begin
       raise exception 'Choix invalide : carte 0 à 3';
     end if;
     v_choix := (p_action->>'choix')::int;
+    -- Exclusivité XI : premier choix verrouille, l'autre ne peut pas
+    -- prendre la même carte (classique et Budget).
+    if (v_xi->'choix'->>v_autre)::int is not distinct from v_choix then
+      raise exception 'Cette carte est déjà prise par ton adversaire : premier choix verrouille, choisis-en une autre';
+    end if;
     v_xi := jsonb_set(v_xi, array['choix', p_acteur], to_jsonb(v_choix));
     if not (v_xi->'choix' ? v_autre) then
       -- Choix secret enregistré, en attente de l'adversaire.
@@ -595,6 +600,7 @@ begin
       'j_ai_choisi', coalesce(g.etat->'xi'->'choix' ? v_moi, false),
       'adversaire_a_choisi', coalesce(g.etat->'xi'->'choix' ? v_autre, false),
       'mon_choix', (g.etat->'xi'->'choix'->>v_moi)::int,
+      'carte_prise', (g.etat->'xi'->'choix'->>v_autre)::int,
       'prets', coalesce(g.etat->'xi'->'prets', '{}'::jsonb),
       'revelation', g.etat->'xi'->'revelation',
       'compositions', coalesce(g.etat->'xi'->'compositions', '{}'::jsonb),
@@ -946,8 +952,11 @@ begin
       -- Défaut serveur selon ce que l'autre doit encore faire.
       if g.phase = 'choix'
          and not coalesce(g.etat->'xi'->'choix' ? v_autre, false) then
-        v_sous := jsonb_build_object('type', 'choix',
-          'choix', floor(random() * 4)::int);
+        v_sous := jsonb_build_object('type', 'choix', 'choix',
+          (select k from generate_series(0, 3) as k
+            where k is distinct from
+              (g.etat->'xi'->'choix'->>auth.uid()::text)::int
+            order by random() limit 1));
       elsif g.phase = 'reponse'
          and not coalesce(g.etat->'zero'->'reponses' ? v_autre, false) then
         v_sous := jsonb_build_object('type', 'reponse', 'valeur', 0);
