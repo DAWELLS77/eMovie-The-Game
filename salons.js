@@ -16,10 +16,9 @@
   const JEUX_ONLINE = [
     { valeur: 'soiree|trio-encheres', nom: '🎉 Compose ton Trio', min: 2, max: 2 },
     { valeur: 'soiree|compose5-stats', nom: '🎉 Compose ton Five', min: 2, max: 2 },
-    { valeur: 'soiree|five-500-silhouettes', nom: '🎉 Five silhouettes 500 M€', min: 2, max: 8 },
     { valeur: 'soiree|bracket-debat', nom: '🎉 Bracket débat', min: 2, max: 12 },
-    { valeur: 'soiree|draft20', nom: '🎉 Draft aveugle 20 €', min: 2, max: 8 },
-    { valeur: 'soiree|xi-aveugle', nom: '🎉 XI à l’aveugle (football)', min: 2, max: 6 },
+    { valeur: 'soiree|xi-aveugle', nom: '🎉 XI à l’aveugle (football)', min: 2, max: 2 },
+    { valeur: 'soiree|rapproche-zero', nom: '🎉 Rapproche du Zéro', min: 2, max: 2 },
     { valeur: 'catalogue300|006', nom: '🎮 QCM éclair', min: 2, max: 12 },
     { valeur: 'foot-imposteur|imposteur', nom: '🕵️ Imposteur Football', min: 4, max: 12 },
   ];

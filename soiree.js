@@ -8,9 +8,10 @@
    soirée est une boucle sociale (rythme, relances, revanche), pas un
    second catalogue. Valeurs en M€/€/force = valeurs de jeu étiquetées,
    jamais valeurs marchandes officielles. Pari = points de jeu seulement.
-   Online prouvé le 2026-12-23 : 19/20 formats actifs via RPC
+   Online prouvé le 2026-12-23 : formats actifs via RPC
    emovie_soiree_* (4 utilisateurs, 331 assertions), audio-off masqué
-   faute de source audio. Aucun faux salon n'est annoncé. */
+   faute de source audio. Compose via emovie_compose_*, duels XI/Zéro
+   via emovie_duel_*. Aucun faux salon n'est annoncé. */
 (function (global) {
   var TJ = global.EMOVIE_TEXTE_JOUEUR || (typeof require !== 'undefined' ? require('./texte-joueur.js') : null);
   function texteJoueur(x) { return TJ ? TJ.nettoyer(x) : x; }
@@ -65,12 +66,12 @@
       regle: 'Cinq places, enchères visibles ou choix forcé A/B. Le pool peut enchaîner légendes et profils faibles.' },
     { id: 'rapproche-zero', nom: 'Rapproche du Zéro', icone: '🎯', priorite: 1,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 2, duree: '2 min', zero: true,
-      scoring: 'objectif', catalogue: ['F021', 'A021', 'C024'],
-      regle: 'Devine le vrai nombre. Ton écart s’ajoute à ton score : le plus petit total gagne.' },
+      duel: 'zero', scoring: 'objectif', catalogue: ['F021', 'A021', 'C024'],
+      regle: 'Devine le vrai nombre en secret. Le plus proche marque 1 point de manche (égalité : 1 point chacun) et ton écart s’ajoute au total. Duel même téléphone, solo contre l’IA ou duel en ligne.' },
     { id: 'xi-aveugle', nom: 'XI à l’aveugle', icone: '🧩', priorite: 1,
       univers: ['football'], min: 1, max: 2, duree: '5 min', scoring: 'objectif',
-      catalogue: ['F091', 'F093'],
-      regle: '11 postes. À chaque tour, 4 cartes anonymes valeur + année de référence. Choisis, puis découvre ton joueur et ceux manqués.' },
+      duel: 'xi', catalogue: ['F091', 'F093'],
+      regle: '11 postes. À chaque tour, 4 cartes anonymes valeur + année de référence. Choisis, puis découvre ton joueur et ceux manqués. Même téléphone ou duel en ligne.' },
     { id: 'meilleur-five-dates', nom: 'Meilleur five des dates', icone: '📅', priorite: 1,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F034', 'A023', 'C009'],
@@ -79,7 +80,9 @@
       univers: ['football', 'anime', 'cinema'], min: 2, max: 12, duree: '5 min',
       scoring: 'debat', catalogue: ['F039', 'A039', 'C039'],
       regle: 'Huit noms, duels un contre un, débat court puis vote au toucher. Le vainqueur monte, le classement final est un vote du groupe, pas un fait.' },
-    { id: 'pourcentage-ressemblance', nom: 'Pourcentage de ressemblance', icone: '💯', priorite: 1,
+    /* Masqué (doublon de Rapproche du Zéro : estimer un nombre) :
+       retiré de l’affichage, moteur local conservé pour l’historique. */
+    { id: 'pourcentage-ressemblance', nom: 'Pourcentage de ressemblance', icone: '💯', priorite: 1, masque: true,
       univers: ['anime', 'football', 'cinema'], min: 1, max: 8, duree: '2 min',
       scoring: 'objectif', catalogue: ['A021', 'F024', 'C009'],
       regle: 'Deux profils : estime leur pourcentage de points communs vérifiés. Le plus proche gagne.' },
@@ -87,7 +90,9 @@
       univers: ['anime'], min: 2, max: 8, duree: '4 min', scoring: 'objectif',
       catalogue: ['A092'],
       regle: 'Budget 20, quatre slots. La « puissance » est une force de jeu calculée sur la présence dans le lot vérifié, pas une puissance canonique.' },
-    { id: 'plus-titres-risque', nom: 'Le plus proche, pari à risque', icone: '🎲', priorite: 1,
+    /* Masqué (doublon de Rapproche du Zéro : estimer un chiffre) :
+       retiré de l’affichage, moteur local conservé pour l’historique. */
+    { id: 'plus-titres-risque', nom: 'Le plus proche, pari à risque', icone: '🎲', priorite: 1, masque: true,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F021', 'A021', 'C021'],
       regle: 'Estime le chiffre, mise des points de jeu : le plus proche double sa mise, les autres la perdent. Jamais d’argent réel. Au foot, titres et capacités vérifiés remplacent les buts en sélection, absents de la base.' },
@@ -124,14 +129,16 @@
   /* Activation online prouvée par tests-soiree-online.mjs. Restrictions
      d'univers = celles du serveur, affichées honnêtement dans le lobby. */
   var ONLINE_UNIVERS = {
-    'xi-aveugle': ['football'], 'plus-titres-risque': ['football'],
+    'xi-aveugle': ['football'],
     'valeur-clubs': ['football'], 'mercato': ['football'],
     'encheres-puissance20': ['anime'],
     'meilleur-five-dates': ['anime', 'cinema'] };
   FORMATS.forEach(function (f) {
-    /* Compose Trio/Five : online réel 2 joueurs via emovie_compose_*
-       (3 univers), en plus du local même téléphone inchangé. */
-    f.online = f.id !== 'audio-off' && !f.zero && f.id !== 'xi-aveugle';
+    /* Compose Trio/Five : online réel 2 joueurs via emovie_compose_*.
+       XI à l’aveugle + Rapproche du Zéro : duels online 2 joueurs via
+       emovie_duel_* (XI football, Zéro 3 univers). Formats masqués :
+       plus proposés, ni en local affiché ni en ligne. */
+    f.online = !f.masque && f.id !== 'audio-off';
     f.onlineUnivers = ONLINE_UNIVERS[f.id] || f.univers;
     f.serverId = f.id === 'imposteur-dessin' ? 'imposteur-texte' : f.id;
   });
@@ -281,6 +288,7 @@
     } else if (id === 'xi-aveugle') {
       var postesXI=[['GB','Gardien'],['DG','Latéral gauche'],['DC','Défenseur central'],['DC','Défenseur central'],['DD','Latéral droit'],['MDF','Milieu défensif'],['MC','Milieu central'],['MC','Milieu central'],['AG','Ailier gauche'],['BU','Avant-centre'],['AD','Ailier droit']];
       var poolXI=(global.EMOVIE_XI_DATA||[]).map(function(r){return {nom:r[0],pos:r[1],valeur:r[2],annee:r[3],club:r[4],pays:r[5],caps:r[6]};});
+      if(!poolXI.length) throw new Error('Données XI à l’aveugle non chargées, réessaie dans un instant');
       s.challenge.xi=postesXI.map(function(pp){
         var cand=poolXI.filter(function(x){return x.pos===pp[0];});
         var bands=[[0,6],[6,16],[16,42],[42,999]], opts=[];
@@ -407,6 +415,9 @@
     if (kind === 'bid' && (!isFinite(a.bid) || a.bid < 0 || a.bid > p.budget)) throw new Error('Enchère hors budget');
     if (kind === 'assign' && (a.slot == null || a.slot < 0 || a.slot >= p.slots.length)) throw new Error('Slot invalide');
     if ((kind === 'choice' || kind === 'vote' || kind === 'gift') && !a.choix) throw new Error('Choix manquant');
+    if ((kind === 'choice' || kind === 'vote' || kind === 'gift') && p.items &&
+        !p.items.some(function (e) { return String(e.id) === String(a.choix); }))
+      throw new Error('Choix invalide');
     if ((kind === 'numeric' || kind === 'risk') && !isFinite(a.valeur)) throw new Error('Nombre manquant');
     if (kind === 'risk' && (!isFinite(a.mise) || a.mise < 0 || a.mise > s.banque[p.joueur])) throw new Error('Mise invalide');
     if ((kind === 'select' || kind === 'pick') && (!Array.isArray(a.selection) || a.selection.length !== p.taille))
@@ -554,7 +565,8 @@
     selection: [], ordre: [], timer: null, online: null, onlineMe: null,
     pollEnCours: false, pollEchecs: 0, pollProchain: 0, pollErreur: '',
     onlineEnvoi: false, onlineGen: 0, composeSilence: null,
-    composeForcerCle: null, onlineSelection: null, onlineSelectionCle: null };
+    composeForcerCle: null, duelSilence: null, duelForcerCle: null,
+    duelEnvoi: false, onlineSelection: null, onlineSelectionCle: null };
   function feuille() {
     if (!ui.feuille) { ui.feuille = document.createElement('section');
       ui.feuille.className = 'feuille feuille-large'; ui.feuille.id = 'feuille-soiree';
@@ -657,7 +669,8 @@
     f.querySelectorAll('[data-soiree-univers]').forEach(function (b) {
       b.onclick = function () { ui.univers = b.dataset.soireeUnivers; ouvrir(); }; });
     var zone = f.querySelector('#soiree-formats');
-    zone.innerHTML = FORMATS.filter(function (fmt) { return fmt.univers.indexOf(ui.univers) >= 0; }).map(function (fmt) {
+    zone.innerHTML = FORMATS.filter(function (fmt) {
+      return !fmt.masque && fmt.univers.indexOf(ui.univers) >= 0; }).map(function (fmt) {
       var dispo = fmt.univers.indexOf(ui.univers) >= 0;
       return '<article class="c300-carte' + (dispo ? '' : ' c300-indispo') + '">' +
         '<div class="c300-carte-haut"><span class="c300-code">' + (fmt.priorite === 1 ? '⭐ PRIORITAIRE' : 'SOIRÉE') + '</span>' +
@@ -681,6 +694,7 @@
     var fmt = PAR_FORMAT[ui.format];
     if (fmt.compose) return ecranLobbyCompose(fmt);
     if (fmt.zero) return ecranLobbyZero(fmt);
+    if (fmt.duel === 'xi') return ecranLobbyXI(fmt);
     var noms = joueursLocaux();
     while (noms.length < Math.max(2, fmt.min)) noms.push('Joueur ' + (noms.length + 1));
     var f = montrer('<p class="c300-meta">' + esc(ui.univers) + ' · ' + fmt.duree + '</p>' +
@@ -1249,53 +1263,213 @@
     }
   }
 
+  /* ---------- Duels XI / Zéro : section online commune ----------
+     Patron Compose : créer un salon privé 2 joueurs (code à partager)
+     ou rejoindre par code, config emovie_duel_configurer, puis écran
+     salon duel générique. Aucun faux salon si les RPC répondent mal. */
+  function htmlSectionOnlineDuel(prefix, pseudo, reglage) {
+    return '<section class="compose-online duel-online"><h3>🌐 En ligne — duel 2 joueurs, chacun son téléphone</h3>' +
+      '<p class="c300-meta" id="' + prefix + '-on-reglages">' + esc(reglage || '') + '</p>' +
+      '<label>Ton pseudo<input class="rech-input" id="' + prefix + '-on-pseudo" maxlength="20" value="' +
+      esc(pseudo || 'Joueur 1') + '"></label>' +
+      '<button class="btn btn-creer" type="button" id="' + prefix + '-on-creer">Créer un salon (code à partager)</button>' +
+      '<label>Code d’un ami<input class="rech-input" id="' + prefix + '-on-code" maxlength="6" style="text-transform:uppercase" autocomplete="off"></label>' +
+      '<button class="btn btn-rejoindre" type="button" id="' + prefix + '-on-rejoindre">Rejoindre par code</button>' +
+      '<p class="c300-erreur" id="' + prefix + '-on-erreur" role="alert"></p></section>';
+  }
+  function brancherOnlineDuel(f, prefix, fmt, configFn) {
+    function erreur(e) {
+      var z = f.querySelector('#' + prefix + '-on-erreur');
+      if (z) z.textContent = '⚠️ ' + erreurRpcDuel(e);
+    }
+    f.querySelector('#' + prefix + '-on-creer').onclick = function () {
+      if (ui.onlineEnvoi) return;
+      var p = f.querySelector('#' + prefix + '-on-pseudo').value.trim();
+      if (!p) return erreur(new Error('Pseudo requis'));
+      var cfg = configFn();
+      ui.onlineEnvoi = true;
+      verrouiller(f, authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+        return rpc('qiduel_create_room', { p_pseudo: p, p_game_id: 'soiree',
+          p_visibility: 'prive', p_players_min: 2, p_players_max: 2,
+          p_teams_mode: 'individuel', p_variant: fmt.serverId + '|' + cfg.univers,
+          p_round_seconds: 30, p_difficulty: 2 }); })
+        .then(function (r) {
+          ui.online = { roomId: r.room_id || r.id, code: r.code,
+            manches: cfg.tours || 1, hote: true, duel: true, config: cfg };
+          ui.format = fmt.id; ui.univers = cfg.univers;
+          sauverSalonOnline();
+          return rpc('emovie_duel_configurer',
+            { p_room: ui.online.roomId, p_config: cfg })
+            .catch(function (e) { ui.online.erreurInitiale = erreurRpcDuel(e); });
+        })
+        .then(function () { ecranSalonDuelOnline(); }))
+        .catch(erreur)
+        .finally(function () { ui.onlineEnvoi = false; });
+    };
+    f.querySelector('#' + prefix + '-on-rejoindre').onclick = function () {
+      if (ui.onlineEnvoi) return;
+      var p = f.querySelector('#' + prefix + '-on-pseudo').value.trim();
+      var c = f.querySelector('#' + prefix + '-on-code').value.trim().toUpperCase();
+      if (!p) return erreur(new Error('Pseudo requis'));
+      if (!c) return erreur(new Error('Code du salon requis'));
+      ui.onlineEnvoi = true;
+      verrouiller(f, authOnline().then(function (sess) { ui.onlineMe = sess.user && sess.user.id;
+        return rpc('qiduel_join_room', { p_code: c, p_pseudo: p }); })
+        .then(function (r) {
+          ui.online = { roomId: r.room_id || r.id, code: r.code || c,
+            manches: 1, hote: false, duel: true, config: null };
+          ui.format = fmt.id;
+          sauverSalonOnline(); ecranSalonDuelOnline();
+        })).catch(erreur)
+        .finally(function () { ui.onlineEnvoi = false; });
+    };
+  }
+  function chargerScriptSimple(src, suite) {
+    var sc = document.createElement('script'); sc.src = src;
+    sc.onload = function () { suite(true); };
+    sc.onerror = function () { suite(false); };
+    document.body.appendChild(sc);
+  }
+
+  /* ---------- XI à l’aveugle : lobby local + duel en ligne ---------- */
+  function ecranLobbyXI(fmt) {
+    var noms = joueursLocaux();
+    var f = montrer(
+      '<p class="c300-meta">⚽ Le stade · 📱 Même téléphone ou 🌐 duel en ligne</p>' +
+      '<h2 class="compose-titre">🧩 XI à l’aveugle</h2>' +
+      '<p class="compose-sous">11 postes, un par tour. À chaque tour, 4 cartes anonymes : ' +
+      'valeur + année de référence seulement. Tu choisis à l’aveugle, puis tu découvres ' +
+      'ton joueur et ceux que tu as manqués. La meilleure composition gagne.</p>' +
+      '<div class="duel-cartes exemple" aria-hidden="true">' +
+      [['4 M€', '2019'], ['18 M€', '2022'], ['65 M€', '2024'], ['2 M€', '2016']]
+        .map(function (c) {
+          return '<span class="duel-carte"><strong>' + c[0] + '</strong><small>' +
+            c[1] + '</small></span>'; }).join('') + '</div>' +
+      '<p class="c300-meta">Exemple de cartes : la grosse valeur n’est pas toujours le bon choix, l’année compte.</p>' +
+      '<h3>📱 Même téléphone</h3>' +
+      '<div class="compose-noms">' +
+      '<label>Joueur 1<input class="rech-input" id="xi-nom1" maxlength="20" value="' +
+      esc(noms[0] || 'Joueur 1') + '"></label>' +
+      '<label id="xi-nom2-zone">Joueur 2<input class="rech-input" id="xi-nom2" maxlength="20" value="' +
+      esc(noms[1] || 'Joueur 2') + '"></label></div>' +
+      '<label>Joueurs<select class="rech-input" id="xi-nb">' +
+      '<option value="2" selected>2 joueurs</option><option value="1">1 joueur</option></select></label>' +
+      '<p class="c300-erreur" id="xi-erreur" role="alert"></p>' +
+      '<button class="btn btn-creer" type="button" id="xi-lancer">▶ Jouer en local</button>' +
+      htmlSectionOnlineDuel('xi', noms[0],
+        'Réglages du salon : XI à l’aveugle · ⚽ Le stade · 11 postes, choix simultanés en secret.') +
+      '<button class="suggestion" type="button" id="xi-retour">Retour</button>');
+    f.querySelector('#xi-nb').onchange = function () {
+      f.querySelector('#xi-nom2-zone').style.display = this.value === '2' ? '' : 'none'; };
+    f.querySelector('#xi-retour').onclick = ouvrir;
+    f.querySelector('#xi-lancer').onclick = function () {
+      var nb = Number(f.querySelector('#xi-nb').value);
+      var joueurs = [f.querySelector('#xi-nom1').value.trim() || 'Joueur 1'];
+      if (nb === 2) joueurs.push(f.querySelector('#xi-nom2').value.trim() || 'Joueur 2');
+      var lancer = function () {
+        try {
+          ui.session = creerSession({ format: 'xi-aveugle', univers: 'football',
+            joueurs: joueurs, deck: construireDeck('football'), manches: 1 });
+          ui.format = 'xi-aveugle'; ui.univers = 'football';
+          try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
+          ecranPartie();
+        } catch (e) { f.querySelector('#xi-erreur').textContent = '⚠️ ' + e.message; }
+      };
+      chargerPack('football', function () {
+        if (global.EMOVIE_XI_DATA) return lancer();
+        chargerScriptSimple('xi-aveugle-data.js', function () { lancer(); });
+      });
+    };
+    brancherOnlineDuel(f, 'xi', fmt, function () {
+      return { jeu: 'xi', univers: 'football', tours: 11 }; });
+  }
+
+  function htmlGuideZero() {
+    return '<details class="compose-guide"><summary>📖 Règles du jeu</summary><ul>' +
+      '<li><b>But :</b> deviner le vrai nombre (buts, titres, épisodes, recettes… selon l’univers).</li>' +
+      '<li><b>Réponses secrètes et simultanées :</b> chacun répond sur la même question sans voir la réponse de l’autre. Même téléphone : on se passe l’appareil, écran secret.</li>' +
+      '<li><b>Point de manche :</b> le plus proche du vrai nombre marque <b>1 point</b>. Égalité d’écart : <b>1 point chacun</b>.</li>' +
+      '<li><b>Écart total :</b> ton écart s’ajoute aussi à ton total (exact = +0). À égalité de points en fin de partie, le plus petit écart total gagne.</li>' +
+      '<li><b>Manches réglables :</b> de 1 à 10, 3 par défaut. Révélation immédiate après les deux réponses, bouton suite pour enchaîner vite.</li>' +
+      '<li><b>Solo contre l’IA 🤖 :</b> l’IA est étiquetée comme telle. Sa réponse est générée autour du vrai nombre avec un écart aléatoire : parfois proche, parfois loin. Ce n’est pas un faux joueur.</li>' +
+      '<li><b>Duel en ligne 🌐 :</b> 2 joueurs, chacun son téléphone, mêmes règles, réponses secrètes côté serveur jusqu’à la révélation.</li>' +
+      '</ul></details>';
+  }
   function ecranLobbyZero(fmt) {
     var C = composeApi();
     montrer('<h2>🎯 Rapproche du Zéro</h2><p>Chargement…</p>');
     chargerPack(ui.univers, function () {
       var noms = joueursLocaux();
+      var universNom = ui.univers === 'anime' ? '★ L’arène shōnen'
+        : ui.univers === 'cinema' ? '🎬 La salle obscure' : '⚽ Le stade';
       var f = montrer(
-        '<p class="c300-meta">📱 Même téléphone · réponses secrètes</p>' +
+        '<p class="c300-meta">' + universNom + ' · réponses secrètes</p>' +
         '<h2 class="compose-titre">🎯 Rapproche du Zéro</h2>' +
-        '<p class="compose-sous">Devine le vrai nombre. Ton écart s’ajoute à ton score. Le plus petit total gagne.</p>' +
+        '<p class="compose-sous">Devine le vrai nombre. Le plus proche marque 1 point de manche, ' +
+        'ton écart s’ajoute au total. Égalité de manche : 1 point chacun.</p>' +
         '<div class="compose-exemple-zero"><b>Exemple</b><span>Manana a combien de buts en carrière ?</span>' +
         '<span>Joueur A : 30 · Joueur B : 80 · Vrai nombre : 50</span>' +
-        '<span>A prend <b>+20</b>, B prend <b>+30</b>. Exact = +0.</span></div>' +
+        '<span>A prend <b>+20</b> d’écart et <b>1 point</b>, B prend <b>+30</b>. Exact = +0.</span></div>' +
+        '<div class="compose-modes" role="radiogroup" aria-label="Mode">' +
+        '<button type="button" class="compose-mode actif" data-zero-mode="duel">' +
+        '<strong>⚔️ Duel simultané</strong><span>2 joueurs, même téléphone. Réponses secrètes sur la même question, révélation immédiate.</span></button>' +
+        '<button type="button" class="compose-mode" data-zero-mode="ia">' +
+        '<strong>🤖 Solo contre l’IA</strong><span>Tu réponds, l’IA 🤖 répond aussi (écart aléatoire autour du vrai nombre). Pas un faux joueur.</span></button></div>' +
         '<div class="compose-noms">' +
         '<label>Joueur 1<input class="rech-input" id="zero-nom1" maxlength="20" value="' +
         esc(noms[0] || 'Joueur 1') + '"></label>' +
         '<label id="zero-nom2-zone">Joueur 2<input class="rech-input" id="zero-nom2" maxlength="20" value="' +
         esc(noms[1] || 'Joueur 2') + '"></label></div>' +
-        '<label>Joueurs<select class="rech-input" id="zero-nb">' +
-        '<option value="2" selected>2 joueurs</option><option value="1">1 joueur</option></select></label>' +
-        '<label>Tours par joueur<select class="rech-input" id="zero-tours">' +
+        '<label>Manches<select class="rech-input" id="zero-tours">' +
         [1, 2, 3, 4, 5, 7, 10].map(function (n) {
-          return '<option value="' + n + '"' + (n === 3 ? ' selected' : '') + '>' + n + '</option>'; }).join('') +
+          return '<option value="' + n + '"' + (n === 3 ? ' selected' : '') + '>' +
+            n + (n === 1 ? ' manche éclair' : ' manches') + '</option>'; }).join('') +
         '</select></label>' +
+        htmlGuideZero() +
         '<p class="c300-erreur" id="zero-erreur" role="alert"></p>' +
         '<button class="btn btn-creer" type="button" id="zero-lancer">▶ Jouer</button>' +
+        htmlSectionOnlineDuel('zero', noms[0], '') +
         '<button class="suggestion" type="button" id="zero-retour">Retour</button>');
-      f.querySelector('#zero-nb').onchange = function () {
-        f.querySelector('#zero-nom2-zone').style.display = this.value === '2' ? '' : 'none'; };
+      var modeChoisi = 'duel';
+      function majReglagesOnlineZero() {
+        var z = f.querySelector('#zero-on-reglages');
+        if (z) z.textContent = 'Réglages du salon : Rapproche du Zéro · ' + universNom +
+          ' · ' + f.querySelector('#zero-tours').value +
+          ' manches, réponses secrètes simultanées. L’hôte pourra encore changer les manches dans le salon.';
+      }
+      majReglagesOnlineZero();
+      f.querySelector('#zero-tours').onchange = majReglagesOnlineZero;
+      f.querySelectorAll('[data-zero-mode]').forEach(function (b) {
+        b.onclick = function () { modeChoisi = b.dataset.zeroMode;
+          f.querySelectorAll('[data-zero-mode]').forEach(function (x) {
+            x.classList.toggle('actif', x === b); });
+          f.querySelector('#zero-nom2-zone').style.display =
+            modeChoisi === 'duel' ? '' : 'none'; }; });
       f.querySelector('#zero-retour').onclick = ouvrir;
       f.querySelector('#zero-lancer').onclick = function () {
-        var nb = Number(f.querySelector('#zero-nb').value);
         var joueurs = [f.querySelector('#zero-nom1').value.trim() || 'Joueur 1'];
-        if (nb === 2) joueurs.push(f.querySelector('#zero-nom2').value.trim() || 'Joueur 2');
+        if (modeChoisi === 'duel')
+          joueurs.push(f.querySelector('#zero-nom2').value.trim() || 'Joueur 2');
         try {
           ui.zero = C.creerPartieZero({ joueurs: joueurs, univers: ui.univers,
+            mode: modeChoisi,
             tours: Number(f.querySelector('#zero-tours').value),
             questions: C.questionsZero(ui.univers) });
           ui.zeroFmt = fmt; ui.zeroPret = false;
+          try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
           ecranZero();
         } catch (e) { f.querySelector('#zero-erreur').textContent = '⚠️ ' + e.message; }
       };
+      brancherOnlineDuel(f, 'zero', fmt, function () {
+        return { jeu: 'zero', univers: ui.univers,
+          tours: Number(f.querySelector('#zero-tours').value) || 3 }; });
     });
   }
   function htmlScoresZero(s) {
     return '<div class="compose-budgets">' + s.joueurs.map(function (nom, j) {
-      return '<span><b>' + esc(nom) + '</b><strong>' + s.scores[j] +
-        '</strong><small>écart total</small></span>'; }).join('') + '</div>';
+      return '<span><b>' + esc(nom) + '</b><strong>' + (s.points ? s.points[j] : 0) +
+        ' pt' + ((s.points && s.points[j] > 1) ? 's' : '') + '</strong><small>écart total ' +
+        s.scores[j] + '</small></span>'; }).join('') + '</div>';
   }
   function ecranZero() {
     var C = composeApi(), s = ui.zero;
@@ -1310,22 +1484,27 @@
     }
     if (s.phase === 'reveal') {
       var d = s.dernier, q = d.question;
-      var fr = montrer('<p class="c300-meta">Tour ' + (s.tour + 1) + '/' + s.tours + ' · révélation</p>' +
+      var fr = montrer('<p class="c300-meta">Manche ' + (s.tour + 1) + '/' + s.tours +
+        ' · révélation</p>' +
         '<article class="compose-hero zero-hero"><div><h2>' + q.valeur + ' ' + esc(q.unite) + '</h2>' +
         '<p>' + esc(texteJoueur(q.question)) + '</p>' +
         (q.explication ? '<small>' + esc(texteJoueur(q.explication)) + '</small>' : '') + '</div></article>' +
+        (d.egalite ? '<p class="zero-egalite">🤝 Égalité de manche : 1 point chacun !</p>' : '') +
         '<div class="zero-ecarts">' + s.joueurs.map(function (nom, j) {
-          return '<article><b>' + esc(nom) + '</b><span>Réponse : ' + d.reponses[j] +
-            '</span><strong>+' + d.ecarts[j] + '</strong></article>'; }).join('') + '</div>' +
+          var point = d.points && d.points[j];
+          return '<article' + (point ? ' class="zero-point-manche"' : '') + '><b>' + esc(nom) +
+            '</b><span>Réponse : ' + d.reponses[j] + '</span><strong>+' + d.ecarts[j] +
+            '</strong>' + (point ? '<span class="zero-badge-point">+1 point</span>' : '') +
+            '</article>'; }).join('') + '</div>' +
         htmlScoresZero(s) +
         '<button class="btn btn-creer" type="button" id="zero-suite">' +
-        (s.tour + 1 >= s.tours ? 'Voir le verdict' : 'Tour suivant') + '</button>');
+        (s.tour + 1 >= s.tours ? 'Voir le verdict ▶' : 'Manche suivante ▶') + '</button>');
       fr.querySelector('#zero-suite').onclick = function () {
         C.tourSuivantZero(s); ui.zeroPret = false; ecranZero(); };
       return;
     }
     var j = s.repondant, q2 = s.questions[s.tour];
-    if (s.joueurs.length === 2 && !ui.zeroPret) {
+    if (s.mode === 'duel' && s.joueurs.length === 2 && !ui.zeroPret) {
       var fp = montrer('<div class="soiree-pass"><p>📱 Passe le téléphone à</p><h2>' +
         esc(s.joueurs[j]) + '</h2><p>Réponse secrète, les autres regardent ailleurs.</p>' +
         '<button class="btn btn-creer" type="button" id="zero-pret">Je suis ' +
@@ -1333,20 +1512,25 @@
       fp.querySelector('#zero-pret').onclick = function () { ui.zeroPret = true; ecranZero(); };
       return;
     }
-    var f = montrer('<p class="c300-meta">Tour ' + (s.tour + 1) + '/' + s.tours +
-      ' · à ' + esc(s.joueurs[j]) + '</p>' + htmlScoresZero(s) +
+    var f = montrer('<p class="c300-meta">Manche ' + (s.tour + 1) + '/' + s.tours +
+      ' · à ' + esc(s.joueurs[j]) +
+      (s.mode === 'ia' ? ' · contre l’IA 🤖' : '') + '</p>' + htmlScoresZero(s) +
       '<article class="compose-hero zero-hero"><div><h2>' + esc(texteJoueur(q2.question)) + '</h2>' +
-      '<p>Le plus proche du vrai nombre prend le plus petit écart.</p></div></article>' +
+      '<p>Le plus proche du vrai nombre marque 1 point et prend le plus petit écart.</p></div></article>' +
       '<label>Ta réponse en ' + esc(q2.unite || 'nombre') +
       '<input class="rech-input zero-reponse" id="zero-reponse" type="number" min="0" step="any" inputmode="decimal"></label>' +
       '<p class="c300-erreur" id="zero-erreur" role="alert"></p>' +
-      '<button class="btn btn-creer" type="button" id="zero-valider">Valider en secret</button>' +
+      '<button class="btn btn-creer" type="button" id="zero-valider">' +
+      (s.mode === 'ia' ? 'Valider — l’IA répond aussi' : 'Valider en secret') + '</button>' +
       '<button class="suggestion" type="button" id="zero-quitter">Quitter</button>');
     f.querySelector('#zero-quitter').onclick = ouvrir;
     f.querySelector('#zero-valider').onclick = function () {
       try { C.repondreZero(s, j, Number(f.querySelector('#zero-reponse').value));
         ui.zeroPret = false; ecranZero(); }
       catch (e) { f.querySelector('#zero-erreur').textContent = '⚠️ ' + e.message; } };
+    var saisie = f.querySelector('#zero-reponse');
+    if (saisie) saisie.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') f.querySelector('#zero-valider').click(); });
   }
 
   function ecranPartie() {
@@ -1589,7 +1773,7 @@
       if (ui.onlineEnvoi) return; ui.onlineEnvoi = true;
       var room = ui.online && ui.online.roomId;
       var suite = function () { ui.onlineEnvoi = false; ui.online = null;
-        ui.composeSilence = null; sauverSalonOnline(); ouvrir(); };
+        ui.composeSilence = null; ui.duelSilence = null; sauverSalonOnline(); ouvrir(); };
       if (room) rpc('qiduel_leave_room', { p_room: room })
         .catch(function () {}).then(suite);
       else suite();
@@ -1624,7 +1808,8 @@
       if (ui.online) global.localStorage.setItem('emovie-soiree-salon', JSON.stringify({
         roomId: ui.online.roomId, code: ui.online.code, manches: ui.online.manches,
         format: ui.format, univers: ui.univers,
-        compose: !!ui.online.compose, config: ui.online.config || null }));
+        compose: !!ui.online.compose, duel: !!ui.online.duel,
+        config: ui.online.config || null }));
       else global.localStorage.removeItem('emovie-soiree-salon');
     } catch (e) {}
   }
@@ -1648,6 +1833,17 @@
         ui.online = { roomId: info.roomId, code: info.code, manches: info.manches || 1,
           hote: false, compose: true, config: info.config || null };
         sauverSalonOnline(); ecranSalonComposeOnline(); return;
+      }
+      /* Duel XI/Zéro : variante xi-aveugle|football ou
+         rapproche-zero|<univers>, ou reprise sauvée duel:true. */
+      if (fmt.duel || info.duel) {
+        var cfgDuel = info.config && info.config.jeu ? info.config
+          : configDuelOnline(fmt.duel || (info.config && info.config.jeu),
+              ui.univers, info.manches);
+        ui.online = { roomId: info.roomId, code: info.code,
+          manches: cfgDuel.tours || info.manches || 1,
+          hote: false, duel: true, config: cfgDuel };
+        sauverSalonOnline(); ecranSalonDuelOnline(); return;
       }
       ui.online = { roomId: info.roomId, code: info.code, manches: info.manches || 3,
         hote: false };
@@ -1859,6 +2055,10 @@
       if (roomSnap.code) o.code = roomSnap.code;
       var partsVar = String(roomSnap.variant || '').split('|');
       var fmtVar = formatDepuisServeur(partsVar[0]);
+      if (fmtVar && fmtVar.duel) { o.compose = false; o.duel = true;
+        if (!o.config || !o.config.jeu)
+          o.config = configDuelOnline(fmtVar.duel, partsVar[1], o.manches);
+        sauverSalonOnline(); ecranSalonDuelOnline(); return; }
       if (fmtVar && !fmtVar.compose && !o.compose) { ecranSalonOnline(); return; }
       var universVar = ['football', 'anime', 'cinema'].indexOf(partsVar[1]) >= 0
         ? partsVar[1] : ui.univers;
@@ -2312,6 +2512,497 @@
       if (b) b.onclick = fermer;
     });
   }
+  /* ---------- Duels XI / Zéro online réel (emovie_duel_*) ----------
+     Autorité serveur : config {jeu, univers, tours}, tirages, cartes,
+     réponses secrètes, révélations et verdict viennent de l’état filtré
+     emovie_duel_etat. Le client rend et envoie des actions avec
+     action_id unique. Aucun faux salon : erreur affichée telle quelle. */
+  function erreurRpcDuel(e) {
+    var m = erreurJoueur(e);
+    return /bientôt/.test(m)
+      ? 'Duel en ligne bientôt ; le local même téléphone marche déjà.'
+      : m;
+  }
+  function configDuelOnline(jeu, univers, tours) {
+    jeu = jeu === 'zero' ? 'zero' : 'xi';
+    return { jeu: jeu,
+      univers: jeu === 'xi' ? 'football'
+        : (['football', 'anime', 'cinema'].indexOf(univers) >= 0 ? univers : 'football'),
+      tours: jeu === 'xi' ? 11
+        : ([1, 2, 3, 4, 5, 7, 10].indexOf(Number(tours)) >= 0 ? Number(tours) : 3) };
+  }
+  function valeurParJoueurDuel(cont, joueur, index) {
+    if (cont == null) return null;
+    if (Array.isArray(cont)) {
+      var parUid = cont.filter(function (x) {
+        return x && typeof x === 'object' &&
+          String(x.user_id || x.id || '') === String(joueur.id); })[0];
+      return parUid !== undefined ? parUid : cont[index];
+    }
+    if (typeof cont === 'object') {
+      if (cont[joueur.id] !== undefined) return cont[joueur.id];
+      if (cont[index] !== undefined) return cont[index];
+      if (cont[String(index)] !== undefined) return cont[String(index)];
+    }
+    return null;
+  }
+  function nombreDuel(v) {
+    if (v == null) return null;
+    if (typeof v === 'object') v = v.valeur != null ? v.valeur
+      : v.points != null ? v.points : v.ecart != null ? v.ecart
+      : v.reponse != null ? v.reponse : v.score;
+    return isFinite(Number(v)) ? Number(v) : null;
+  }
+  function htmlCompositionsDuel(xi, joueurs) {
+    var comps = (xi && xi.compositions) || {};
+    return '<div class="compose-recap compact duel-compositions">' + joueurs.map(function (j) {
+      var liste = valeurParJoueurDuel(comps, j, j.index) || [];
+      var slots = liste.map(function (e) {
+        return '<li><span><b>' + esc(e.nom || e.label || '—') + '</b><small>' +
+          esc(e.label || e.poste || '') +
+          (e.club ? ' · ' + esc(e.club) : '') +
+          (e.valeur != null ? ' · ' + e.valeur + ' M€' : '') +
+          (e.annee ? ' · ' + e.annee : '') + '</small></span></li>';
+      }).join('');
+      for (var i = liste.length; i < 11; i++)
+        slots += '<li class="compose-vide"><span>Poste libre</span></li>';
+      return '<article class="compose-carte"><h3>' + esc(j.pseudo) +
+        (j.moi ? ' (toi)' : '') + ' <small>' + liste.length + '/11</small></h3><ol>' +
+        slots + '</ol></article>';
+    }).join('') + '</div>';
+  }
+  function htmlScoresDuelXi(xi, joueurs) {
+    if (!xi || !xi.scores) return '';
+    return '<div class="compose-budgets">' + joueurs.map(function (j) {
+      var v = nombreDuel(valeurParJoueurDuel(xi.scores, j, j.index));
+      return '<span><b>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') +
+        '</b><strong>' + (v == null ? '—' : v) + '</strong><small>score XI</small></span>';
+    }).join('') + '</div>';
+  }
+  function htmlScoresDuelZero(zero, joueurs) {
+    if (!zero || (!zero.points && !zero.scores_ecarts)) return '';
+    return '<div class="compose-budgets">' + joueurs.map(function (j) {
+      var pts = nombreDuel(valeurParJoueurDuel(zero.points, j, j.index));
+      var ec = nombreDuel(valeurParJoueurDuel(zero.scores_ecarts, j, j.index));
+      return '<span><b>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') +
+        '</b><strong>' + (pts == null ? 0 : pts) + ' pt' + (pts > 1 ? 's' : '') +
+        '</strong><small>écart total ' + (ec == null ? 0 : ec) + '</small></span>';
+    }).join('') + '</div>';
+  }
+  function texteVerdictDuel(verdict, joueurs) {
+    if (!verdict) return '';
+    if (typeof verdict === 'string') return verdict;
+    if (verdict.texte) return verdict.texte;
+    if (verdict.egalite) return 'Égalité ! Revanche obligatoire.';
+    var g = verdict.gagnant;
+    if (g != null) {
+      var j = joueurs.filter(function (x) {
+        return String(x.id) === String(g) || x.index === g; })[0];
+      if (j) return j.pseudo + ' gagne le duel !';
+    }
+    return '';
+  }
+  function signatureDuelOnline(snap, etat) {
+    var room = (snap && snap.room) || {};
+    var xi = (etat && etat.xi) || {}, zero = (etat && etat.zero) || {};
+    return JSON.stringify([room.status || (snap && snap.statut),
+      etat && etat.version != null ? etat.version : etat,
+      etat && etat.phase, etat && etat.jeu, etat && etat.tour,
+      etat && etat.manche, etat && etat.config,
+      xi.j_ai_choisi, xi.adversaire_a_choisi,
+      zero.j_ai_repondu, zero.adversaire_a_repondu,
+      ((snap && (snap.players || snap.joueurs)) || []).map(function (j) {
+        return [j.pseudo, j.ready || j.pret, j.role, j.connection || j.connexion]; }),
+      ((etat && etat.joueurs) || []).map(function (j) {
+        return [j.pseudo, j.pret, j.role, j.connexion]; })]);
+  }
+  function ecranSalonDuelOnline() {
+    var o = ui.online;
+    if (!o) return;
+    if (ui.timer) clearInterval(ui.timer);
+    ui.duelEnvoi = false;
+    var gen = ++ui.onlineGen;
+    var saisiesAvant = {};
+    ['duel-on-reponse', 'duel-on-univers', 'duel-on-tours'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) saisiesAvant[id] = el.value; });
+    var reponseFocus = document.activeElement &&
+      document.activeElement.id === 'duel-on-reponse';
+    authOnline().then(function (sess) {
+      ui.onlineMe = (sess.user && sess.user.id) || ui.onlineMe;
+      return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+        rpc('emovie_duel_etat', { p_room: o.roomId })
+          .catch(function (e) { return { erreur: erreurRpcDuel(e) }; })]);
+    }).then(function (res) {
+      if (gen !== ui.onlineGen || ui.online !== o) return;
+      var snap = res[0], etat = res[1] || {};
+      var roomSnap = snap.room || {};
+      if (snap.me) ui.onlineMe = snap.me;
+      o.statut = roomSnap.status || snap.statut;
+      if (statutFermeOnline(o.statut)) {
+        ecranSortieOnline(o.code || roomSnap.code, o.statut); return; }
+      if (roomSnap.code) o.code = roomSnap.code;
+      var partsVar = String(roomSnap.variant || '').split('|');
+      var fmtVar = formatDepuisServeur(partsVar[0]);
+      if (fmtVar && fmtVar.compose) {
+        o.duel = false; o.compose = true; sauverSalonOnline();
+        ecranSalonComposeOnline(); return; }
+      if (fmtVar && !fmtVar.duel) {
+        o.duel = false; sauverSalonOnline(); ecranSalonOnline(); return; }
+      var universVar = ['football', 'anime', 'cinema'].indexOf(partsVar[1]) >= 0
+        ? partsVar[1] : ui.univers;
+      var cfgBrute = etat.config || o.config || {};
+      var jeu = etat.jeu || cfgBrute.jeu ||
+        (fmtVar && fmtVar.duel) ||
+        (PAR_FORMAT[ui.format] && PAR_FORMAT[ui.format].duel) || 'xi';
+      var cfg = configDuelOnline(jeu, cfgBrute.univers || universVar, cfgBrute.tours);
+      o.config = cfg; o.duel = true;
+      ui.univers = cfg.univers;
+      ui.format = cfg.jeu === 'zero' ? 'rapproche-zero' : 'xi-aveugle';
+      var fmt = PAR_FORMAT[ui.format];
+      sauverSalonOnline();
+      var parIdJoueur = {};
+      (snap.players || snap.joueurs || []).forEach(function (j, i) {
+        parIdJoueur[j.user_id || j.id] = { id: j.user_id || j.id, pseudo: j.pseudo,
+          index: i, pret: !!(j.ready || j.pret), role: j.role,
+          connexion: j.connection || j.connexion }; });
+      (etat.joueurs || []).forEach(function (j, i) {
+        var id = j.user_id || j.id;
+        var base = parIdJoueur[id] || {};
+        parIdJoueur[id] = { id: id, pseudo: j.pseudo || base.pseudo,
+          index: j.index != null ? j.index : (base.index != null ? base.index : i),
+          moi: j.moi === true, pret: j.pret != null ? !!j.pret : !!base.pret,
+          role: j.role || base.role,
+          connexion: j.connexion != null ? j.connexion : base.connexion }; });
+      var joueurs = Object.keys(parIdJoueur).map(function (k) { return parIdJoueur[k]; })
+        .sort(function (a, b) { return a.index - b.index; });
+      joueurs.forEach(function (j) {
+        j.moi = j.moi || (ui.onlineMe != null && String(j.id) === String(ui.onlineMe));
+        j.absent = j.connexion === false ||
+          ['absent', 'deconnecte', 'déconnecté', 'offline', 'hors-ligne']
+            .indexOf(String(j.connexion || '').toLowerCase()) >= 0; });
+      var moi = joueurs.filter(function (j) { return j.moi; })[0] || null;
+      var hote = moi ? moi.role === 'hote' : !!o.hote;
+      o.hote = hote;
+      var autre = joueurs.filter(function (j) { return !j.moi; })[0] || null;
+      var phase = etat.erreur ? 'erreur' : (etat.phase || 'configuration');
+      var universNom = cfg.univers === 'anime' ? '★ L’arène shōnen'
+        : cfg.univers === 'cinema' ? '🎬 La salle obscure' : '⚽ Le stade';
+      var toursTotal = etat.tours_total || cfg.tours;
+      var tourAffiche = Math.max(1, Math.min(toursTotal, Number(etat.tour) || 1));
+      var xi = etat.xi || {}, zero = etat.zero || {};
+      function pseudoUid(uid) {
+        var j = joueurs.filter(function (x) { return String(x.id) === String(uid); })[0];
+        return j ? j.pseudo : 'Joueur';
+      }
+      var corps = '<p class="c300-meta">🌐 Salon en ligne · ' + esc(fmt.nom) + ' · ' +
+        universNom +
+        (['choix', 'reponse', 'revelation'].indexOf(phase) >= 0
+          ? ' · ' + (cfg.jeu === 'xi' ? 'Poste ' : 'Manche ') + tourAffiche + '/' + toursTotal : '') +
+        (etat.manche > 1 ? ' · Manche ' + etat.manche : '') + '</p>' +
+        '<h2>Code <span class="c300-code-salon">' + esc(o.code || '') + '</span></h2>' +
+        '<ul class="liste-joueurs">' + joueurs.map(function (j) {
+          return '<li>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') +
+            (j.role === 'hote' ? ' · 👑 hôte' : '') +
+            (j.pret ? ' · ✅ prêt' : ' · pas prêt') +
+            (j.absent ? ' · absent' : '') + '</li>'; }).join('') + '</ul>' +
+        '<p class="c300-meta">Réglages : ' + esc(fmt.nom) + ' · ' + universNom + ' · ' +
+        (cfg.jeu === 'xi' ? '11 postes, choix simultanés en secret'
+          : cfg.tours + ' manches, réponses secrètes simultanées') + '</p>';
+      if (o.erreurInitiale) corps += '<p class="salon-alerte">⚠️ ' +
+        esc(o.erreurInitiale) + '</p>';
+      if (phase === 'erreur') {
+        corps += '<p class="salon-alerte">⚠️ ' + esc(etat.erreur) + '</p>' +
+          '<p>Le salon existe, mais le duel en ligne ne répond pas encore. ' +
+          'Réessaie dans un instant ou joue en local même téléphone.</p>';
+      } else if (phase === 'configuration' || phase === 'aucune') {
+        corps += '<p>Partage le code : 2 joueurs, chacun son téléphone. ' +
+          'Tout le monde se déclare prêt, puis l’hôte lance.</p>' +
+          '<button class="btn btn-local" type="button" id="duel-on-pret">' +
+          (moi && moi.pret ? '✅ Prêt — retirer' : 'Je suis prêt') + '</button>';
+        if (hote) {
+          corps += '<h3>Réglages de l’hôte</h3>';
+          if (cfg.jeu === 'zero') {
+            corps += '<label>Univers<select class="rech-input" id="duel-on-univers">' +
+              [['football', '⚽ Le stade'], ['anime', '★ L’arène shōnen'],
+               ['cinema', '🎬 La salle obscure']].map(function (u) {
+                return '<option value="' + u[0] + '"' +
+                  (cfg.univers === u[0] ? ' selected' : '') + '>' + u[1] + '</option>'; }).join('') +
+              '</select></label>' +
+              '<label>Manches<select class="rech-input" id="duel-on-tours">' +
+              [1, 2, 3, 4, 5, 7, 10].map(function (n) {
+                return '<option value="' + n + '"' + (cfg.tours === n ? ' selected' : '') +
+                  '>' + n + (n === 1 ? ' manche éclair' : ' manches') + '</option>'; }).join('') +
+              '</select></label>';
+          } else {
+            corps += '<p class="c300-meta">⚽ Football uniquement · 11 postes.</p>';
+          }
+          corps += '<button class="btn btn-local" type="button" id="duel-on-appliquer">' +
+            'Appliquer les réglages</button>' +
+            '<button class="btn btn-creer" type="button" id="duel-on-lancer">' +
+            '▶ Lancer le duel</button>';
+        } else {
+          corps += '<p class="c300-meta">⏳ En attente de l’hôte : il peut encore ' +
+            'changer les réglages avant le lancement.</p>';
+        }
+      } else if (phase === 'choix' && cfg.jeu === 'xi') {
+        corps += htmlScoresDuelXi(xi, joueurs) +
+          '<h2 class="compose-tour">' + esc(xi.label || xi.poste || 'Poste') + '</h2>' +
+          '<p class="compose-sous">Choisis une carte à l’aveugle : valeur + année de référence seulement. ' +
+          'Ton choix reste secret jusqu’à la révélation.</p>' +
+          '<div class="duel-cartes">' + (xi.cartes || []).map(function (c, i) {
+            return '<button type="button" class="duel-carte" data-duel-choix="' + i + '"' +
+              (xi.j_ai_choisi ? ' disabled' : '') + '><strong>' + esc(c.valeur) +
+              ' M€</strong><small>' + esc(c.annee) + '</small></button>'; }).join('') + '</div>';
+        if (xi.j_ai_choisi && !xi.adversaire_a_choisi)
+          corps += '<p class="c300-indice">✅ Choix envoyé. En attente de ' +
+            esc(autre ? autre.pseudo : 'ton adversaire') + '…</p>';
+        else if (!xi.j_ai_choisi && xi.adversaire_a_choisi)
+          corps += '<p class="c300-indice">⚡ ' + esc(autre ? autre.pseudo : 'Ton adversaire') +
+            ' a choisi ! À toi de trancher.</p>';
+        else if (xi.j_ai_choisi && xi.adversaire_a_choisi)
+          corps += '<p class="c300-meta">⏳ Révélation en cours…</p>';
+        corps += htmlCompositionsDuel(xi, joueurs);
+      } else if (phase === 'reponse' && cfg.jeu === 'zero') {
+        corps += htmlScoresDuelZero(zero, joueurs) +
+          '<article class="compose-hero zero-hero"><div><h2>' +
+          esc(texteJoueur(zero.question || '')) + '</h2>' +
+          '<p>Réponse secrète et simultanée : le plus proche marque 1 point, ' +
+          'ton écart s’ajoute au total.</p></div></article>';
+        if (zero.j_ai_repondu) {
+          corps += '<p class="c300-indice">✅ Réponse envoyée en secret. ' +
+            (zero.adversaire_a_repondu ? 'Révélation en cours…'
+              : 'En attente de ' + esc(autre ? autre.pseudo : 'ton adversaire') + '…') + '</p>';
+        } else {
+          if (zero.adversaire_a_repondu)
+            corps += '<p class="c300-indice">⚡ ' +
+              esc(autre ? autre.pseudo : 'Ton adversaire') + ' a répondu ! À toi.</p>';
+          corps += '<label>Ta réponse en ' + esc(zero.unite || 'nombre') +
+            '<input class="rech-input zero-reponse" id="duel-on-reponse" type="number" ' +
+            'min="0" step="any" inputmode="decimal"></label>' +
+            '<button class="btn btn-creer" type="button" id="duel-on-valider">' +
+            'Valider en secret</button>';
+        }
+      } else if (phase === 'revelation' && cfg.jeu === 'xi') {
+        var rev = xi.revelation || {}, choixRev = rev.choix || {};
+        corps += '<h2 class="compose-tour">✨ Révélation — ' +
+          esc(xi.label || xi.poste || '') + '</h2>' +
+          '<div class="zero-ecarts">' + joueurs.map(function (j) {
+            var e = valeurParJoueurDuel(choixRev, j, j.index) || {};
+            return '<article><b>' + esc(j.pseudo) + (j.moi ? ' (toi)' : '') + '</b>' +
+              '<span>' + esc(e.nom || '—') + '</span><strong>' +
+              (e.valeur != null ? esc(e.valeur) + ' M€' : '—') + '</strong>' +
+              '<small>' + esc(e.label || e.poste || '') +
+              (e.club ? ' · ' + esc(e.club) : '') +
+              (e.annee ? ' · ' + esc(e.annee) : '') + '</small></article>'; }).join('') + '</div>';
+        if ((rev.manques || []).length)
+          corps += '<h3>Ce que vous avez manqué</h3><ul class="liste-joueurs">' +
+            rev.manques.map(function (e) {
+              return '<li>' + esc(e.nom || '—') + ' · ' + esc(e.club || '') +
+                ' · ' + esc(e.valeur) + ' M€ · ' + esc(e.annee) + '</li>'; }).join('') + '</ul>';
+        corps += htmlScoresDuelXi(xi, joueurs) + htmlCompositionsDuel(xi, joueurs) +
+          '<button class="btn btn-creer" type="button" id="duel-on-continuer">' +
+          (tourAffiche >= toursTotal ? 'Voir le verdict ▶' : 'Poste suivant ▶') + '</button>';
+      } else if (phase === 'revelation' && cfg.jeu === 'zero') {
+        var zr = zero.revelation || {};
+        var pointsManche = joueurs.map(function (j) {
+          return nombreDuel(valeurParJoueurDuel(zr.points_manche, j, j.index)) || 0; });
+        var egaliteManche = pointsManche.filter(function (p) { return p > 0; }).length > 1;
+        corps += '<article class="compose-hero zero-hero"><div><h2>' +
+          esc(zr.valeur) + ' ' + esc(zero.unite || zr.unite || '') + '</h2>' +
+          '<p>' + esc(texteJoueur(zero.question || '')) + '</p>' +
+          (zr.explication ? '<small>' + esc(texteJoueur(zr.explication)) + '</small>' : '') +
+          '</div></article>' +
+          (egaliteManche ? '<p class="zero-egalite">🤝 Égalité de manche : 1 point chacun !</p>' : '') +
+          '<div class="zero-ecarts">' + joueurs.map(function (j) {
+            var rep = nombreDuel(valeurParJoueurDuel(zr.reponses, j, j.index));
+            var ec = nombreDuel(valeurParJoueurDuel(zr.ecarts, j, j.index));
+            var pt = pointsManche[j.index];
+            return '<article' + (pt ? ' class="zero-point-manche"' : '') + '><b>' +
+              esc(j.pseudo) + (j.moi ? ' (toi)' : '') + '</b><span>Réponse : ' +
+              (rep == null ? '—' : rep) + '</span><strong>+' +
+              (ec == null ? '—' : ec) + '</strong>' +
+              (pt ? '<span class="zero-badge-point">+1 point</span>' : '') +
+              '</article>'; }).join('') + '</div>' +
+          htmlScoresDuelZero(zero, joueurs) +
+          '<button class="btn btn-creer" type="button" id="duel-on-continuer">' +
+          (tourAffiche >= toursTotal ? 'Voir le verdict ▶' : 'Manche suivante ▶') + '</button>';
+      } else if (phase === 'fini' || phase === 'abandon') {
+        var verdictTexte = texteVerdictDuel(
+          cfg.jeu === 'xi' ? (xi.verdict || etat.verdict) : (zero.verdict || etat.verdict),
+          joueurs);
+        corps += '<h2>' + (phase === 'abandon' ? '🏳️ Duel abandonné'
+            : '🏆 ' + esc(verdictTexte || 'Duel terminé !')) + '</h2>';
+        if (phase === 'abandon' && verdictTexte)
+          corps += '<p>' + esc(verdictTexte) + '</p>';
+        if (cfg.jeu === 'xi')
+          corps += htmlScoresDuelXi(xi, joueurs) + htmlCompositionsDuel(xi, joueurs);
+        else corps += htmlScoresDuelZero(zero, joueurs);
+        corps += hote
+          ? '<button class="btn btn-creer" type="button" id="duel-on-revanche">' +
+            'Revanche, mêmes réglages</button>'
+          : '<p class="c300-meta">⏳ En attente de l’hôte pour la revanche…</p>';
+      } else {
+        corps += '<p class="c300-meta">⏳ Duel en cours, synchronisation…</p>';
+      }
+      if (['choix', 'reponse', 'revelation'].indexOf(phase) >= 0) {
+        var silenceMs = ui.duelSilence &&
+          ui.duelSilence.cle === signatureDuelOnline(snap, etat)
+          ? Date.now() - ui.duelSilence.depuis : 0;
+        if (hote && autre && (autre.absent || silenceMs >= 60000))
+          corps += '<button class="suggestion" type="button" id="duel-on-forcer">' +
+            'Forcer : ' + esc(autre.pseudo) +
+            (autre.absent ? ' est absent' : ' ne répond plus depuis 60 s') + '</button>';
+        corps += '<button class="suggestion" type="button" id="duel-on-abandonner">' +
+          'Abandonner le duel</button>';
+      }
+      corps += '<p class="c300-erreur" id="duel-on-erreur" role="alert"></p>' +
+        '<p class="c300-meta" data-poll-erreur role="status">' +
+        esc(ui.pollErreur || '') + '</p>' +
+        '<button class="suggestion" type="button" id="duel-on-refresh">Actualiser</button>' +
+        '<button class="fermer" type="button" id="duel-on-quitter">Quitter le salon</button>';
+      var f = montrer(corps);
+      Object.keys(saisiesAvant).forEach(function (id) {
+        var el = f.querySelector('#' + id);
+        if (el && saisiesAvant[id] !== '') el.value = saisiesAvant[id]; });
+      if (reponseFocus) { var rf = f.querySelector('#duel-on-reponse');
+        if (rf) { rf.focus({ preventScroll: true });
+          try { rf.setSelectionRange(rf.value.length, rf.value.length); } catch (e) {} } }
+      function erreur(e) { ui.duelEnvoi = false;
+        var z = f.querySelector('#duel-on-erreur');
+        if (z) z.textContent = '⚠️ ' + erreurRpcDuel(e); }
+      function agir(action) {
+        if (ui.duelEnvoi || ui.onlineEnvoi) return;
+        ui.duelEnvoi = true; ui.onlineEnvoi = true;
+        action.action_id = actionIdCompose();
+        verrouiller(f, rpc('emovie_duel_agir', { p_room: o.roomId, p_action: action }))
+          .then(function () { ui.duelSilence = null; ui.duelForcerCle = null;
+            ecranSalonDuelOnline(); })
+          .catch(erreur)
+          .finally(function () { ui.duelEnvoi = false; ui.onlineEnvoi = false; });
+      }
+      function agirSimple(promesseFn) {
+        if (ui.onlineEnvoi) return;
+        ui.onlineEnvoi = true;
+        verrouiller(f, promesseFn())
+          .then(function () { ecranSalonDuelOnline(); })
+          .catch(erreur)
+          .finally(function () { ui.onlineEnvoi = false; });
+      }
+      function configFormulaire() {
+        var u = f.querySelector('#duel-on-univers');
+        var t = f.querySelector('#duel-on-tours');
+        return configDuelOnline(cfg.jeu, u ? u.value : cfg.univers,
+          t ? t.value : cfg.tours);
+      }
+      var pret = f.querySelector('#duel-on-pret');
+      if (pret) pret.onclick = function () {
+        agirSimple(function () {
+          return rpc('qiduel_set_ready', { p_room: o.roomId, p_ready: !(moi && moi.pret) }); }); };
+      var appliquer = f.querySelector('#duel-on-appliquer');
+      if (appliquer) appliquer.onclick = function () {
+        var nouveau = configFormulaire();
+        agirSimple(function () {
+          return rpc('emovie_duel_configurer', { p_room: o.roomId, p_config: nouveau })
+            .then(function () { o.config = nouveau; o.erreurInitiale = null; }); }); };
+      var lancer = f.querySelector('#duel-on-lancer');
+      if (lancer) lancer.onclick = function () {
+        if (ui.onlineEnvoi) return;
+        if (joueurs.length < 2)
+          return erreur(new Error('Il faut 2 joueurs dans le salon avant de lancer.'));
+        if (!joueurs.every(function (j) { return j.pret || j.role === 'hote'; }))
+          return erreur(new Error('Les 2 joueurs doivent se déclarer prêts avant le lancement.'));
+        var nouveau = configFormulaire();
+        agirSimple(function () {
+          return rpc('emovie_duel_configurer', { p_room: o.roomId, p_config: nouveau })
+            .then(function () {
+              o.config = nouveau; o.erreurInitiale = null;
+              return o.statut === 'lobby'
+                ? rpc('qiduel_start_game', { p_room: o.roomId }) : null; })
+            .then(function () {
+              return rpc('emovie_duel_demarrer',
+                { p_room: o.roomId, p_config: nouveau }); }); }); };
+      var revanche = f.querySelector('#duel-on-revanche');
+      if (revanche) revanche.onclick = function () {
+        agirSimple(function () {
+          return rpc('emovie_duel_demarrer', { p_room: o.roomId, p_config: cfg }); }); };
+      f.querySelectorAll('[data-duel-choix]').forEach(function (b) {
+        b.onclick = function () {
+          agir({ type: 'choix', choix: Number(b.dataset.duelChoix) }); }; });
+      var valider = f.querySelector('#duel-on-valider');
+      if (valider) valider.onclick = function () {
+        var v = Number(f.querySelector('#duel-on-reponse').value);
+        if (!isFinite(v) || v < 0)
+          return erreur(new Error('Entre un nombre positif'));
+        agir({ type: 'reponse', valeur: v }); };
+      var saisie = f.querySelector('#duel-on-reponse');
+      if (saisie) saisie.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && valider) valider.click(); });
+      var continuer = f.querySelector('#duel-on-continuer');
+      if (continuer) continuer.onclick = function () { agir({ type: 'continuer' }); };
+      var forcer = f.querySelector('#duel-on-forcer');
+      if (forcer) forcer.onclick = function () {
+        var sous = phase === 'choix' ? { type: 'choix', choix: 0 }
+          : phase === 'reponse' ? { type: 'reponse', valeur: 0 }
+          : { type: 'continuer' };
+        agir({ type: 'forcer', action: sous }); };
+      var abandonner = f.querySelector('#duel-on-abandonner');
+      if (abandonner) abandonner.onclick = function () {
+        if (!global.confirm || global.confirm('Abandonner le duel ?'))
+          agir({ type: 'abandonner' }); };
+      f.querySelector('#duel-on-refresh').onclick = function () {
+        if (!ui.onlineEnvoi) ecranSalonDuelOnline(); };
+      f.querySelector('#duel-on-quitter').onclick = function () {
+        if (ui.onlineEnvoi) return; ui.onlineEnvoi = true;
+        arreterPollOnline();
+        verrouiller(f, rpc('qiduel_leave_room', { p_room: o.roomId })
+          .catch(function () {}))
+          .then(function () { ui.onlineEnvoi = false; ui.online = null;
+            ui.duelSilence = null; sauverSalonOnline(); ouvrir(); }); };
+      var signature = signatureDuelOnline(snap, etat);
+      if (!ui.duelSilence || ui.duelSilence.cle !== signature)
+        ui.duelSilence = { cle: signature, depuis: Date.now() };
+      ui.timer = setInterval(function () {
+        if (!ui.online || !ui.online.duel) return;
+        pollTickOnline(function () {
+          return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
+            rpc('emovie_duel_etat', { p_room: o.roomId })]).then(function (r) {
+            var sig2 = signatureDuelOnline(r[0], r[1]);
+            rpc('qiduel_heartbeat', { p_room: o.roomId }).catch(function () {});
+            if (sig2 !== signature) {
+              ui.duelSilence = { cle: sig2, depuis: Date.now() };
+              ui.duelForcerCle = null;
+              ecranSalonDuelOnline();
+            } else if (Date.now() - ui.duelSilence.depuis >= 60000 &&
+                ui.duelForcerCle !== signature &&
+                !document.querySelector('#duel-on-forcer')) {
+              ui.duelForcerCle = signature;
+              ecranSalonDuelOnline();
+            }
+          });
+        });
+      }, 2000);
+      if (ui.onlineFocus) { document.removeEventListener('visibilitychange', ui.onlineFocus);
+        global.removeEventListener('focus', ui.onlineFocus); }
+      ui.onlineFocus = function () {
+        if (ui.online && ui.online.duel && ui.feuille &&
+            ui.feuille.classList.contains('ouvert') && !ui.pollEnCours &&
+            document.visibilityState !== 'hidden') ecranSalonDuelOnline(); };
+      document.addEventListener('visibilitychange', ui.onlineFocus);
+      global.addEventListener('focus', ui.onlineFocus);
+    }).catch(function (e) {
+      if (gen !== ui.onlineGen || ui.online !== o) return;
+      montrer('<h2>🌐 Salon duel</h2><p role="alert">⚠️ ' + esc(erreurRpcDuel(e)) +
+        '</p><button class="suggestion" type="button" id="duel-on-oublier">' +
+        'Oublier ce salon</button>' +
+        '<button class="fermer" type="button" id="duel-on-fermer">Fermer</button>');
+      var oublier = document.querySelector('#duel-on-oublier');
+      if (oublier) oublier.onclick = function () {
+        ui.online = null; sauverSalonOnline(); ouvrir(); };
+      var b = document.querySelector('#duel-on-fermer');
+      if (b) b.onclick = fermer;
+    });
+  }
   function ecranSalonOnline() {
     var o = ui.online, fmt = PAR_FORMAT[ui.format];
     if (!o) return;
@@ -2348,6 +3039,9 @@
       if (etat.univers) ui.univers = etat.univers;
       if (fmt.compose) { o.compose = true; sauverSalonOnline();
         ecranSalonComposeOnline(); return; }
+      if (fmt.duel) { o.duel = true;
+        if (!o.config) o.config = configDuelOnline(fmt.duel, ui.univers, o.manches);
+        sauverSalonOnline(); ecranSalonDuelOnline(); return; }
       sauverSalonOnline();
       var joueursSnap = snap.players || snap.joueurs || [];
       var moiSnap = joueursSnap.filter(function (j) {
@@ -2548,7 +3242,7 @@
           return [j.id, j.a_repondu, j.score]; }),
         joueursSnap.map(function (j) { return [j.pseudo, j.ready || j.pret, j.role]; })]);
       ui.timer = setInterval(function () {
-        if (!ui.online || ui.online.compose) return;
+        if (!ui.online || ui.online.compose || ui.online.duel) return;
         pollTickOnline(function () {
           return Promise.all([rpc('qiduel_room_snapshot', { p_room: o.roomId }),
             rpc('emovie_soiree_etat', { p_room: o.roomId })]).then(function (r) {
@@ -2568,7 +3262,7 @@
       if (ui.onlineFocus) { document.removeEventListener('visibilitychange', ui.onlineFocus);
         global.removeEventListener('focus', ui.onlineFocus); }
       ui.onlineFocus = function () {
-        if (ui.online && !ui.online.compose && ui.feuille &&
+        if (ui.online && !ui.online.compose && !ui.online.duel && ui.feuille &&
             ui.feuille.classList.contains('ouvert') && !ui.pollEnCours &&
             document.visibilityState !== 'hidden') ecranSalonOnline(); };
       document.addEventListener('visibilitychange', ui.onlineFocus);
@@ -2588,7 +3282,8 @@
     classement: classement, actionAuto: actionAuto, scoreEncheres: scoreEncheres,
     scoreAssignation: scoreAssignation, scoreRisque: scoreRisque, ressemblance: ressemblance,
     scoreClassement: scoreClassement, scoreMercato: scoreMercato, ouvrir: ouvrir, fermer: fermer,
-    onlineDispo: onlineDispo, ouvrirSalonOnline: ouvrirSalonOnline, compose: global.EMOVIE_COMPOSE || null };
+    onlineDispo: onlineDispo, ouvrirSalonOnline: ouvrirSalonOnline,
+    configDuelOnline: configDuelOnline, compose: global.EMOVIE_COMPOSE || null };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_SOIREE = api;
 })(typeof window !== 'undefined' ? window : globalThis);

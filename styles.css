@@ -673,3 +673,22 @@ body.anim-reduites{scroll-behavior:auto}
 @media(prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
 }
+
+/* Duels XI / Rapproche du Zéro (local + en ligne) */
+.compose-online{border:1px solid rgba(34,211,238,.4);border-radius:20px;padding:16px;margin:16px 0;background:rgba(34,211,238,.06);display:grid;gap:10px}
+.compose-online h3{margin:0}
+.duel-cartes{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+.duel-carte{min-height:104px;border:2px solid rgba(255,255,255,.18);border-radius:22px;padding:16px 10px;background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(255,255,255,.025));color:var(--ivoire);display:grid;place-items:center;align-content:center;gap:4px;text-align:center}
+button.duel-carte:active{transform:scale(.98);border-color:var(--lime)}
+.duel-carte strong{font-size:32px;line-height:1;color:var(--lime)}
+.duel-carte small{color:var(--lavande);font-weight:900;font-size:17px}
+.duel-carte:disabled{opacity:.5}
+.duel-cartes.exemple .duel-carte{min-height:76px}
+.duel-cartes.exemple .duel-carte strong{font-size:24px}
+.duel-compositions ol{list-style:none;padding:0}
+.zero-egalite{border:1px solid rgba(163,230,53,.55);border-radius:16px;padding:12px 14px;margin:12px 0;background:rgba(163,230,53,.1);font-weight:900;text-align:center}
+.zero-ecarts article.zero-point-manche{border-color:rgba(163,230,53,.7);box-shadow:0 0 0 2px rgba(163,230,53,.18)}
+.zero-badge-point{justify-self:start;background:var(--lime);color:var(--nuit);font-weight:950;border-radius:999px;padding:3px 12px;font-size:.9rem}
+@media(max-width:380px){.duel-carte{min-height:92px}.duel-carte strong{font-size:27px}}
+@media (prefers-reduced-motion:reduce){button.duel-carte:active{transform:none}}
+body.anim-reduites button.duel-carte:active{transform:none}

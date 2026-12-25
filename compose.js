@@ -738,16 +738,40 @@
     });
     return out;
   }
+  /* IA honnête : réponse générée autour du vrai nombre avec un écart
+     aléatoire (0 à ~40 % de la valeur, plus un petit bruit absolu pour
+     les petits nombres), étiquetée IA partout. Ce n’est pas un faux
+     joueur et elle ne « sait » rien d’autre que ce tirage. */
+  function reponseIAZero(valeur, rng) {
+    valeur = Number(valeur) || 0;
+    rng = rng || Math.random;
+    var ecart = valeur * rng() * 0.4 + Math.max(1, valeur * 0.05) * rng();
+    var signe = rng() < 0.5 ? -1 : 1;
+    return Math.max(0, Math.round(valeur + signe * ecart));
+  }
   function creerPartieZero(opts) {
     opts = opts || {};
+    /* Modes : 'duel' (2 joueurs, réponses secrètes simultanées sur la
+       même question), 'ia' (solo contre l’IA étiquetée), 'solo'
+       (ancien 1 joueur seul, gardé pour compatibilité). */
+    var mode = opts.mode === 'ia' || opts.ia ? 'ia'
+      : opts.mode === 'solo' ? 'solo' : 'duel';
     var joueurs = (opts.joueurs || []).map(function (n) { return String(n).trim(); }).filter(Boolean);
+    if (mode === 'ia') joueurs = [joueurs[0] || 'Joueur 1', 'IA 🤖'];
     if (joueurs.length < 1 || joueurs.length > 2) throw new Error('Rapproche du Zéro : 1 ou 2 joueurs');
-    var tours = clamp(Math.round(opts.tours || 3), 1, 10);
+    if (mode === 'duel' && joueurs.length !== 2 && opts.mode === 'duel')
+      throw new Error('Rapproche du Zéro duel : 2 joueurs');
+    var tours = clamp(Math.round(opts.tours || opts.manches || 3), 1, 10);
     var questions = melanger(opts.questions || [], rngSeed(opts.seed)).slice(0, tours);
     if (questions.length < tours) throw new Error('Pas assez de nombres vérifiés pour ' + tours + ' tours');
     return { joueurs: joueurs, univers: opts.univers || 'football', tours: tours,
-      questions: questions, tour: 0, repondant: 0, reponses: [], scores: joueurs.map(function () { return 0; }),
-      phase: 'reponse', dernier: null, verdict: null };
+      manches: tours, mode: mode, ia: mode === 'ia' ? 1 : null,
+      questions: questions, tour: 0, repondant: 0, reponses: [],
+      scores: joueurs.map(function () { return 0; }),
+      points: joueurs.map(function () { return 0; }),
+      phase: 'reponse', dernier: null, verdict: null,
+      _rngIa: rngSeed(opts.seed != null ? String(opts.seed) + '-ia'
+        : Date.now() + '-ia') };
   }
   function repondreZero(s, j, valeur) {
     if (s.phase !== 'reponse') throw new Error('Révélation en cours');
@@ -755,11 +779,31 @@
     valeur = Number(valeur);
     if (!isFinite(valeur) || valeur < 0) throw new Error('Entre un nombre positif');
     s.reponses[j] = valeur;
-    if (j + 1 < s.joueurs.length) { s.repondant = j + 1; return s; }
+    if (j + 1 < s.joueurs.length) {
+      s.repondant = j + 1;
+      /* Solo contre IA : l’IA répond tout de suite, en secret, puis
+         révélation immédiate (rythme rapide, pas d’écran d’attente). */
+      if (s.ia != null && s.repondant === s.ia)
+        return repondreZero(s, s.ia,
+          reponseIAZero(s.questions[s.tour].valeur, s._rngIa));
+      return s;
+    }
     var q = s.questions[s.tour];
     var ecarts = s.reponses.map(function (r) { return Math.abs(r - q.valeur); });
     ecarts.forEach(function (e, i) { s.scores[i] += e; });
-    s.dernier = { question: q, reponses: s.reponses.slice(), ecarts: ecarts };
+    /* Point de manche : le plus proche marque 1 point ; égalité
+       d’écart = 1 point chacun (règle unique, local comme en ligne
+       où le serveur renvoie points_manche). */
+    var meilleur = Math.min.apply(null, ecarts);
+    var pointsManche = ecarts.map(function (e) {
+      return s.joueurs.length > 1 && e === meilleur ? 1 : 0; });
+    pointsManche.forEach(function (p, i) { s.points[i] += p; });
+    var gagnants = pointsManche.map(function (p, i) { return p ? i : -1; })
+      .filter(function (i) { return i >= 0; });
+    s.dernier = { question: q, reponses: s.reponses.slice(), ecarts: ecarts,
+      points: pointsManche.slice(), pointManche: pointsManche.slice(),
+      pointsManche: pointsManche.slice(), gagnants: gagnants,
+      egalite: gagnants.length > 1 };
     s.phase = 'reveal';
     return s;
   }
@@ -768,13 +812,20 @@
     s.tour++; s.repondant = 0; s.reponses = [];
     if (s.tour >= s.tours) {
       s.phase = 'fini';
+      /* Verdict : d’abord les points de manche, l’écart total départage
+         à égalité de points. Les deux compteurs restent affichés. */
       if (s.joueurs.length === 1) s.verdict = { gagnant: 0,
         texte: s.joueurs[0] + ' termine à ' + s.scores[0] + ' d’écart total. Plus c’est proche de zéro, mieux c’est.' };
-      else if (s.scores[0] === s.scores[1]) s.verdict = { gagnant: null,
-        texte: 'Égalité à ' + s.scores[0] + ' d’écart total. Revanche obligatoire.' };
-      else { var g = s.scores[0] < s.scores[1] ? 0 : 1;
-        s.verdict = { gagnant: g, texte: s.joueurs[g] + ' gagne : plus petit écart total (' +
-          s.scores[g] + ' contre ' + s.scores[1 - g] + ').' }; }
+      else if (s.points[0] === s.points[1] && s.scores[0] === s.scores[1])
+        s.verdict = { gagnant: null,
+          texte: 'Égalité parfaite : ' + s.points[0] + ' point(s) et ' +
+            s.scores[0] + ' d’écart total chacun. Revanche obligatoire.' };
+      else { var g = s.points[0] !== s.points[1]
+            ? (s.points[0] > s.points[1] ? 0 : 1)
+            : (s.scores[0] < s.scores[1] ? 0 : 1);
+        s.verdict = { gagnant: g, texte: s.joueurs[g] + ' gagne : ' +
+          s.points[g] + ' point(s) contre ' + s.points[1 - g] +
+          ', écart total ' + s.scores[g] + ' contre ' + s.scores[1 - g] + '.' }; }
     } else s.phase = 'reponse';
     return s;
   }
@@ -790,7 +841,8 @@
     coutComposition: coutComposition, indicesAveugle: indicesAveugle,
     exemples: exemples, guide: guide, actionAuto: actionAuto, parId: parId,
     questionsZero: questionsZero, creerPartieZero: creerPartieZero,
-    repondreZero: repondreZero, tourSuivantZero: tourSuivantZero };
+    repondreZero: repondreZero, tourSuivantZero: tourSuivantZero,
+    reponseIAZero: reponseIAZero };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   global.EMOVIE_COMPOSE = api;
 })(typeof window !== 'undefined' ? window : globalThis);
