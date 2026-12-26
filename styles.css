@@ -911,3 +911,19 @@ body.anim-reduites button.duel-carte:active{transform:none}
 @media(max-width:380px){.verdict-panneau .terrain-3 .xi-joueur .compose-visuel,
 .verdict-panneau .terrain-5 .xi-joueur .compose-visuel{width:54px;height:54px}
 .verdict-onglets-barre button{font-size:.88rem}}
+
+/* Objectif (Buts / Sélections / Trophées / Passes D) */
+.obj-variantes{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}
+.obj-hero h2{font-size:clamp(2rem,9vw,3.4rem)}
+.obj-slots{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.obj-slots h3{margin:0 0 8px;font-size:1rem}
+.obj-slot-ligne{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.obj-slot{overflow-wrap:anywhere;border:2px dashed var(--bordure,#8884);border-radius:14px;padding:10px;display:grid;gap:2px;min-height:64px}
+.obj-slot.plein{border-style:solid}
+.obj-slot strong{font-size:1.5rem}
+.obj-cartes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0}
+.obj-carte{display:grid;gap:4px;justify-items:center;text-align:center;padding:14px 10px;border-radius:16px;cursor:pointer}
+.obj-initiales{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-weight:800;background:var(--accent,#f5c518);color:#111}
+@media (max-width:560px){.obj-slots{grid-template-columns:1fr}.obj-cartes{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}}
+@media (prefers-reduced-motion:no-preference){.obj-slot.plein{animation:obj-pop .25s ease}}
+@keyframes obj-pop{from{transform:scale(.94)}to{transform:scale(1)}}

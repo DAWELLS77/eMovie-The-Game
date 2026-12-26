@@ -65,8 +65,14 @@
       univers: ['football', 'anime', 'cinema'], min: 1, max: 2, duree: '4 min', compose: 5,
       scoring: 'debat', catalogue: ['F091', 'F093'],
       regle: 'Cinq places, enchères visibles ou choix forcé A/B. Le pool peut enchaîner légendes et profils faibles.' },
+    /* Football : remplacé par Objectif (même mécanique du plus proche,
+       en draft de 3 joueurs) — Zéro reste anime/cinéma. */
+    { id: 'objectif', nom: 'Objectif', icone: '🎯', priorite: 1,
+      univers: ['football'], min: 2, max: 2, duree: '3 min', objectif: true,
+      scoring: 'objectif',
+      regle: 'Un objectif s’affiche : buts, sélections, trophées ou passes D. Chacun draft 3 joueurs à tour de rôle, le total le plus proche marque. Exact = 2 points. Premier à 3.' },
     { id: 'rapproche-zero', nom: 'Rapproche du Zéro', icone: '🎯', priorite: 1,
-      univers: ['football', 'anime', 'cinema'], min: 1, max: 2, duree: '2 min', zero: true,
+      univers: ['anime', 'cinema'], min: 1, max: 2, duree: '2 min', zero: true,
       duel: 'zero', scoring: 'objectif', catalogue: ['F021', 'A021', 'C024'],
       regle: 'Devine le vrai nombre en secret. Le plus proche marque 1 point de manche (égalité : 1 point chacun) et ton écart s’ajoute au total. Duel même téléphone, solo contre l’IA ou duel en ligne.' },
     { id: 'xi-aveugle', nom: 'XI à l’aveugle', icone: '🧩', priorite: 1,
@@ -165,7 +171,7 @@
        XI à l’aveugle + Rapproche du Zéro : duels online 2 joueurs via
        emovie_duel_* (XI football, Zéro 3 univers). Formats masqués :
        plus proposés, ni en local affiché ni en ligne. */
-    f.online = !f.masque && f.id !== 'audio-off' && f.id !== 'loto-foot';
+    f.online = !f.masque && f.id !== 'audio-off' && f.id !== 'loto-foot' && !f.objectif;
     f.onlineUnivers = ONLINE_UNIVERS[f.id] || f.univers;
     f.serverId = f.id === 'imposteur-dessin' ? 'imposteur-texte' : f.id;
   });
@@ -747,6 +753,7 @@
   function ecranLobby() {
     var fmt = PAR_FORMAT[ui.format];
     if (fmt.compose) return ecranLobbyCompose(fmt);
+    if (fmt.objectif) return ecranLobbyObjectif(fmt);
     if (fmt.zero) return ecranLobbyZero(fmt);
     if (fmt.duel === 'xi') return ecranLobbyXI(fmt);
     if (fmt.loto) return ecranLobbyLoto(fmt);
@@ -2421,6 +2428,123 @@
     var refuser = f.querySelector('#m3-refuser');
     if (refuser) refuser.onclick = function () { agir({ type: 'refuser' }); };
     f.querySelector('#m3-quitter').onclick = quitterMission3Local;
+  }
+
+
+  /* ---------- Objectif : Buts / Sélections / Trophées / Passes D ----------
+     Local même téléphone prouvé. Pas de salon en ligne pour ce format :
+     badge « Local seulement » honnête, aucun faux online. */
+  function objectifApi() { return global.EMOVIE_OBJECTIF; }
+  function ecranLobbyObjectif(fmt) {
+    var O = objectifApi(), noms = joueursLocaux();
+    var variantes = [['mix', '🎲 Mix', 'La variante change à chaque manche'],
+      ['buts', '⚽ Buts', 'Buts en Ligue des champions'],
+      ['selections', '🌍 Sélections', 'Sélections en équipe nationale'],
+      ['trophees', '🏆 Trophées', 'Trophées collectifs en carrière'],
+      ['passes', '🎯 Passes D', 'Passes décisives en Ligue des champions']];
+    var f = montrer('<p class="c300-meta">⚽ Le stade · duel 1 contre 1 · 📱 même téléphone</p>' +
+      '<h2 class="compose-titre">🎯 Objectif</h2>' +
+      '<div class="compose-regle-flux"><span>1 · Objectif</span><b>→</b>' +
+      '<span>2 · Draft 3 joueurs</span><b>→</b><span>3 · Le plus proche marque</span></div>' +
+      '<p class="compose-sous">Exact = <b>2 points</b> · plus proche = <b>1 point</b> · premier à <b>3</b>.</p>' +
+      '<div class="compose-modes obj-variantes" role="radiogroup" aria-label="Variante">' +
+      variantes.map(function (v, i) {
+        return '<button type="button" class="compose-mode' + (i === 0 ? ' actif' : '') +
+          '" data-obj-variante="' + v[0] + '"><strong>' + v[1] + '</strong><span>' + v[2] + '</span></button>'; }).join('') + '</div>' +
+      '<div class="compose-noms">' +
+      '<label>Joueur 1<input class="rech-input" id="obj-nom1" maxlength="20" value="' + esc(noms[0] || 'Joueur 1') + '"></label>' +
+      '<label>Joueur 2<input class="rech-input" id="obj-nom2" maxlength="20" value="' + esc(noms[1] || 'Joueur 2') + '"></label></div>' +
+      '<p class="c300-erreur" id="obj-erreur" role="alert"></p>' +
+      '<button class="btn btn-creer" type="button" id="obj-lancer">▶ Jouer</button>' +
+      '<button class="suggestion" type="button" id="obj-retour">Retour</button>');
+    var variante = 'mix';
+    f.querySelectorAll('[data-obj-variante]').forEach(function (b) {
+      b.onclick = function () { variante = b.dataset.objVariante;
+        f.querySelectorAll('[data-obj-variante]').forEach(function (x) {
+          x.classList.toggle('actif', x === b); }); }; });
+    f.querySelector('#obj-retour').onclick = ouvrir;
+    f.querySelector('#obj-lancer').onclick = function () {
+      try {
+        var joueurs = [f.querySelector('#obj-nom1').value.trim() || 'Joueur 1',
+          f.querySelector('#obj-nom2').value.trim() || 'Joueur 2'];
+        ui.objectif = O.creer({ joueurs: joueurs, variante: variante });
+        ui.objectifFmt = fmt; ui.objectifRecherche = '';
+        try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
+        ecranObjectif();
+      } catch (e) { f.querySelector('#obj-erreur').textContent = '⚠️ ' + e.message; } };
+  }
+  function htmlScoresObjectif(s) {
+    return '<div class="compose-budgets">' + s.joueurs.map(function (nom, j) {
+      return '<span><b>' + esc(nom) + '</b><strong>' + s.points[j] + ' pt' +
+        (s.points[j] > 1 ? 's' : '') + '</strong><small>premier à 3</small></span>'; }).join('') + '</div>';
+  }
+  function htmlSlotsObjectif(s, reveler) {
+    return '<div class="obj-slots">' + s.joueurs.map(function (nom, j) {
+      var cases = [0, 1, 2].map(function (k) {
+        var x = s.choix[j][k];
+        return '<article class="obj-slot' + (x ? ' plein' : '') + '">' +
+          (x ? '<b>' + esc(x.nom) + '</b><small>' + esc(x.meta) + '</small>' +
+            (reveler ? '<strong>' + x.valeur + '</strong>' : '<strong>?</strong>')
+            : '<b>—</b><small>à choisir</small>') + '</article>'; }).join('');
+      return '<section><h3>' + esc(nom) + (s.phase === 'choix' && s.tour === j ? ' · à toi' : '') +
+        '</h3><div class="obj-slot-ligne">' + cases + '</div></section>'; }).join('') + '</div>';
+  }
+  function ecranObjectif() {
+    var O = objectifApi(), s = ui.objectif, v = O.VARIANTES[s.variante];
+    if (s.phase === 'fini' || s.phase === 'reveal') {
+      var d = s.dernier;
+      var fr = montrer('<p class="c300-meta">Manche ' + s.manche + ' · ' + v.icone + ' ' + esc(v.nom) + '</p>' +
+        '<article class="compose-hero zero-hero"><div><h2>Objectif : ' + s.objectif + '</h2>' +
+        '<p>' + esc(v.unite) + '</p></div></article>' +
+        htmlSlotsObjectif(s, true) +
+        '<div class="zero-ecarts">' + s.joueurs.map(function (nom, j) {
+          return '<article' + (d.points[j] ? ' class="zero-point-manche"' : '') + '><b>' + esc(nom) +
+            '</b><span>Total : ' + d.totaux[j] + '</span><strong>écart ' + d.ecarts[j] + '</strong>' +
+            (d.points[j] ? '<span class="zero-badge-point">+' + d.points[j] + ' point' +
+              (d.points[j] > 1 ? 's' : '') + (d.ecarts[j] === 0 ? ' · EXACT 🎯' : '') + '</span>' : '') +
+            '</article>'; }).join('') + '</div>' +
+        (d.egalite ? '<p class="zero-egalite">🤝 Égalité d’écart : point pour les deux !</p>' : '') +
+        htmlScoresObjectif(s) +
+        (s.phase === 'fini'
+          ? '<h2>🏆 ' + esc(s.verdict.texte) + '</h2>' +
+            '<button class="btn btn-creer" type="button" id="obj-revanche">Revanche</button>' +
+            '<button class="suggestion" type="button" id="obj-autre">Autre format</button>'
+          : '<button class="btn btn-creer" type="button" id="obj-suite">Manche suivante ▶</button>'));
+      var suite = fr.querySelector('#obj-suite');
+      if (suite) suite.onclick = function () { O.mancheSuivante(s); ui.objectifRecherche = ''; ecranObjectif(); };
+      var rev = fr.querySelector('#obj-revanche');
+      if (rev) rev.onclick = function () { ecranLobbyObjectif(ui.objectifFmt); };
+      var autre = fr.querySelector('#obj-autre');
+      if (autre) autre.onclick = ouvrir;
+      return;
+    }
+    var q = norm(ui.objectifRecherche || '');
+    var dispo = O.disponibles(s).filter(function (x) {
+      return !q || norm(x.nom + ' ' + x.meta).indexOf(q) >= 0; });
+    var f = montrer('<p class="c300-meta">Manche ' + s.manche + ' · ' + v.icone + ' ' + esc(v.nom) + '</p>' +
+      '<article class="compose-hero zero-hero obj-hero"><div><h2>Objectif : ' + s.objectif + '</h2>' +
+      '<p>' + esc(v.unite) + ' · total de tes 3 joueurs</p></div></article>' +
+      htmlScoresObjectif(s) + htmlSlotsObjectif(s, false) +
+      '<h3>À ' + esc(s.joueurs[s.tour]) + ' de choisir</h3>' +
+      '<label>🔎 Chercher<input class="rech-input" id="obj-recherche" type="search" value="' +
+        esc(ui.objectifRecherche || '') + '" placeholder="Nom ou club / pays"></label>' +
+      '<p class="c300-erreur" id="obj-erreur" role="alert"></p>' +
+      '<div class="obj-cartes">' + dispo.map(function (x) {
+        return '<button type="button" class="obj-carte" data-obj-choix="' + esc(x.id) + '">' +
+          '<span class="obj-initiales">' + esc(x.nom.split(' ').map(function (m) { return m[0]; }).slice(0, 2).join('')) + '</span>' +
+          '<b>' + esc(x.nom) + '</b><small>' + esc(x.meta) + '</small><span>Choisir</span></button>'; }).join('') +
+      (dispo.length ? '' : '<p>Aucun joueur trouvé.</p>') + '</div>' +
+      '<button class="suggestion" type="button" id="obj-quitter">Quitter</button>');
+    var rech = f.querySelector('#obj-recherche');
+    rech.oninput = function () { ui.objectifRecherche = rech.value;
+      var pos = rech.selectionStart; ecranObjectif();
+      var r2 = document.querySelector('#obj-recherche');
+      if (r2) { r2.focus(); try { r2.setSelectionRange(pos, pos); } catch (e) {} } };
+    f.querySelectorAll('[data-obj-choix]').forEach(function (b) {
+      b.onclick = function () {
+        try { O.choisir(s, s.tour, b.dataset.objChoix); ui.objectifRecherche = ''; ecranObjectif(); }
+        catch (e) { f.querySelector('#obj-erreur').textContent = '⚠️ ' + e.message; } }; });
+    f.querySelector('#obj-quitter').onclick = ouvrir;
   }
 
   function htmlGuideZero() {
