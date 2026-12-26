@@ -779,10 +779,11 @@
       '<div class="soiree-hero-badges"><span>📱 Même téléphone</span><span>🌐 En ligne</span><span>⚽ ★ 🎬</span></div></div>' +
       (salonOnlineSauve() ? '<button class="btn btn-creer" type="button" id="soiree-reprendre-salon">↩ Reprendre mon salon en ligne (' +
         esc(salonOnlineSauve().code || '') + ')</button>' : '') +
-      '<div class="soiree-univers" role="tablist">' +
-      [['football', '⚽ Le stade'], ['anime', '★ L’arène shōnen'], ['cinema', '🎬 La salle obscure']].map(function (u) {
-        return '<button type="button" data-soiree-univers="' + u[0] + '"' +
-          (ui.univers === u[0] ? ' class="actif"' : '') + '>' + u[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="soiree-univers" role="tablist" aria-label="Univers de la soirée">' +
+      [['football', '⚽', 'Le stade', 'FOOTBALL'], ['anime', '★', 'L’arène shōnen', 'ANIME'], ['cinema', '🎬', 'La salle obscure', 'CINÉMA']].map(function (u) {
+        return '<button type="button" class="soiree-univ soiree-univ-' + u[0] + (ui.univers === u[0] ? ' actif' : '') +
+          '" data-soiree-univers="' + u[0] + '" role="tab" aria-selected="' + (ui.univers === u[0]) + '">' +
+          '<span class="soiree-univ-ic" aria-hidden="true">' + u[1] + '</span><b>' + u[2] + '</b><small>' + u[3] + '</small></button>'; }).join('') + '</div>' +
       '<div id="soiree-formats"></div>' +
       '<button class="fermer" type="button" id="soiree-fermer">Fermer</button>');
     f.querySelector('#soiree-fermer').onclick = fermer;
@@ -795,22 +796,19 @@
     zone.innerHTML = FORMATS.filter(function (fmt) {
       return !fmt.masque && fmt.univers.indexOf(ui.univers) >= 0; }).map(function (fmt) {
       var dispo = fmt.univers.indexOf(ui.univers) >= 0;
-      return '<article class="c300-carte' + (dispo ? '' : ' c300-indispo') +
+      return '<article class="c300-carte soiree-jeu soiree-jeu-' + ui.univers + (dispo ? '' : ' c300-indispo') +
         (fmt.mission3 ? ' m3-carte m3-theme-' + fmt.mission3.theme : '') + '">' +
-        '<div class="c300-carte-haut"><span class="c300-code">' + (fmt.priorite === 1 ? '⭐ PRIORITAIRE' : 'SOIRÉE') + '</span>' +
-        '<span class="c300-badges"><span class="c300-badge ' +
-        (dispo ? 'c300-ok' : 'c300-masque') + '">' +
-        (dispo ? '📱 Local' : 'Autre univers') + '</span>' +
-        (dispo && onlineDispo(fmt, ui.univers)
-          ? '<span class="c300-badge c300-online-badge">🌐 En ligne</span>'
-          : dispo ? '<span class="c300-badge c300-masque">Local seulement</span>' : '') +
+        '<div class="soiree-jeu-tete"><span class="soiree-jeu-ic" aria-hidden="true">' + fmt.icone + '</span>' +
+        '<span class="c300-badges">' +
+        (fmt.priorite === 1 ? '<span class="c300-badge soiree-badge-star" title="Prioritaire">⭐</span>' : '') +
+        '<span class="c300-badge c300-ok" title="Local">📱</span>' +
+        (onlineDispo(fmt, ui.univers)
+          ? '<span class="c300-badge c300-online-badge" title="En ligne">🌐</span>'
+          : '<span class="c300-badge c300-masque">Local seul</span>') +
         '</span></div>' +
-        '<h3>' + fmt.icone + ' ' + esc(fmt.nom) + '</h3><p>' + esc(texteJoueur(fmt.regle)) + '</p>' +
-        '<p class="c300-meta">' + fmt.min + '–' + fmt.max + ' joueurs · ' + fmt.duree +
-        (fmt.difficulte ? ' · ' + esc(fmt.difficulte) : '') + '</p>' +
-        '<button class="btn btn-local" type="button" data-soiree-format="' + fmt.id + '"' +
-        (dispo ? '' : ' disabled') + '>' +
-        (fmt.mission3 ? 'Préparer' : 'Préparer la soirée') + '</button></article>';
+        '<h3>' + esc(fmt.nom) + '</h3><p class="soiree-jeu-desc">' + esc(texteJoueur(fmt.regle)) + '</p>' +
+        '<p class="soiree-jeu-meta"><span>👥 ' + fmt.min + '–' + fmt.max + '</span><span>⏱ ' + fmt.duree + '</span></p>' +
+        '<button class="btn btn-local soiree-jeu-btn" type="button" data-soiree-format="' + fmt.id + '">Jouer →</button></article>';
     }).join('');
     zone.querySelectorAll('[data-soiree-format]').forEach(function (b) {
       b.onclick = function () { ui.format = b.dataset.soireeFormat; ecranLobby(); }; });
