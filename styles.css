@@ -975,3 +975,5 @@ nav.bas{grid-template-columns:repeat(6,1fr)}
 .soiree-pastille{display:inline-block;font-size:12px;font-weight:900;letter-spacing:.06em;color:var(--nuit,#160b2e);border-radius:999px;padding:4px 10px;background:linear-gradient(90deg,#a78bfa,#f472b6,#ffd94d)}
 .soiree-hero-badges{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .soiree-hero-badges span{padding:7px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.22);font-weight:900;font-size:13px}
+.lien-groupe{display:flex;align-items:center;justify-content:center;gap:8px;margin:12px auto 0;width:fit-content;max-width:100%;padding:10px 18px;border-radius:999px;border:1px solid rgba(37,211,102,.45);background:rgba(37,211,102,.1);color:#bbf7d0;font-weight:800;font-size:14px;text-decoration:none}
+.lien-groupe:hover,.lien-groupe:focus-visible{background:rgba(37,211,102,.2);outline:none}
