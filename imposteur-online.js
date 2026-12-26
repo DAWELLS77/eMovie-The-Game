@@ -195,6 +195,7 @@
   }
 
   function demarrerPoll(f) {
+    if (global.EMOVIE_PRESENCE && roomId) global.EMOVIE_PRESENCE.demarrer(roomId, rpc);
     clearInterval(timer);
     timer = setInterval(function () {
       if (f.classList.contains('ouvert') && !pollEnCours && Date.now() >= pollProchain)
@@ -270,6 +271,7 @@
       f.querySelector('#io-fermer').onclick = function () { fermer(f); };
       f.querySelector('#io-sortir').onclick = async function () {
         this.disabled = true;
+        if (global.EMOVIE_PRESENCE) global.EMOVIE_PRESENCE.arreter(roomId);
         try { await rpc('qiduel_leave_room', { p_room: roomId }); } catch (e) {}
         roomId = null; codeSalon = null; sauverSalon(); ouvrir();
       };
@@ -358,6 +360,7 @@
     f.querySelector('#io-fermer').onclick = function () { fermer(f); };
     f.querySelector('#io-quitter').onclick = async function () {
       if (envoiEnCours) return; envoiEnCours = true; arreterPoll();
+      if (global.EMOVIE_PRESENCE) global.EMOVIE_PRESENCE.arreter(roomId);
       try { await verrouiller(f, rpc('qiduel_leave_room', { p_room: roomId })); } catch (e) {}
       envoiEnCours = false;
       roomId = null; codeSalon = null; sauverSalon(); fermer(f);

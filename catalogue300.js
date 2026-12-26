@@ -3907,6 +3907,8 @@
     };
   }
   function demarrerPollOnline() {
+    if (global.EMOVIE_PRESENCE && online.roomId)
+      global.EMOVIE_PRESENCE.demarrer(online.roomId, rpcOnline);
     if (online.timer) clearInterval(online.timer);
     online.timer = setInterval(function () {
       if (ui.feuille && ui.feuille.classList.contains('ouvert') &&
@@ -4375,6 +4377,7 @@
     if (online.envoiEnCours) return;
     online.envoiEnCours = true;
     arreterOnline();
+    if (global.EMOVIE_PRESENCE) global.EMOVIE_PRESENCE.arreter(online.roomId);
     var room = online.roomId;
     online.roomId = online.codeSalon = online.fiche = null; online.signature = null;
     online.brouillon = brouillonVide(''); online.cache = null; online.envoiCle = null;

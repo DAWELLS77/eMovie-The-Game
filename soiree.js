@@ -3256,6 +3256,11 @@
     return FORMATS.filter(function (f) { return f.serverId === serverId; })[0] || null;
   }
   function sauverSalonOnline() {
+    /* Présence indépendante du polling/feuille (anti-expulsion). */
+    if (global.EMOVIE_PRESENCE) {
+      if (ui.online && ui.online.roomId) global.EMOVIE_PRESENCE.demarrer(ui.online.roomId, rpc);
+      else global.EMOVIE_PRESENCE.arreter();
+    }
     try {
       if (ui.online) global.localStorage.setItem('emovie-soiree-salon', JSON.stringify({
         roomId: ui.online.roomId, code: ui.online.code, manches: ui.online.manches,

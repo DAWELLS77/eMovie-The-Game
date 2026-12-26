@@ -234,6 +234,40 @@
     };
     document.body.appendChild(sc);
   }
+
+  /* ---------- Gardien de présence salon ----------
+     Cause des expulsions « sans raison » : le heartbeat ne partait
+     qu'après un polling réussi ET feuille ouverte. Fermer la feuille,
+     passer WhatsApp en arrière-plan ou un RPC lent = silence > 60-90 s
+     = absent/expulsé côté serveur. Ici : heartbeat indépendant toutes
+     les 15 s, immédiat au retour d'onglet/réseau, arrêté seulement
+     quand le joueur quitte vraiment le salon. */
+  let presenceRoom = null, presenceRpc = null, presenceTimer = null;
+  function battementPresence() {
+    if (!presenceRoom || !presenceRpc) return;
+    try { const r = presenceRpc('qiduel_heartbeat', { p_room: presenceRoom });
+      if (r && r.catch) r.catch(() => {}); } catch {}
+  }
+  function demarrerPresence(room, rpcFn) {
+    if (!room || typeof rpcFn !== 'function') return;
+    if (presenceRoom === room && presenceTimer) { battementPresence(); return; }
+    presenceRoom = room; presenceRpc = rpcFn;
+    clearInterval(presenceTimer);
+    battementPresence();
+    presenceTimer = setInterval(battementPresence, 15000);
+  }
+  function arreterPresence(room) {
+    if (room && presenceRoom && room !== presenceRoom) return;
+    presenceRoom = null; presenceRpc = null;
+    clearInterval(presenceTimer); presenceTimer = null;
+  }
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') battementPresence(); });
+  window.addEventListener('focus', battementPresence);
+  window.addEventListener('online', battementPresence);
+  window.EMOVIE_PRESENCE = { demarrer: demarrerPresence, arreter: arreterPresence,
+    battement: battementPresence };
+
   function arreterPollLobby() {
     clearInterval(pollTimer); pollTimer = null;
     pollEnCours = false; pollEchecs = 0; pollProchain = 0; pollErreur = '';
@@ -259,6 +293,7 @@
       '<button class="btn btn-local" id="s-sortir" type="button">Sortir du salon</button>';
     $('#s-sortir').addEventListener('click', async () => {
       const b = $('#s-sortir'); b.disabled = true;
+      arreterPresence(roomId);
       if (roomId) { try { await Online.rpc('qiduel_leave_room', { p_room: roomId }); } catch {} }
       salonOnline = null; signatureLobby = null; chatBrouillon = '';
       fermerFeuille();
@@ -349,7 +384,7 @@
     });
     $('#s-quitter').addEventListener('click', async () => {
       if (envoiLobby) return; envoiLobby = true;
-      arreterPollLobby();
+      arreterPollLobby(); arreterPresence(snap.id);
       try { await verrouiller($('#salon-contenu'),
         Online.rpc('qiduel_leave_room', { p_room: snap.id })); } catch {}
       salonOnline = null; signatureLobby = null; chatBrouillon = '';
@@ -392,6 +427,7 @@
   }
   function ouvrirLobbyOnline(roomId) {
     salonOnline = roomId;
+    demarrerPresence(roomId, (n, p) => Online.rpc(n, p));
     ouvrirFeuille('feuille-salon');
     rafraichirLobby();
     clearInterval(pollTimer);
