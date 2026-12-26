@@ -774,8 +774,9 @@
       function (ok) { if (ok && global[cle]) suiteImg(); else suite(false); });
   }
   function ouvrir() {
-    var f = montrer('<h2>🎉 Mode Soirée</h2>' +
-      '<p>Pass-and-play sur un téléphone ou duel en ligne. Manches courtes, relances du groupe, revanche immédiate : le rythme vient des joueurs, pas d’un flux infini.</p>' +
+    var f = montrer('<div class="soiree-hero"><span class="pastille soiree-pastille">ENTRE AMIS</span>' +
+      '<h2>🎉 La soirée</h2><p>Un téléphone, des duels, des revanches.</p>' +
+      '<div class="soiree-hero-badges"><span>📱 Même téléphone</span><span>🌐 En ligne</span><span>⚽ ★ 🎬</span></div></div>' +
       (salonOnlineSauve() ? '<button class="btn btn-creer" type="button" id="soiree-reprendre-salon">↩ Reprendre mon salon en ligne (' +
         esc(salonOnlineSauve().code || '') + ')</button>' : '') +
       '<div class="soiree-univers" role="tablist">' +
