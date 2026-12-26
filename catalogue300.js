@@ -2646,17 +2646,21 @@
     return phrases[0] + (phrases[0].endsWith('.') ? '' : '.');
   }
   function carteFiche(f) {
-    return '<article class="c300-carte c300-' + f.univers + (f.statut === 'local' ? '' : ' c300-indispo') + '">' +
-      '<div class="c300-carte-haut"><span class="c300-univers">' + esc(f.universNom) + '</span>' +
-      '<span class="c300-badges">' + badgeStatut(f) + badgeOnline(f) + '</span></div>' +
-      '<h3>' + esc(f.icone) + ' ' + esc(f.nom) + '</h3>' +
-      '<p class="c300-desc">' + esc(descriptionCourte(f)) + '</p>' +
+    /* Même tuile compacte premium que Mode Soirée (v74) */
+    return '<article class="c300-carte soiree-jeu soiree-jeu-' + f.univers + ' c300-' + f.univers + (f.statut === 'local' ? '' : ' c300-indispo') + '">' +
+      '<div class="soiree-jeu-tete"><span class="soiree-jeu-ic" aria-hidden="true">' + esc(f.icone) + '</span>' +
+      '<span class="c300-badges">' +
+      (f.statut === 'local' ? '<span class="c300-badge c300-ok" title="Local">📱</span>' : '<span class="c300-badge c300-masque">Bientôt</span>') +
+      (peutSalonOnline(f) ? '<span class="c300-badge c300-online-badge" title="En ligne">🌐</span>' : (f.statut === 'local' ? '<span class="c300-badge c300-masque">Local seul</span>' : '')) +
+      '</span></div>' +
+      '<h3>' + esc(f.nom) + '</h3>' +
+      '<p class="soiree-jeu-desc">' + esc(descriptionCourte(f)) + '</p>' +
       (f.statut === 'local'
-        ? '<div class="c300-actions"><button class="btn btn-local" type="button" data-c300-jouer="' + f.code + '">▶ Jouer</button>' +
+        ? '<div class="c300-actions-compact"><button class="btn btn-local soiree-jeu-btn" type="button" data-c300-jouer="' + f.code + '">Jouer →</button>' +
           (peutSalonOnline(f)
-            ? '<button class="btn btn-online" type="button" data-c300-online="' + f.code + '">🌐 En ligne</button>'
+            ? '<button class="btn btn-online soiree-jeu-btn c300-btn-online" type="button" data-c300-online="' + f.code + '" aria-label="Jouer en ligne" title="En ligne">🌐</button>'
             : '') + '</div>'
-        : '<button class="btn" type="button" disabled>Bientôt disponible</button>') +
+        : '<button class="btn soiree-jeu-btn" type="button" disabled>Bientôt</button>') +
       '</article>';
   }
   function ouvrirCatalogue(filtresInit) {
@@ -2670,12 +2674,12 @@
     var enLigne = FICHES.filter(function (f) { return f.statutOnline === 'online'; }).length;
     var masquees = FICHES.filter(function (f) { return f.statut === 'masquee'; }).length;
     var f = montrer(
-      '<h2>🎮 Tous les jeux</h2>' +
+      '<div class="c300-hero c300-hero-' + (ui.filtres.univers || 'tous') + '"><h2>' + ({football:'⚽ Le stade',anime:'★ L’arène shōnen',cinema:'🎬 La salle obscure'}[ui.filtres.univers] || '🎮 Tous les jeux') + '</h2>' +
       '<p class="c300-intro"><b>' + jouables + ' jeux prêts</b> · ' + enLigne +
-      ' en ligne · ' + masquees + ' bientôt. Choisis, joue, revanche.</p>' +
+      ' en ligne · ' + masquees + ' bientôt. Choisis, joue, revanche.</p></div>' +
       '<label class="sr" for="c300-rech">Rechercher par code ou par nom</label>' +
       '<input class="rech-input" id="c300-rech" type="search" autocomplete="off" placeholder="Rechercher un jeu…">' +
-      '<div class="filtres">' +
+      '<div class="filtres c300-filtres-compact">' +
       '<label>Univers<select id="c300-univers"><option value="">Tous</option>' +
       '<option value="football">⚽ Football</option><option value="anime">★ Anime & Manga</option>' +
       '<option value="cinema">🎬 Cinéma & Séries</option></select></label>' +
@@ -2879,7 +2883,7 @@
       (fiche.moteur === 'M14'
         ? '<p class="c300-indice">🖼️ L’image se dévoile progressivement.</p>'
         : '') +
-      '<div class="filtres">' +
+      '<div class="filtres c300-filtres-compact">' +
       '<label>Manches<select id="c300-manches"><option>3</option><option selected>5</option><option>10</option></select></label>' +
       '<label>Chrono par réponse<select id="c300-chrono">' +
       chronoOptions(fiche.moteur).map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') +
@@ -4078,7 +4082,7 @@
         '<div class="salon-actions"><button class="btn btn-local" type="button" id="c300-on-pret">' +
         (moiSnap && moiSnap.pret ? '✅ Prêt' : 'Je suis prêt') + '</button></div>';
       if (hote || secours) {
-        corps += '<div class="filtres">' +
+        corps += '<div class="filtres c300-filtres-compact">' +
           '<label>Manches<select id="c300-on-manches">' +
           [3, 5, 10].map(function (m) { return '<option' + (reg.manches === m ? ' selected' : '') + '>' + m + '</option>'; }).join('') +
           '</select></label>' +
