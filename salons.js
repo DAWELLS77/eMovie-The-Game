@@ -279,7 +279,7 @@
       const ouvrir = () => window.EMOVIE_SOIREE &&
         window.EMOVIE_SOIREE.ouvrirSalonOnline(info);
       if (window.EMOVIE_SOIREE) ouvrir();
-      else chargerScript('compose.js', () => chargerScript('objectif.js', () => chargerScript('soiree.js', ouvrir, echecChargement), echecChargement), echecChargement);
+      else chargerScript('compose.js', () => chargerScript('objectif.js', () => chargerScript('joueur-parfait.js', () => chargerScript('soiree.js', ouvrir, echecChargement), echecChargement), echecChargement), echecChargement);
       return true;
     }
     if (jeuId === 'catalogue300' && /^[FAC]\d{3}$/.test(variante || '')) {

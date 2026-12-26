@@ -927,3 +927,15 @@ body.anim-reduites button.duel-carte:active{transform:none}
 @media (max-width:560px){.obj-slots{grid-template-columns:1fr}.obj-cartes{grid-template-columns:repeat(auto-fill,minmax(118px,1fr))}}
 @media (prefers-reduced-motion:no-preference){.obj-slot.plein{animation:obj-pop .25s ease}}
 @keyframes obj-pop{from{transform:scale(.94)}to{transform:scale(1)}}
+.parfait-face{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}
+.parfait-face h3{margin:0 0 8px;font-size:1rem}
+.parfait-case{border:2px dashed var(--bordure,#8884);border-radius:14px;padding:8px 10px;margin-bottom:8px;display:grid;gap:1px;overflow-wrap:anywhere}
+.parfait-case.plein{border-style:solid}
+.parfait-case.gagne{border-color:var(--lime,#a3e635);box-shadow:0 0 0 3px rgba(163,230,53,.18)}
+.parfait-case strong{font-size:1.4rem}
+.parfait-cartes .obj-carte.actif{outline:3px solid var(--lime,#a3e635)}
+.parfait-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.parfait-actions button,.parfait-vote button{padding:12px 14px;border-radius:999px;cursor:pointer;font-weight:800}
+.parfait-vote{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+@media (max-width:560px){.parfait-face{grid-template-columns:1fr 1fr;gap:8px}.parfait-case{padding:7px}}
+@media (prefers-reduced-motion:no-preference){.parfait-case.plein{animation:obj-pop .25s ease}}

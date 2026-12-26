@@ -71,6 +71,10 @@
       univers: ['football'], min: 2, max: 2, duree: '3 min', objectif: true,
       scoring: 'objectif',
       regle: 'Un objectif s’affiche : buts, sélections, trophées ou passes D. Chacun draft 3 joueurs à tour de rôle, le total le plus proche marque. Exact = 2 points. Premier à 3.' },
+    { id: 'joueur-parfait', nom: 'Le Joueur Parfait', icone: '👑', priorite: 1,
+      univers: ['football', 'anime', 'cinema'], min: 2, max: 2, duree: '4 min', parfait: true,
+      scoring: 'objectif',
+      regle: '5 cases, un nom à la fois. Stats & Budget foot (20 €), Draft à l’aveugle ou Duel de postes : compose le profil parfait, case par case.' },
     { id: 'rapproche-zero', nom: 'Rapproche du Zéro', icone: '🎯', priorite: 1,
       univers: ['anime', 'cinema'], min: 1, max: 2, duree: '2 min', zero: true,
       duel: 'zero', scoring: 'objectif', catalogue: ['F021', 'A021', 'C024'],
@@ -119,7 +123,9 @@
       univers: ['anime', 'football', 'cinema'], min: 1, max: 8, duree: '2 min',
       scoring: 'objectif', catalogue: ['A021', 'F024', 'C009'],
       regle: 'Deux profils : estime leur pourcentage de points communs vérifiés. Le plus proche gagne.' },
-    { id: 'encheres-puissance20', nom: 'Enchères de puissance', icone: '⚡', priorite: 1,
+    /* Masqué (remplacé par Le Joueur Parfait : budget + cases) :
+       retiré de l’affichage, moteur local conservé pour l’historique. */
+    { id: 'encheres-puissance20', nom: 'Enchères de puissance', icone: '⚡', priorite: 1, masque: true,
       univers: ['anime'], min: 2, max: 8, duree: '4 min', scoring: 'objectif',
       catalogue: ['A092'],
       regle: 'Budget 20, quatre slots. La « puissance » est une force de jeu calculée sur la présence dans le lot vérifié, pas une puissance canonique.' },
@@ -171,7 +177,7 @@
        XI à l’aveugle + Rapproche du Zéro : duels online 2 joueurs via
        emovie_duel_* (XI football, Zéro 3 univers). Formats masqués :
        plus proposés, ni en local affiché ni en ligne. */
-    f.online = !f.masque && f.id !== 'audio-off' && f.id !== 'loto-foot' && !f.objectif;
+    f.online = !f.masque && f.id !== 'audio-off' && f.id !== 'loto-foot' && !f.objectif && !f.parfait;
     f.onlineUnivers = ONLINE_UNIVERS[f.id] || f.univers;
     f.serverId = f.id === 'imposteur-dessin' ? 'imposteur-texte' : f.id;
   });
@@ -754,6 +760,7 @@
     var fmt = PAR_FORMAT[ui.format];
     if (fmt.compose) return ecranLobbyCompose(fmt);
     if (fmt.objectif) return ecranLobbyObjectif(fmt);
+    if (fmt.parfait) return ecranLobbyParfait(fmt);
     if (fmt.zero) return ecranLobbyZero(fmt);
     if (fmt.duel === 'xi') return ecranLobbyXI(fmt);
     if (fmt.loto) return ecranLobbyLoto(fmt);
@@ -2545,6 +2552,129 @@
         try { O.choisir(s, s.tour, b.dataset.objChoix); ui.objectifRecherche = ''; ecranObjectif(); }
         catch (e) { f.querySelector('#obj-erreur').textContent = '⚠️ ' + e.message; } }; });
     f.querySelector('#obj-quitter').onclick = ouvrir;
+  }
+
+  /* ---------- Le Joueur Parfait : Stats & Budget / Aveugle / Duel ----------
+     Local même téléphone prouvé. Pas de salon en ligne pour ce format :
+     badge « Local seulement » honnête, aucun faux online. */
+  function parfaitApi() { return global.EMOVIE_PARFAIT; }
+  function ecranLobbyParfait(fmt) {
+    var noms = joueursLocaux();
+    var variantes = [
+      ['stats', 'football', '💰 Stats & Budget', '⚽ Le stade · 20 € · Vitesse, Finition, Passe, Dribble, Physique'],
+      ['aveugle', 'football', '🙈 Draft à l’aveugle · Foot', 'Un joueur révélé, place-le sans voir la suite'],
+      ['aveugle', 'anime', '🙈 Draft à l’aveugle · Anime', 'Un héros révélé, place-le sans voir la suite'],
+      ['aveugle', 'cinema', '🙈 Draft à l’aveugle · Cinéma', 'Un personnage révélé, place-le sans voir la suite'],
+      ['duel', 'anime', '★ Duel de postes · Anime', 'Choisis parmi 3 héros à chaque tour'],
+      ['duel', 'cinema', '🎬 Duel de postes · Cinéma', 'Choisis parmi 3 personnages à chaque tour']];
+    var f = montrer('<p class="c300-meta">👑 Duel 1 contre 1 · 📱 même téléphone</p>' +
+      '<h2 class="compose-titre">👑 Le Joueur Parfait</h2>' +
+      '<div class="compose-regle-flux"><span>1 · Un nom</span><b>→</b>' +
+      '<span>2 · Une case</span><b>→</b><span>3 · Face-à-face</span></div>' +
+      '<p class="compose-sous">5 cases chacun. Case gagnée = <b>1 point</b> · profil complet = <b>+2 bonus</b>.</p>' +
+      '<div class="compose-modes obj-variantes" role="radiogroup" aria-label="Variante">' +
+      variantes.map(function (v, i) {
+        return '<button type="button" class="compose-mode' + (i === 0 ? ' actif' : '') +
+          '" data-parfait-variante="' + v[0] + '" data-parfait-univers="' + v[1] +
+          '"><strong>' + v[2] + '</strong><span>' + v[3] + '</span></button>'; }).join('') + '</div>' +
+      '<div class="compose-noms">' +
+      '<label>Joueur 1<input class="rech-input" id="parfait-nom1" maxlength="20" value="' + esc(noms[0] || 'Joueur 1') + '"></label>' +
+      '<label>Joueur 2<input class="rech-input" id="parfait-nom2" maxlength="20" value="' + esc(noms[1] || 'Joueur 2') + '"></label></div>' +
+      '<p class="c300-erreur" id="parfait-erreur" role="alert"></p>' +
+      '<button class="btn btn-creer" type="button" id="parfait-lancer">▶ Jouer</button>' +
+      '<button class="suggestion" type="button" id="parfait-retour">Retour</button>');
+    var choix = variantes[0];
+    f.querySelectorAll('[data-parfait-variante]').forEach(function (b, i) {
+      b.onclick = function () { choix = variantes[i];
+        f.querySelectorAll('[data-parfait-variante]').forEach(function (x) {
+          x.classList.toggle('actif', x === b); }); }; });
+    f.querySelector('#parfait-retour').onclick = ouvrir;
+    f.querySelector('#parfait-lancer').onclick = function () {
+      try {
+        var joueurs = [f.querySelector('#parfait-nom1').value.trim() || 'Joueur 1',
+          f.querySelector('#parfait-nom2').value.trim() || 'Joueur 2'];
+        ui.parfait = parfaitApi().creer({ joueurs: joueurs, variante: choix[0], univers: choix[1] });
+        ui.parfaitFmt = fmt; ui.parfaitChoix = null;
+        try { global.localStorage.setItem('qiduel-joueurs-locaux', JSON.stringify(joueurs)); } catch (e) {}
+        ecranParfait();
+      } catch (e) { f.querySelector('#parfait-erreur').textContent = '⚠️ ' + e.message; } };
+  }
+  function htmlCasesParfait(s, reveler) {
+    return '<div class="parfait-face">' + s.joueurs.map(function (nom, j) {
+      return '<section><h3>' + esc(nom) +
+        (s.variante === 'stats' ? ' · 💰 ' + s.budgets[j] + ' €' : '') +
+        (s.phase === 'choix' && s.tour === j ? ' · à toi' : '') + '</h3>' +
+        s.categories.map(function (cat, i) {
+          var x = s.cases[j][i];
+          var gagne = reveler && s.detail && s.detail[i].gagnant === j;
+          var vote = reveler && s.votes && s.votes[i] === j;
+          return '<article class="parfait-case' + (x ? ' plein' : '') +
+            ((gagne || vote) ? ' gagne' : '') + '">' +
+            '<small>' + cat.icone + ' ' + esc(cat.nom) + '</small>' +
+            (x ? '<b>' + esc(x.nom) + '</b><small>' + esc(x.meta) + '</small>' +
+              (s.variante === 'stats' && reveler ? '<strong>' + x.notes[cat.id] + '</strong>' : '')
+              : '<b>—</b>') + '</article>'; }).join('') + '</section>'; }).join('') + '</div>';
+  }
+  function ecranParfait() {
+    var P = parfaitApi(), s = ui.parfait;
+    if (s.phase === 'vote' || s.phase === 'fini') {
+      var f = montrer('<p class="c300-meta">👑 Face-à-face</p>' +
+        '<h2 class="compose-titre">' + (s.phase === 'fini' ? '🏆 ' + esc(s.verdict.texte)
+          : 'Qui gagne chaque case ?') + '</h2>' +
+        htmlCasesParfait(s, true) +
+        (s.phase === 'vote' ? s.categories.map(function (cat, i) {
+          if (s.votes[i] !== null) return '';
+          return '<div class="parfait-vote"><b>' + cat.icone + ' ' + esc(cat.nom) + '</b>' +
+            '<button type="button" data-parfait-vote="' + i + ':0">' + esc(s.joueurs[0]) + '</button>' +
+            '<button type="button" data-parfait-vote="' + i + ':-1">Égalité</button>' +
+            '<button type="button" data-parfait-vote="' + i + ':1">' + esc(s.joueurs[1]) + '</button></div>';
+        }).join('') : '<p class="compose-sous">Score : <b>' + s.points[0] + ' — ' + s.points[1] +
+          '</b> (bonus profil complet inclus)</p>' +
+          '<button class="btn btn-creer" type="button" id="parfait-revanche">Revanche</button>' +
+          '<button class="suggestion" type="button" id="parfait-autre">Autre format</button>'));
+      f.querySelectorAll('[data-parfait-vote]').forEach(function (b) {
+        b.onclick = function () { var t = b.dataset.parfaitVote.split(':');
+          P.voter(s, Number(t[0]), Number(t[1])); ecranParfait(); }; });
+      var rev = f.querySelector('#parfait-revanche');
+      if (rev) rev.onclick = function () { ecranLobbyParfait(ui.parfaitFmt); };
+      var autre = f.querySelector('#parfait-autre');
+      if (autre) autre.onclick = ouvrir;
+      return;
+    }
+    var entites = s.variante === 'duel' ? s.choix3 : [s.proposition];
+    var f2 = montrer('<p class="c300-meta">👑 Le Joueur Parfait · à ' + esc(s.joueurs[s.tour]) + ' de jouer</p>' +
+      htmlCasesParfait(s, false) +
+      '<h3>' + (s.variante === 'duel' ? 'Choisis un nom, puis sa case'
+        : s.variante === 'aveugle' ? 'Place-le dans une case, sans voir la suite'
+        : 'Achète-le pour une case, ou passe') + '</h3>' +
+      '<div class="obj-cartes parfait-cartes">' + entites.map(function (x) {
+        return '<button type="button" class="obj-carte' +
+          (ui.parfaitChoix === x.id ? ' actif' : '') + '" data-parfait-entite="' + esc(x.id) + '">' +
+          '<span class="obj-initiales">' + esc(x.nom.split(' ').map(function (m) { return m[0]; }).slice(0, 2).join('')) + '</span>' +
+          '<b>' + esc(x.nom) + '</b><small>' + esc(x.meta) + '</small>' +
+          (s.variante === 'stats' ? '<strong>' + x.cout + ' €</strong><small>' +
+            s.categories.map(function (c) { return c.icone + ' ' + x.notes[c.id]; }).join(' · ') + '</small>' : '') +
+          '</button>'; }).join('') + '</div>' +
+      '<div class="parfait-actions">' + s.categories.map(function (cat, i) {
+        return '<button type="button" data-parfait-case="' + i + '"' +
+          (s.cases[s.tour][i] ? ' disabled' : '') + '>' + cat.icone + ' ' + esc(cat.nom) + '</button>';
+      }).join('') + '</div>' +
+      '<p class="c300-erreur" id="parfait-erreur" role="alert"></p>' +
+      (s.variante !== 'duel' ? '<button class="suggestion" type="button" id="parfait-passer">Passer</button>' : '') +
+      '<button class="suggestion" type="button" id="parfait-quitter">Quitter</button>');
+    if (!ui.parfaitChoix && entites.length === 1) ui.parfaitChoix = entites[0].id;
+    f2.querySelectorAll('[data-parfait-entite]').forEach(function (b) {
+      b.onclick = function () { ui.parfaitChoix = b.dataset.parfaitEntite; ecranParfait(); }; });
+    f2.querySelectorAll('[data-parfait-case]').forEach(function (b) {
+      b.onclick = function () {
+        try { P.assigner(s, s.tour, Number(b.dataset.parfaitCase), ui.parfaitChoix);
+          ui.parfaitChoix = null; ecranParfait();
+        } catch (e) { f2.querySelector('#parfait-erreur').textContent = '⚠️ ' + e.message; } }; });
+    var passer = f2.querySelector('#parfait-passer');
+    if (passer) passer.onclick = function () {
+      try { P.passer(s, s.tour); ui.parfaitChoix = null; ecranParfait(); }
+      catch (e) { f2.querySelector('#parfait-erreur').textContent = '⚠️ ' + e.message; } };
+    f2.querySelector('#parfait-quitter').onclick = ouvrir;
   }
 
   function htmlGuideZero() {
