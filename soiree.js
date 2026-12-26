@@ -146,7 +146,7 @@
     { id: 'connexions', nom: 'Connexions', icone: '🔗', priorite: 2,
       univers: ['football', 'anime', 'cinema'], min: 1, max: 8, duree: '3 min',
       scoring: 'objectif', catalogue: ['F056', 'A056', 'C056'],
-      regle: 'Huit noms, quatre partagent un critère commun. Trouve le groupe avant la fin du chrono.' },
+      regle: 'Douze cartes, quatre partagent un critère caché. Indices progressifs, chrono, distracteurs piégeux.' },
     { id: 'tirs-buts', nom: '1v1 Tirs aux buts', icone: '🥅', priorite: 2, masque: true,
       univers: ['football', 'anime', 'cinema'], min: 2, max: 2, duree: '3 min',
       scoring: 'objectif', catalogue: ['F006', 'A006', 'C006'],
@@ -193,6 +193,11 @@
       var force = clamp(Math.round((club.force || 3) * 13 + (j.age >= 24 && j.age <= 30 ? 18 : 8) +
         ((j.numero || 0) % 7)), 35, 99);
       return { id: j.id, label: j.nom, meta: (j.posteLabel || j.poste || '') + ' · ' + (club.nom || ''),
+        club: club.nom || '', pays: j.nationalite || '', poste: j.posteLabel || j.poste || '',
+        championnat: j.championnat || club.championnat || '',
+        ldc: (club.palmares && club.palmares.ligueDesChampions) || 0,
+        age: j.age || null, numero: j.numero || null,
+        imageV48: (global.EMOVIE_FOOT_PORTRAITS_V48 || {}).map ? global.EMOVIE_FOOT_PORTRAITS_V48.map[j.id] || null : null,
         tags: [club.nom || '', j.nationalite || '', j.poste || '', j.championnat || ''].filter(Boolean),
         valeurJeu: Math.round(force * 1.2), forceJeu: force,
         date: j.age ? 2026 - j.age : null,
@@ -309,7 +314,57 @@
   function itemsPublics(items, cacherValeur) { return items.map(function (e) {
     return { id: e.id, label: e.label, meta: e.meta, tags: e.tags,
       valeurJeu: cacherValeur ? null : e.valeurJeu, forceJeu: cacherValeur ? null : e.forceJeu,
-      cout: e.cout || null, indices: e.indices || [] }; }); }
+      cout: e.cout || null, indices: e.indices || [], imageV48: e.imageV48 || null, imageSrc: e.imageSrc || null, image: e.image || null, imageAtlas: e.imageAtlas != null ? e.imageAtlas : null }; }); }
+
+  /* Connexions v70 : critère caché, 12 cartes, distracteurs qui
+     partagent d'autres attributs réels (pièges), aucun autre groupe
+     de 4 sur le même type de critère. */
+  function genererConnexions(deck, univers, rng) {
+    var ents = deck.entites.filter(function (e) { return e.label; });
+    function champs(e) {
+      if (univers === 'football') return [
+        { cle: 'club', famille: 'Le même club', valeur: e.club, label: 'Ils jouent tous à ' },
+        { cle: 'pays', famille: 'La même nationalité', valeur: e.pays, label: 'Ils sont tous ' },
+        { cle: 'championnat', famille: 'Le même championnat', valeur: e.championnat, label: 'Ils jouent tous en ' },
+        { cle: 'poste', famille: 'Le même poste', valeur: e.poste, label: 'Ils sont tous ' },
+        { cle: 'ldc', famille: 'Un club déjà champion d’Europe', valeur: e.ldc > 0 ? 'LDC' : '', label: 'Leur club a déjà gagné la Ligue des champions' },
+        { cle: 'age', famille: 'La même tranche d’âge', valeur: e.age ? (e.age < 23 ? '23 ans ou moins' : e.age >= 32 ? '32 ans ou plus' : '') : '', label: 'Ils ont tous ' }];
+      return (e.tags || []).map(function (t, i) {
+        return { cle: 'tag' + i, famille: 'Un point commun caché', valeur: t, label: 'Point commun : ' }; });
+    }
+    for (var essai = 0; essai < 300; essai++) {
+      var base = ents[Math.floor(rng() * ents.length)];
+      var cs = champs(base).filter(function (c) { return c.valeur; });
+      if (!cs.length) continue;
+      var crit = cs[Math.floor(rng() * cs.length)];
+      var valeurDe = function (e) { var f = champs(e).filter(function (x) { return x.cle === crit.cle; })[0]; return f ? f.valeur : ''; };
+      var poolCible = ents.filter(function (e) { return valeurDe(e) === crit.valeur; });
+      if (poolCible.length < 4) continue;
+      var cible = tirer(poolCible, 4, rng);
+      var cibleIds = {}; cible.forEach(function (e) { cibleIds[e.id] = 1; });
+      var autresPool = ents.filter(function (e) { return !cibleIds[e.id] && valeurDe(e) !== crit.valeur; });
+      /* Pièges : partagent club/pays/poste/championnat/tag avec une cible */
+      function piege(e) { var score = 0;
+        cible.forEach(function (c) { champs(e).forEach(function (f) {
+          if (f.cle !== crit.cle && f.valeur && champs(c).some(function (g) { return g.cle === f.cle && g.valeur === f.valeur; })) score++; }); });
+        return score; }
+      autresPool.sort(function (a, b) { return piege(b) - piege(a) || rng() - .5; });
+      var autres = [], compteurs = {};
+      for (var i = 0; i < autresPool.length && autres.length < 8; i++) {
+        var e2 = autresPool[i], v = valeurDe(e2) || ('x' + i);
+        if ((compteurs[v] || 0) >= 3) continue; /* pas d'autre groupe de 4 */
+        compteurs[v] = (compteurs[v] || 0) + 1; autres.push(e2);
+      }
+      if (autres.length < 8) continue;
+      var revelation = crit.cle === 'ldc' ? crit.label : crit.label + crit.valeur;
+      return { cible: cible, items: melanger(cible.concat(autres), rng),
+        critere: crit.cle, valeur: crit.valeur, revelation: revelation,
+        difficulte: crit.cle === 'club' ? '⭐⭐' : '⭐⭐⭐',
+        indice1: 'Famille du critère : ' + crit.famille + ' (−20 pts)',
+        indice2: 'Première lettre de la réponse : « ' + String(crit.valeur).charAt(0).toUpperCase() + ' » (−30 pts)' };
+    }
+    throw new Error('Connexions : pas assez de données vérifiées pour une grille propre');
+  }
   function nouvelleManche(s) {
     s.manche++; s.reponses = []; s.file = []; s.phase = 'pass';
     var rng = s.rng, deck = s.deck, P = s.joueurs.length, id = s.format.id;
@@ -395,16 +450,15 @@
       pourChaque(function (j) { s.file.push(prompt(s, j, 'choice', '🔇 Sans entendre',
         q.question, { items: q.choix.map(function (c) { return { id: c, label: c }; }) })); });
     } else if (id === 'connexions') {
-      var groupes = {}; deck.entites.forEach(function (e) { var g = e.tags[0]; if (g) (groupes[g] = groupes[g] || []).push(e); });
-      var bons = Object.keys(groupes).filter(function (g) { return groupes[g].length >= 4; });
-      var groupe = bons[Math.floor(rng() * bons.length)];
-      var cible = tirer(groupes[groupe], 4, rng);
-      var autres = tirer(deck.entites.filter(function (e) { return e.tags[0] !== groupe; }), 4, rng);
-      s.challenge.cibleIds = cible.map(function (e) { return e.id; }); s.challenge.groupe = groupe;
-      s.challenge.items = melanger(cible.concat(autres), rng);
-      pourChaque(function (j) { s.file.push(prompt(s, j, 'select', 'Trouve les quatre connectés',
-        'Un critère commun relie quatre noms. Chrono : ' + s.chronoSec + ' s.',
-        { items: itemsPublics(s.challenge.items, true), taille: 4 })); });
+      var cx = genererConnexions(deck, s.univers, rng);
+      s.challenge.cibleIds = cx.cible.map(function (e) { return e.id; });
+      s.challenge.groupe = cx.revelation; s.challenge.critere = cx;
+      s.challenge.items = cx.items;
+      pourChaque(function (j) { s.file.push(prompt(s, j, 'select', '🔗 Trouve les 4 connectés',
+        '12 cartes · 1 critère caché · aucun indice gratuit.',
+        { items: itemsPublics(s.challenge.items, true).map(function (x) { x.meta = ''; x.tags = []; x.indices = []; return x; }),
+          taille: 4, connexions: true, difficulte: cx.difficulte,
+          indice1: cx.indice1, indice2: cx.indice2 })); });
     } else if (id === 'tirs-buts') {
       s.challenge.questions = tirer(deck.questions, 10, rng);
       for (var tir = 0; tir < 5; tir++) for (var j2 = 0; j2 < 2; j2++) {
@@ -585,8 +639,12 @@
       detail = id === 'tirs-buts' ? 'Buts = bonnes réponses.' : 'Bonne réponse : ' + ch.question.reponse + '.';
     } else if (id === 'connexions') {
       s.reponses.forEach(function (r) { var bons = r.action.selection.filter(function (x) {
-        return ch.cibleIds.indexOf(x) >= 0; }).length; ajouter(s, r.joueur, bons * 30 + (bons === 4 ? 40 : 0)); });
-      detail = 'Critère commun : ' + ch.groupe + '.';
+        return ch.cibleIds.indexOf(x) >= 0; }).length;
+        var penalite = (r.action.indices || 0) >= 2 ? 50 : (r.action.indices || 0) === 1 ? 20 : 0;
+        ajouter(s, r.joueur, Math.max(0, bons * 30 + (bons === 4 ? 40 : 0) - penalite)); });
+      var nomsCibles = ch.items.filter(function (e) { return ch.cibleIds.indexOf(e.id) >= 0; })
+        .map(function (e) { return e.label; }).join(' · ');
+      detail = '🔗 ' + ch.groupe + '\n' + nomsCibles;
     } else if (id === 'imposteur-dessin') {
       var votes = s.reponses.filter(function (r) { return r.prompt.kind === 'vote'; });
       var contre = votes.filter(function (r) { return Number(r.action.choix) === ch.imposteur; }).length;
@@ -2921,6 +2979,17 @@
       '<input class="rech-input" id="soiree-valeur" type="number" min="' + p.min + '" max="' + p.max + '"></label>';
     else if (p.kind === 'risk') corps += '<label>Estimation<input class="rech-input" id="soiree-valeur" type="number"></label>' +
       '<label>Mise en points de jeu (banque ' + s.banque[p.joueur] + ')<input class="rech-input" id="soiree-mise" type="number" min="0" max="' + s.banque[p.joueur] + '" value="50"></label>';
+    else if (p.connexions)
+      corps += '<div class="cx-barre"><span>' + esc(p.difficulte || '⭐⭐⭐') + '</span>' +
+        '<span id="cx-compteur">0 / 4</span><span id="cx-chrono">⏱ 45</span></div>' +
+        '<div class="cx-jauge"><i id="cx-jauge"></i></div>' +
+        '<div class="cx-grille">' + p.items.map(function (e) {
+          return '<button type="button" class="cx-carte" data-soiree-item="' + esc(e.id) +
+            '" aria-pressed="false">' + htmlVisuelCompose(e, true) +
+            '<b>' + esc(e.label) + '</b><span class="cx-check">✓</span></button>'; }).join('') + '</div>' +
+        '<div class="cx-indices"><button type="button" class="suggestion" id="cx-indice">💡 Indice</button>' +
+        '<p class="c300-indice" id="cx-indice-texte"></p></div>' +
+        '<p class="c300-indice" id="soiree-selection">Touche 4 cartes.</p>';
     else if (p.kind === 'select' || p.kind === 'pick' || p.kind === 'order')
       corps += '<div class="choix-partie">' + p.items.map(function (e) {
         return '<button type="button" data-soiree-item="' + esc(e.id) + '">' + esc(e.label) +
@@ -2949,12 +3018,34 @@
       b.onclick = function () { envoyer({ slot: Number(b.dataset.soireeSlot) }); }; });
     f.querySelectorAll('[data-soiree-choix]').forEach(function (b) {
       b.onclick = function () { envoyer({ choix: b.dataset.soireeChoix }); }; });
+    if (p.connexions) {
+      ui.cxIndices = 0;
+      var btnIndice = f.querySelector('#cx-indice');
+      if (btnIndice) btnIndice.onclick = function () {
+        ui.cxIndices = Math.min(2, (ui.cxIndices || 0) + 1);
+        f.querySelector('#cx-indice-texte').textContent =
+          ui.cxIndices === 1 ? p.indice1 : p.indice1 + ' · ' + p.indice2;
+        if (ui.cxIndices >= 2) btnIndice.disabled = true; };
+      var reste = 45, jauge = f.querySelector('#cx-jauge'), chronoEl = f.querySelector('#cx-chrono');
+      if (ui.cxTimer) clearInterval(ui.cxTimer);
+      ui.cxTimer = setInterval(function () { reste--;
+        if (chronoEl) chronoEl.textContent = '⏱ ' + Math.max(0, reste);
+        if (jauge) jauge.style.width = Math.max(0, reste / 45 * 100) + '%';
+        if (reste <= 0) { clearInterval(ui.cxTimer);
+          while (ui.selection.length < p.taille) {
+            var libre = p.items.filter(function (e) { return ui.selection.indexOf(e.id) < 0; })[0];
+            if (!libre) break; ui.selection.push(libre.id); }
+          envoyer({ selection: ui.selection.slice(), indices: ui.cxIndices || 0 }); } }, 1000);
+    }
     f.querySelectorAll('[data-soiree-item]').forEach(function (b) {
       b.onclick = function () { var id = b.dataset.soireeItem;
         if (p.kind === 'order') { if (ui.ordre.indexOf(id) < 0) ui.ordre.push(id); }
         else { var i = ui.selection.indexOf(id);
           if (i >= 0) ui.selection.splice(i, 1); else if (ui.selection.length < p.taille) ui.selection.push(id); }
-        b.classList.toggle('choisi');
+        b.classList.toggle('choisi', ui.selection.indexOf(id) >= 0 || ui.ordre.indexOf(id) >= 0);
+        b.setAttribute('aria-pressed', ui.selection.indexOf(id) >= 0 ? 'true' : 'false');
+        var cpt = f.querySelector('#cx-compteur');
+        if (cpt) cpt.textContent = ui.selection.length + ' / ' + p.taille;
         var labels = {}; p.items.forEach(function (e) { labels[e.id] = e.label; });
         f.querySelector('#soiree-selection').textContent = 'Sélection : ' +
           (p.kind === 'order' ? ui.ordre : ui.selection).map(function (x) { return labels[x]; }).join(' → '); }; });
@@ -2975,7 +3066,7 @@
       if (p.kind === 'numeric') return envoyer({ valeur: Number(f.querySelector('#soiree-valeur').value) });
       if (p.kind === 'risk') return envoyer({ valeur: Number(f.querySelector('#soiree-valeur').value),
         mise: Number(f.querySelector('#soiree-mise').value) });
-      if (p.kind === 'select' || p.kind === 'pick') return envoyer({ selection: ui.selection.slice() });
+      if (p.kind === 'select' || p.kind === 'pick') { if (ui.cxTimer) clearInterval(ui.cxTimer); return envoyer({ selection: ui.selection.slice(), indices: ui.cxIndices || 0 }); }
       if (p.kind === 'order') return envoyer({ selection: ui.ordre.slice() });
       if (p.kind === 'draw') return envoyer({ dessin: canvas ? canvas.toDataURL('image/png') : null,
         texte: f.querySelector('#soiree-texte').value });
@@ -5177,12 +5268,12 @@
           corps += '<p class="c300-indice">🔒 Ton mot secret : <b>' +
             esc(prompt.secret_pour) + '</b></p>';
         if ((prompt.items || []).length)
-          corps += '<div class="choix-partie">' + prompt.items.map(function (x) {
+          corps += '<div class="' + (etat.format === 'connexions' ? 'cx-grille' : 'choix-partie') + '">' + prompt.items.map(function (x) {
             var selAvant = ui.onlineSelectionCle === prompt.id &&
               (ui.onlineSelection || []).indexOf(x.id) >= 0;
             return '<button type="button" data-on-item="' + esc(x.id) + '"' +
-              (selAvant ? ' class="choisi"' : '') + '>' +
-              esc(x.label) + (x.tags && x.tags.length
+              (selAvant ? ' class="' + (etat.format === 'connexions' ? 'cx-carte ' : '') + 'choisi"' : (etat.format === 'connexions' ? ' class="cx-carte"' : '')) + '>' +
+              (etat.format === 'connexions' ? '<b>' + esc(x.label) + '</b><span class="cx-check">✓</span>' : esc(x.label)) + (etat.format !== 'connexions' && x.tags && x.tags.length
                 ? '<br><small>' + esc(x.tags.join(' · ')) + '</small>' : '') +
               (x.valeur_jeu != null ? '<br><small>Valeur de jeu : ' + x.valeur_jeu + '</small>' : '') +
               '</button>'; }).join('') + '</div>';
@@ -5383,7 +5474,7 @@
     commencerTour: commencerTour, soumettre: soumettre, mancheSuivante: mancheSuivante,
     classement: classement, actionAuto: actionAuto, scoreEncheres: scoreEncheres,
     scoreAssignation: scoreAssignation, scoreRisque: scoreRisque, ressemblance: ressemblance,
-    scoreClassement: scoreClassement, scoreMercato: scoreMercato, ouvrir: ouvrir, fermer: fermer,
+    scoreClassement: scoreClassement, genererConnexions: genererConnexions, scoreMercato: scoreMercato, ouvrir: ouvrir, fermer: fermer,
     onlineDispo: onlineDispo, ouvrirSalonOnline: ouvrirSalonOnline,
     configDuelOnline: configDuelOnline, configMission3Online: configMission3Online,
     formatMission3: formatMission3, compose: global.EMOVIE_COMPOSE || null };

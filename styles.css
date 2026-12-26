@@ -939,3 +939,20 @@ body.anim-reduites button.duel-carte:active{transform:none}
 .parfait-vote{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
 @media (max-width:560px){.parfait-face{grid-template-columns:1fr 1fr;gap:8px}.parfait-case{padding:7px}}
 @media (prefers-reduced-motion:no-preference){.parfait-case.plein{animation:obj-pop .25s ease}}
+
+/* Connexions v70 — grille de cartes premium */
+.cx-barre{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:10px 0 6px;font-weight:900}
+.cx-barre span{padding:6px 12px;border-radius:999px;border:1px solid rgba(255,217,77,.45);background:rgba(255,217,77,.1)}
+.cx-jauge{height:8px;border-radius:999px;background:rgba(255,255,255,.12);overflow:hidden;margin-bottom:12px}
+.cx-jauge i{display:block;height:100%;width:100%;border-radius:999px;background:linear-gradient(90deg,#a3e635,#ffd94d,#fb7185);transition:width 1s linear}
+.cx-grille{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.cx-carte{position:relative;display:grid;justify-items:center;gap:8px;padding:12px 6px 10px;border-radius:20px;cursor:pointer;color:var(--ivoire,#fff7ed);border:1px solid rgba(255,255,255,.16);background:linear-gradient(160deg,rgba(255,255,255,.11),rgba(255,255,255,.03));box-shadow:0 10px 24px rgba(0,0,0,.28);min-height:132px}
+.cx-carte .compose-visuel{width:64px;height:64px;border-radius:50%;overflow:hidden}
+.cx-carte b{font-size:.86rem;line-height:1.15;text-align:center;overflow-wrap:anywhere}
+.cx-check{position:absolute;top:8px;right:8px;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-weight:900;background:#a3e635;color:#111;opacity:0;transform:scale(.5);transition:.18s}
+.cx-carte.choisi{border-color:#a3e635;box-shadow:0 0 0 3px rgba(163,230,53,.35),0 14px 28px rgba(0,0,0,.35);transform:translateY(-3px)}
+.cx-carte.choisi .cx-check{opacity:1;transform:scale(1)}
+.cx-indices{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+@media(min-width:700px){.cx-grille{grid-template-columns:repeat(4,1fr)}.cx-carte .compose-visuel{width:80px;height:80px}.cx-carte b{font-size:1rem}}
+@media(max-width:380px){.cx-grille{gap:7px}.cx-carte{min-height:118px;padding:9px 4px}.cx-carte .compose-visuel{width:52px;height:52px}.cx-carte b{font-size:.78rem}}
+@media(prefers-reduced-motion:reduce){.cx-carte,.cx-check,.cx-jauge i{transition:none}}
